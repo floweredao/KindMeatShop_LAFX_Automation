@@ -1,0 +1,135 @@
+import type { DesktopConnection, DesktopSettings } from "../../electron/contracts.ts"
+import { InlineAlert } from "../components/Feedback.tsx"
+import { FileSettingField } from "../components/FileSettingField.tsx"
+import { ConnectionBanner } from "../components/Status.tsx"
+
+type PathSettingKey = "inventoryWorkbook" | "labelFolder" | "outputDirectory"
+
+type SettingsViewProps = {
+  readonly connection: DesktopConnection
+  readonly feedback: { readonly message: string; readonly tone: "error" | "success" } | null
+  readonly onChoose: (key: PathSettingKey) => void
+  readonly onRefreshConnection: () => void
+  readonly onSave: () => void
+  readonly onSystemIdChange: (value: string) => void
+  readonly savedSettings: DesktopSettings
+  readonly saving: boolean
+  readonly settings: DesktopSettings
+}
+
+function connectionMode(connection: DesktopConnection) {
+  return connection.kind === "connected" ? "connected" : connection.reason
+}
+
+function fieldState(value: string, savedValue: string) {
+  if (!value) {
+    return "empty" as const
+  }
+  return value === savedValue ? ("selected" as const) : ("changed" as const)
+}
+
+export function SettingsView({
+  connection,
+  feedback,
+  onChoose,
+  onRefreshConnection,
+  onSave,
+  onSystemIdChange,
+  savedSettings,
+  saving,
+  settings,
+}: SettingsViewProps) {
+  const dirty = JSON.stringify(settings) !== JSON.stringify(savedSettings)
+  const complete =
+    settings.labelFolder.trim().length > 0 && settings.outputDirectory.trim().length > 0
+
+  return (
+    <section className="product-page">
+      <header className="page-heading product-heading">
+        <p className="eyebrow">SETTINGS</p>
+        <h1>설정</h1>
+        <p className="page-description">
+          매장에서 사용하는 원본 위치와 검증 데이터 출력 위치를 한 번만 지정합니다.
+        </p>
+      </header>
+
+      <div className="settings-layout">
+        <section className="settings-panel" aria-labelledby="paths-heading">
+          <header>
+            <h2 id="paths-heading">파일 위치</h2>
+            <p>선택한 원본 XLSX와 LAFX는 덮어쓰거나 삭제하지 않습니다.</p>
+          </header>
+          <div className="settings-fields">
+            <FileSettingField
+              fieldId="inventory-workbook"
+              kind="workbook"
+              label="이력번호 XLSX"
+              onChoose={() => onChoose("inventoryWorkbook")}
+              path={settings.inventoryWorkbook}
+              state={fieldState(settings.inventoryWorkbook, savedSettings.inventoryWorkbook)}
+            />
+            <FileSettingField
+              fieldId="label-folder"
+              kind="folder"
+              label="라벨 폴더"
+              onChoose={() => onChoose("labelFolder")}
+              path={settings.labelFolder}
+              state={fieldState(settings.labelFolder, savedSettings.labelFolder)}
+            />
+            <FileSettingField
+              fieldId="output-directory"
+              kind="folder"
+              label="출력 폴더"
+              onChoose={() => onChoose("outputDirectory")}
+              path={settings.outputDirectory}
+              state={fieldState(settings.outputDirectory, savedSettings.outputDirectory)}
+            />
+          </div>
+          <div className="settings-actions">
+            <button
+              className="product-primary-button"
+              type="button"
+              disabled={!dirty || !complete || saving}
+              onClick={onSave}
+            >
+              {saving ? "저장 중입니다" : "설정 저장"}
+            </button>
+            {!complete ? <small>라벨 폴더와 출력 폴더는 반드시 선택해야 합니다.</small> : null}
+            {complete ? (
+              <small>냉장 라벨만 처리한다면 XLSX와 MeatWatch 시스템 ID는 생략할 수 있습니다.</small>
+            ) : null}
+          </div>
+          {feedback ? <InlineAlert tone={feedback.tone}>{feedback.message}</InlineAlert> : null}
+        </section>
+
+        <section className="settings-panel connection-panel" aria-labelledby="connection-heading">
+          <header>
+            <h2 id="connection-heading">MeatWatch API</h2>
+            <p>공식 조회오픈서비스에 등록된 시스템 ID만 검증에 사용합니다.</p>
+          </header>
+          <div
+            className="system-id-field"
+            data-state={fieldState(settings.meatWatchSystemId, savedSettings.meatWatchSystemId)}
+          >
+            <label htmlFor="meatwatch-system-id">MeatWatch 시스템 ID</label>
+            <input
+              autoComplete="off"
+              id="meatwatch-system-id"
+              maxLength={11}
+              onChange={(event) => onSystemIdChange(event.target.value)}
+              placeholder="오픈서비스 시스템 ID"
+              spellCheck={false}
+              type="password"
+              value={settings.meatWatchSystemId}
+            />
+            <small>MeatWatch 오픈서비스 신청 화면에서 등록한 시스템 ID를 입력하세요.</small>
+          </div>
+          <ConnectionBanner mode={connectionMode(connection)} />
+          <button className="secondary-button" type="button" onClick={onRefreshConnection}>
+            연결 상태 새로 확인
+          </button>
+        </section>
+      </div>
+    </section>
+  )
+}

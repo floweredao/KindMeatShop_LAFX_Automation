@@ -1,0 +1,292 @@
+import { expect, test } from "bun:test"
+import { readFile } from "node:fs/promises"
+import { join } from "node:path"
+import { Temporal } from "@js-temporal/polyfill"
+import { locateLafxEditableFields } from "../src/lafx-editable-fields.ts"
+import { createBlockedMeatWatchGateway } from "../src/meatwatch-gateway.ts"
+import {
+  INDIVIDUAL_PATCHED_LABEL_DIRECTORY_NAME,
+  PATCHED_LABEL_DIRECTORY_NAME,
+} from "../src/patched-label-output.ts"
+import { runValidationSession } from "../src/validation-session.ts"
+import {
+  createFixtureGateway,
+  createSessionFixture,
+  removeSessionFixture,
+} from "./session-test-support.ts"
+
+async function editableValues(path: string) {
+  const fields = locateLafxEditableFields(await readFile(path))
+  if (fields === null) {
+    throw new Error(`Expected editable fields in ${path}`)
+  }
+  return {
+    historyNumber: fields.historyNumber.content.value,
+    manufacturingDate: fields.manufacturingDate.content.value,
+    practicalExpiry: fields.practicalExpiry.content.value,
+  }
+}
+
+test("bulk_session_edits_matched_blank_unmatched_and_cold_labels_by_policy", async () => {
+  const fixture = await createSessionFixture(
+    [
+      ["수입 돼지고기", "수입삼겹살", "독일", "915047900063"],
+      ["수입 돼지고기", "가브리살", "칠레", null],
+      ["냉장", "냉장등심", "국내산", "900000000001"],
+      ["냉장", "냉장등심", "국내산", "900000000002"],
+    ],
+    [
+      "돼지고기/수입삼겹살500g.lafx",
+      "돼지고기/가브리살500g.lafx",
+      "돼지고기/엑셀없는살500g.lafx",
+      "냉장/냉장등심500g.lafx",
+    ],
+  )
+  const { gateway, lookups } = createFixtureGateway({ "915047900063": "2025-05-01" })
+  const sourceHashes = await fixture.sourceHashes()
+  try {
+    const result = await runValidationSession(
+      {
+        inventoryWorkbook: fixture.inventoryWorkbook,
+        labelFolder: fixture.labelFolder,
+        manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
+        outputDirectory: fixture.outputDirectory,
+        sessionId: "session-mixed",
+      },
+      { meatWatch: gateway },
+    )
+
+    expect(result.ok).toBe(true)
+    if (result.ok && result.output?.currentPath !== null && result.output !== null) {
+      expect(result.output.currentPath).toBe(
+        join(fixture.outputDirectory, PATCHED_LABEL_DIRECTORY_NAME),
+      )
+      expect(result.modifiedFiles).toEqual([
+        "냉장/냉장등심500g.lafx",
+        "돼지고기/가브리살500g.lafx",
+        "돼지고기/수입삼겹살500g.lafx",
+        "돼지고기/엑셀없는살500g.lafx",
+      ])
+      expect(result.failedFiles).toEqual([])
+      expect(result.dateOnlyLabels).toEqual([
+        {
+          kind: "cold_storage",
+          partName: "냉장등심",
+          relativePath: "냉장/냉장등심500g.lafx",
+        },
+        {
+          kind: "missing_history_number",
+          partName: "가브리살",
+          relativePath: "돼지고기/가브리살500g.lafx",
+          sourceRow: 3,
+        },
+        {
+          kind: "not_in_inventory",
+          partName: "엑셀없는살",
+          relativePath: "돼지고기/엑셀없는살500g.lafx",
+        },
+      ])
+      expect(
+        await editableValues(join(result.output.currentPath, "돼지고기/수입삼겹살500g.lafx")),
+      ).toEqual({
+        historyNumber: "이력번호: 915047900063",
+        manufacturingDate: "2026.09.01",
+        practicalExpiry: "2027.03.01",
+      })
+      for (const relativePath of ["돼지고기/가브리살500g.lafx", "돼지고기/엑셀없는살500g.lafx"]) {
+        expect(await editableValues(join(result.output.currentPath, relativePath))).toEqual({
+          historyNumber: "이력번호: 951089200145",
+          manufacturingDate: "2026.09.01",
+          practicalExpiry: "2027.03.01",
+        })
+      }
+      expect(
+        await editableValues(join(result.output.currentPath, "냉장/냉장등심500g.lafx")),
+      ).toEqual({
+        historyNumber: "이력번호: 951089200145",
+        manufacturingDate: "2026.09.01",
+        practicalExpiry: "2026.09.07",
+      })
+    }
+    expect(lookups).toEqual(["915047900063"])
+    expect(await fixture.sourceHashes()).toEqual(sourceHashes)
+  } finally {
+    await removeSessionFixture(fixture)
+  }
+})
+
+test("replacement_notice_uses_exact_days_and_writes_the_seven_day_early_expiry", async () => {
+  const fixture = await createSessionFixture(
+    [["수입 소고기", "갈비살", "미국산", "803003009023"]],
+    ["갈비살500g.lafx"],
+  )
+  const { gateway } = createFixtureGateway({ "803003009023": "2024-11-01" })
+  try {
+    const result = await runValidationSession(
+      {
+        inventoryWorkbook: fixture.inventoryWorkbook,
+        labelFolder: fixture.labelFolder,
+        manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
+        outputDirectory: fixture.outputDirectory,
+        sessionId: "session-warning",
+      },
+      { meatWatch: gateway },
+    )
+
+    expect(result.ok).toBe(true)
+    if (result.ok && result.output?.currentPath !== null && result.output !== null) {
+      expect(result.replacementList).toEqual([
+        expect.objectContaining({
+          daysRemaining: 61,
+          historyNumber: "803003009023",
+          message: "갈비살(803003009023), 최대 소비기한 61일 남음",
+          severity: "warning",
+        }),
+      ])
+      expect(
+        await editableValues(join(result.output.currentPath, "갈비살500g.lafx")),
+      ).toMatchObject({
+        practicalExpiry: "2026.10.25",
+      })
+    }
+  } finally {
+    await removeSessionFixture(fixture)
+  }
+})
+
+test("expired_history_is_red_and_the_label_is_excluded_from_output", async () => {
+  const fixture = await createSessionFixture(
+    [["수입 소고기", "갈비살", "미국산", "803003009023"]],
+    ["갈비살500g.lafx"],
+  )
+  const { gateway } = createFixtureGateway({ "803003009023": "2024-08-24" })
+  try {
+    const result = await runValidationSession(
+      {
+        inventoryWorkbook: fixture.inventoryWorkbook,
+        labelFolder: fixture.labelFolder,
+        manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
+        outputDirectory: fixture.outputDirectory,
+        sessionId: "session-expired",
+      },
+      { meatWatch: gateway },
+    )
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.output).toBeNull()
+      expect(result.modifiedFiles).toEqual([])
+      expect(result.failedFiles).toEqual([
+        { reason: "maximum_expiry_too_close", relativePath: "갈비살500g.lafx" },
+      ])
+      expect(result.replacementList).toEqual([
+        expect.objectContaining({
+          daysRemaining: -8,
+          message: "갈비살(803003009023), 최대 소비기한 8일 지남",
+          severity: "expired",
+        }),
+      ])
+    }
+  } finally {
+    await removeSessionFixture(fixture)
+  }
+})
+
+test("maximum_expiry_today_is_a_zero_day_warning_not_a_past_due_alert", async () => {
+  const fixture = await createSessionFixture(
+    [["수입 소고기", "갈비살", "미국산", "803003009023"]],
+    ["갈비살500g.lafx"],
+  )
+  const { gateway } = createFixtureGateway({ "803003009023": "2024-09-01" })
+  try {
+    const result = await runValidationSession(
+      {
+        inventoryWorkbook: fixture.inventoryWorkbook,
+        labelFolder: fixture.labelFolder,
+        manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
+        outputDirectory: fixture.outputDirectory,
+        sessionId: "session-due-today",
+      },
+      { meatWatch: gateway },
+    )
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.output).toBeNull()
+      expect(result.replacementList).toEqual([
+        expect.objectContaining({
+          daysRemaining: 0,
+          message: "갈비살(803003009023), 최대 소비기한 0일 남음",
+          severity: "warning",
+        }),
+      ])
+    }
+  } finally {
+    await removeSessionFixture(fixture)
+  }
+})
+
+test("cold_only_session_does_not_require_xlsx_or_meatwatch", async () => {
+  const fixture = await createSessionFixture([], ["냉장/꽃등심500g.lafx"])
+  try {
+    const result = await runValidationSession(
+      {
+        inventoryWorkbook: join(fixture.root, "missing.xlsx"),
+        labelFolder: fixture.labelFolder,
+        manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
+        outputDirectory: fixture.outputDirectory,
+        sessionId: "session-cold-only",
+      },
+      { meatWatch: createBlockedMeatWatchGateway("unconfigured") },
+    )
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.modifiedFiles).toEqual(["냉장/꽃등심500g.lafx"])
+      expect(result.replacementList).toEqual([])
+    }
+  } finally {
+    await removeSessionFixture(fixture)
+  }
+})
+
+test("individual_session_edits_only_the_selected_label_in_a_separate_output", async () => {
+  const fixture = await createSessionFixture(
+    [["돼지고기", "항정살", "국내산", "915047900063"]],
+    ["항정살(구이용)500g.lafx", "항정살(수육용)500g.lafx"],
+  )
+  const { gateway } = createFixtureGateway({ "915047900063": "2025-05-01" })
+  const selectedPath = join(fixture.labelFolder, "항정살(수육용)500g.lafx")
+  try {
+    const result = await runValidationSession(
+      {
+        inventoryWorkbook: fixture.inventoryWorkbook,
+        labelFolder: fixture.labelFolder,
+        manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
+        outputDirectory: fixture.outputDirectory,
+        selection: { kind: "individual", labelPath: selectedPath },
+        sessionId: "session-individual",
+      },
+      { meatWatch: gateway },
+    )
+
+    expect(result.ok).toBe(true)
+    if (result.ok && result.output?.currentPath !== null && result.output !== null) {
+      expect(result.output.currentPath).toBe(
+        join(fixture.outputDirectory, INDIVIDUAL_PATCHED_LABEL_DIRECTORY_NAME),
+      )
+      expect(result.modifiedFiles).toEqual(["항정살(수육용)500g.lafx"])
+      expect(
+        await readFile(join(result.output.currentPath, "항정살(수육용)500g.lafx")),
+      ).not.toEqual(await readFile(selectedPath))
+      expect(
+        await readFile(join(result.output.currentPath, "항정살(구이용)500g.lafx")).then(
+          () => true,
+          () => false,
+        ),
+      ).toBe(false)
+    }
+  } finally {
+    await removeSessionFixture(fixture)
+  }
+})

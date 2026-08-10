@@ -1,0 +1,88 @@
+import type {
+  DesktopSettings,
+  DesktopSnapshot,
+  DesktopValidationResult,
+  KindMeatDesktopApi,
+} from "../electron/contracts.ts"
+
+export const emptySettings: DesktopSettings = {
+  inventoryWorkbook: "",
+  labelFolder: "",
+  meatWatchSystemId: "",
+  outputDirectory: "",
+}
+
+export const browserSnapshot: DesktopSnapshot = {
+  connection: { kind: "blocked", reason: "unconfigured" },
+  settings: emptySettings,
+}
+
+export const noticeScenarioSnapshot: DesktopSnapshot = {
+  connection: { kind: "connected" },
+  settings: {
+    inventoryWorkbook: "C:\\KindMeat\\inventory.xlsx",
+    labelFolder: "C:\\KindMeat\\Labels",
+    meatWatchSystemId: "demo2000",
+    outputDirectory: "C:\\KindMeat\\Output",
+  },
+}
+
+export const noticeScenarioResult: DesktopValidationResult = {
+  dateOnlyLabels: [
+    {
+      kind: "missing_history_number",
+      partName: "가브리살",
+      relativePath: "돼지고기/가브리살500g(구이용).lafx",
+      sourceRow: 18,
+    },
+  ],
+  editedCount: 3,
+  failedFiles: [{ reason: "editable_fields_not_unique", relativePath: "돼지고기/항정살500g.lafx" }],
+  kind: "completed",
+  modifiedFiles: [
+    "돼지고기/수입삼겹살500g(구이용).lafx",
+    "돼지고기/가브리살500g(구이용).lafx",
+    "냉장/한우등심500g.lafx",
+  ],
+  outputPath: "C:\\KindMeat\\Output\\KindMeat_Patched_Labels",
+  replacementList: [
+    {
+      daysRemaining: -2,
+      historyNumber: "803003009023",
+      maximumExpiry: "2026-07-28",
+      message: "한우 등심(803003009023), 최대 소비기한 2일 지남",
+      partName: "한우 등심",
+      practicalExpiry: "2026-07-21",
+      severity: "expired",
+    },
+    {
+      daysRemaining: 61,
+      historyNumber: "803009603682",
+      maximumExpiry: "2026-09-30",
+      message: "수입 삼겹살(803009603682), 최대 소비기한 61일 남음",
+      partName: "수입 삼겹살",
+      practicalExpiry: "2026-09-23",
+      severity: "warning",
+    },
+  ],
+}
+
+export const browserDesktopApi: KindMeatDesktopApi = {
+  chooseIndividualLabel: async () => null,
+  chooseInventoryWorkbook: async () => null,
+  chooseLabelFolder: async () => null,
+  chooseOutputDirectory: async () => null,
+  getSnapshot: async () => browserSnapshot,
+  runValidation: async () => ({
+    kind: "blocked",
+    message: "승인된 MeatWatch API 설정이 필요합니다.",
+    reason: "meatwatch_blocked",
+  }),
+  saveSettings: async (settings) => ({ ...browserSnapshot, settings }),
+}
+
+export const noticeScenarioApi: KindMeatDesktopApi = {
+  ...browserDesktopApi,
+  getSnapshot: async () => noticeScenarioSnapshot,
+  saveSettings: async (settings) => ({ ...noticeScenarioSnapshot, settings }),
+}

@@ -1,0 +1,23 @@
+import { FolderOpen } from "lucide-react"
+
+type IndividualLabelPickerProps = {
+  readonly onChoose: () => void
+  readonly path: string
+}
+
+export function IndividualLabelPicker({ onChoose, path }: IndividualLabelPickerProps) {
+  return (
+    <section className="individual-label-picker" aria-labelledby="individual-label-title">
+      <span>
+        <FolderOpen aria-hidden="true" />
+      </span>
+      <div>
+        <h2 id="individual-label-title">수정할 개별 라벨</h2>
+        <p>{path || "설정된 라벨 폴더 안의 .lafx 파일을 선택하세요."}</p>
+      </div>
+      <button className="secondary-button" onClick={onChoose} type="button">
+        {path ? "다시 선택" : "개별 라벨 선택"}
+      </button>
+    </section>
+  )
+}

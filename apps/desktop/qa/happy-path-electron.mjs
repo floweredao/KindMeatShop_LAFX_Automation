@@ -1,0 +1,282 @@
+import { execFile } from "node:child_process"
+import { createHash } from "node:crypto"
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import path from "node:path"
+import { promisify } from "node:util"
+import { Temporal } from "@js-temporal/polyfill"
+import { _electron as electron } from "@playwright/test"
+import { editLafxCopy, editLafxDates } from "../../../src/lafx-copy-editor.ts"
+import { inspectLafx } from "../../../src/lafx-inspection.ts"
+import {
+  INDIVIDUAL_PATCHED_LABEL_DIRECTORY_NAME,
+  PATCHED_LABEL_DIRECTORY_NAME,
+} from "../../../src/patched-label-output.ts"
+import { createSessionFixture, removeSessionFixture } from "../../../tests/session-test-support.ts"
+
+const executeFile = promisify(execFile)
+const evidenceDirectory =
+  process.argv[2] ?? ".omo/evidence/kindmeat/product-ui/real-session-happy-path"
+const bridgePath = path.resolve(process.argv[3] ?? ".omo/qa/happy-path-bridge.mjs")
+const historyNumber = "915047900063"
+const manufacturingDate = Temporal.PlainDate.from("2026-07-30")
+const standardLabels = ["항정살(구이용)500g.lafx", "항정살(수육용)500g.lafx"]
+const coldLabel = "냉장/한우등심500g.lafx"
+const labelNames = [...standardLabels, coldLabel]
+
+function sha256(bytes) {
+  return createHash("sha256").update(bytes).digest("hex")
+}
+
+function assertCondition(condition, message) {
+  if (!condition) throw new Error(message)
+}
+
+function allowedByteDiff(source, output, edits) {
+  if (source.byteLength !== output.byteLength) {
+    return { changedByteCount: null, onlyAllowedSpansChanged: false }
+  }
+  let changedByteCount = 0
+  let onlyAllowedSpansChanged = true
+  for (let index = 0; index < source.byteLength; index += 1) {
+    if (source[index] === output[index]) continue
+    changedByteCount += 1
+    if (!edits.some((edit) => index >= edit.outputStart && index < edit.outputEnd)) {
+      onlyAllowedSpansChanged = false
+    }
+  }
+  return { changedByteCount, onlyAllowedSpansChanged }
+}
+
+async function captureState(window, name) {
+  for (const width of [1280, 960]) {
+    await window.setViewportSize({ height: 800, width })
+    await window.locator(".main-content").evaluate((element) => {
+      element.scrollTop = 0
+    })
+    await window.screenshot({
+      path: path.join(evidenceDirectory, `${name}-${width}-top.png`),
+      timeout: 60_000,
+    })
+    await window.locator(".main-content").evaluate((element) => {
+      element.scrollTop = element.scrollHeight
+    })
+    await window.screenshot({
+      path: path.join(evidenceDirectory, `${name}-${width}-bottom.png`),
+      timeout: 60_000,
+    })
+  }
+}
+
+async function runBulkScenario(window, writeScenario, resultFile, scenario) {
+  await writeScenario(scenario)
+  await window.getByRole("tab", { name: /전체 라벨 수정/ }).click()
+  await window.getByRole("button", { name: "라벨 검증 및 수정" }).click()
+  await window.locator('.primary-action[data-state="success"]').waitFor()
+  await window.locator(".completion-summary").waitFor()
+  await captureState(window, scenario.sessionId)
+  return JSON.parse(await readFile(resultFile, "utf8"))
+}
+
+await mkdir(evidenceDirectory, { recursive: true })
+const fixture = await createSessionFixture(
+  [["돼지고기", "항정살", "국내산", historyNumber]],
+  labelNames,
+)
+const userDataDirectory = await mkdtemp(path.join(tmpdir(), "kindmeat-happy-path-electron-"))
+const configFile = path.join(fixture.root, "qa-config.json")
+const resultFile = path.join(fixture.root, "qa-result.json")
+const individualLabelPath = path.join(fixture.labelFolder, ...coldLabel.split("/"))
+let desktopApp
+
+try {
+  const baseConfig = {
+    historyNumber,
+    individualLabelPath,
+    inventoryWorkbook: fixture.inventoryWorkbook,
+    labelFolder: fixture.labelFolder,
+    manufacturingDate: manufacturingDate.toString(),
+    meatWatchSystemId: "qa-local",
+    outputDirectory: fixture.outputDirectory,
+    resultFile,
+  }
+  const writeScenario = async (scenario) => {
+    await writeFile(
+      configFile,
+      `${JSON.stringify({ ...baseConfig, ...scenario }, null, 2)}\n`,
+      "utf8",
+    )
+  }
+  await writeScenario({ sessionId: "expired", slaughterStartDate: "2024-07-29" })
+  const [commitResult, worktreeResult] = await Promise.all([
+    executeFile("git", ["rev-parse", "HEAD"], { cwd: process.cwd() }),
+    executeFile("git", ["status", "--short"], { cwd: process.cwd() }),
+  ])
+  const provenance = {
+    commitSha: commitResult.stdout.trim(),
+    worktreeStatus: worktreeResult.stdout.trim(),
+  }
+  const sourceHashesBefore = await fixture.sourceHashes()
+  desktopApp = await electron.launch({
+    args: [".", `--user-data-dir=${userDataDirectory}`],
+    cwd: process.cwd(),
+    env: {
+      ...process.env,
+      ELECTRON_DISABLE_SECURITY_WARNINGS: "true",
+      KINDMEAT_DESKTOP_QA_BRIDGE: bridgePath,
+      KINDMEAT_DESKTOP_QA_CONFIG: configFile,
+    },
+  })
+  const window = await desktopApp.firstWindow()
+  await window.getByRole("heading", { level: 1, name: "라벨 검증" }).waitFor()
+  await window.getByRole("button", { name: "설정" }).click()
+  const fields = window.locator(".file-setting-field")
+  for (let index = 0; index < 3; index += 1) await fields.nth(index).getByRole("button").click()
+  await window.getByLabel("MeatWatch 시스템 ID").fill(baseConfig.meatWatchSystemId)
+  await window.getByRole("button", { name: "설정 저장" }).click()
+  await window.getByText("설정을 저장했습니다.").waitFor()
+  await window.getByRole("button", { name: "검증" }).click()
+
+  const expiredResult = await runBulkScenario(window, writeScenario, resultFile, {
+    sessionId: "expired",
+    slaughterStartDate: "2024-07-29",
+  })
+  assertCondition(
+    expiredResult.kind === "completed" &&
+      expiredResult.editedCount === 1 &&
+      expiredResult.replacementList[0]?.severity === "expired" &&
+      expiredResult.failedFiles.length === 2,
+    "Expired standard labels were not red, excluded, and reported while cold output continued",
+  )
+
+  const warningResult = await runBulkScenario(window, writeScenario, resultFile, {
+    sessionId: "three-month-warning",
+    slaughterStartDate: "2024-10-30",
+  })
+  assertCondition(
+    warningResult.kind === "completed" &&
+      warningResult.editedCount === 3 &&
+      warningResult.replacementList[0]?.severity === "warning" &&
+      warningResult.replacementList[0]?.daysRemaining === 92,
+    "Three-calendar-month boundary did not produce the replacement warning",
+  )
+
+  const normalResult = await runBulkScenario(window, writeScenario, resultFile, {
+    sessionId: "normal",
+    slaughterStartDate: "2025-02-14",
+  })
+  assertCondition(
+    normalResult.kind === "completed" &&
+      normalResult.editedCount === 3 &&
+      normalResult.replacementList.length === 0,
+    "Normal bulk session did not modify all standard and cold labels",
+  )
+
+  await window.getByRole("tab", { name: /개별 라벨 수정/ }).click()
+  await window.getByRole("button", { name: "개별 라벨 선택" }).click()
+  await window.getByText("냉장 라벨은 XLSX를 사용하지 않습니다").waitFor()
+  await writeScenario({ sessionId: "individual-cold", slaughterStartDate: "2025-02-14" })
+  await window.getByRole("button", { name: "라벨 검증 및 수정" }).click()
+  await window.locator('.primary-action[data-state="success"]').waitFor()
+  await captureState(window, "individual-cold")
+  const individualResult = JSON.parse(await readFile(resultFile, "utf8"))
+  assertCondition(
+    individualResult.kind === "completed" &&
+      individualResult.editedCount === 1 &&
+      individualResult.modifiedFiles[0] === coldLabel,
+    "Individual cold session did not modify exactly the chosen label",
+  )
+
+  const bulkOutput = path.join(fixture.outputDirectory, PATCHED_LABEL_DIRECTORY_NAME)
+  const individualOutput = path.join(
+    fixture.outputDirectory,
+    INDIVIDUAL_PATCHED_LABEL_DIRECTORY_NAME,
+  )
+  const comparisons = []
+  for (const labelName of labelNames) {
+    const source = await readFile(path.join(fixture.labelFolder, ...labelName.split("/")))
+    const output = await readFile(path.join(bulkOutput, ...labelName.split("/")))
+    const expected =
+      labelName === coldLabel
+        ? editLafxDates(source, {
+            manufacturingDate,
+            practicalExpiry: manufacturingDate.add({ days: 6 }),
+          })
+        : editLafxCopy(source, {
+            historyNumber,
+            manufacturingDate,
+            practicalExpiry: manufacturingDate.add({ months: 6 }),
+          })
+    assertCondition(expected.ok, `Expected editor rejected ${labelName}`)
+    if (!expected.ok) continue
+    assertCondition(output.equals(expected.bytes), `Desktop output bytes diverged for ${labelName}`)
+    const sourceInspection = inspectLafx(source)
+    const outputInspection = inspectLafx(output)
+    const byteDiff = allowedByteDiff(source, output, expected.edits)
+    assertCondition(
+      sourceInspection.ok &&
+        outputInspection.ok &&
+        sourceInspection.entityCount === outputInspection.entityCount &&
+        byteDiff.onlyAllowedSpansChanged,
+      `Structure or untouched bytes changed for ${labelName}`,
+    )
+    comparisons.push({
+      ...byteDiff,
+      edits: expected.edits,
+      labelName,
+      outputSha256: sha256(output),
+      sourceSha256: sha256(source),
+    })
+  }
+  const individualNames = await readdir(path.join(individualOutput, "냉장"))
+  assertCondition(
+    individualNames.length === 1 && individualNames[0] === "한우등심500g.lafx",
+    "Individual output contains files other than the selected cold label",
+  )
+  const sourceHashesAfter = await fixture.sourceHashes()
+  assertCondition(
+    JSON.stringify(sourceHashesAfter) === JSON.stringify(sourceHashesBefore),
+    "Source fixture hashes changed",
+  )
+  const archiveNames = await readdir(path.join(fixture.outputDirectory, "archive"))
+  assertCondition(
+    archiveNames.includes(`${PATCHED_LABEL_DIRECTORY_NAME}.normal`),
+    "Previous bulk output was not archived before the normal generation",
+  )
+
+  await cp(fixture.labelFolder, path.join(evidenceDirectory, "source-labels"), { recursive: true })
+  await cp(bulkOutput, path.join(evidenceDirectory, "bulk-output-labels"), { recursive: true })
+  await cp(individualOutput, path.join(evidenceDirectory, "individual-output-labels"), {
+    recursive: true,
+  })
+  const runtime = await window.evaluate(() => ({
+    bodyWidth: document.body.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+    desktopBridge: typeof window.kindMeatDesktop,
+    nodeRequire: typeof globalThis.require,
+    title: document.title,
+  }))
+  await writeFile(
+    path.join(evidenceDirectory, "report.json"),
+    `${JSON.stringify(
+      {
+        archiveNames,
+        comparisons,
+        expiredResult,
+        individualResult,
+        normalResult,
+        provenance,
+        runtime,
+        sourceHashesPreserved: true,
+        warningResult,
+      },
+      null,
+      2,
+    )}\n`,
+    "utf8",
+  )
+} finally {
+  await desktopApp?.close()
+  await removeSessionFixture(fixture)
+  await rm(userDataDirectory, { force: true, recursive: true })
+}

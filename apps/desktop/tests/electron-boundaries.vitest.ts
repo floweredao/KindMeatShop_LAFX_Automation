@@ -1,0 +1,206 @@
+import { access, mkdir, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import path from "node:path"
+import { describe, expect, test } from "vitest"
+import { parseDesktopValidationRequest } from "../electron/ipc-contract.ts"
+import {
+  isAllowedRendererNavigation,
+  isDevelopmentQaBridgeFileSafe,
+  resolveDevelopmentQaBridgePath,
+  resolveDevelopmentRendererUrl,
+} from "../electron/security-policy.ts"
+import {
+  emptyDesktopSettings,
+  readDesktopSettings,
+  writeDesktopSettings,
+} from "../electron/settings-store.ts"
+import { resolveRendererRoute } from "../src/routing.ts"
+
+describe("Electron security boundaries", () => {
+  test("validation IPC accepts only exact bulk or non-empty individual requests", () => {
+    expect(parseDesktopValidationRequest({ mode: "bulk" })).toEqual({ mode: "bulk" })
+    expect(
+      parseDesktopValidationRequest({
+        labelPath: " C:\\Labels\\냉장\\등심.lafx ",
+        mode: "individual",
+      }),
+    ).toEqual({ labelPath: "C:\\Labels\\냉장\\등심.lafx", mode: "individual" })
+    expect(parseDesktopValidationRequest({ labelPath: "", mode: "individual" })).toBeNull()
+    expect(parseDesktopValidationRequest({ mode: "bulk", extra: true })).toBeNull()
+    expect(parseDesktopValidationRequest(null)).toBeNull()
+  })
+
+  test("packaged builds and remote development URLs always use the local renderer", () => {
+    expect(resolveDevelopmentRendererUrl("https://attacker.example/app", true)).toBeNull()
+    expect(resolveDevelopmentRendererUrl("http://127.0.0.1:5173", true)).toBeNull()
+    expect(resolveDevelopmentRendererUrl("https://127.0.0.1:5173", false)).toBeNull()
+    expect(resolveDevelopmentRendererUrl("http://user@localhost:5173", false)).toBeNull()
+    expect(resolveDevelopmentRendererUrl("not a url", false)).toBeNull()
+  })
+
+  test("unpackaged development accepts only credential-free loopback HTTP", () => {
+    expect(resolveDevelopmentRendererUrl("http://127.0.0.1:5173", false)).toBe(
+      "http://127.0.0.1:5173/",
+    )
+    expect(resolveDevelopmentRendererUrl("http://localhost:4173/app", false)).toBe(
+      "http://localhost:4173/app",
+    )
+  })
+
+  test("development QA bridge is restricted to an unpackaged .omo/qa module", () => {
+    const projectRoot = path.resolve("/workspace/kindmeat")
+    const approvedBridge = path.join(projectRoot, ".omo", "qa", "happy-path-bridge.mjs")
+
+    expect(resolveDevelopmentQaBridgePath(approvedBridge, false, projectRoot)).toBe(approvedBridge)
+    expect(resolveDevelopmentQaBridgePath(approvedBridge, true, projectRoot)).toBeNull()
+    expect(
+      resolveDevelopmentQaBridgePath(".omo/qa/happy-path-bridge.mjs", false, projectRoot),
+    ).toBeNull()
+    expect(
+      resolveDevelopmentQaBridgePath(
+        path.join(projectRoot, "apps", "desktop", "bridge.mjs"),
+        false,
+        projectRoot,
+      ),
+    ).toBeNull()
+    expect(
+      resolveDevelopmentQaBridgePath(
+        path.join(projectRoot, ".omo", "qa", "bridge.js"),
+        false,
+        projectRoot,
+      ),
+    ).toBeNull()
+  })
+
+  test("development QA bridge rejects a symlink that escapes .omo/qa", async () => {
+    const projectRoot = await mkdtemp(path.join(tmpdir(), "kindmeat-qa-policy-"))
+    const qaRoot = path.join(projectRoot, ".omo", "qa")
+    const approvedBridge = path.join(qaRoot, "approved.mjs")
+    const outsideBridge = path.join(projectRoot, "outside.mjs")
+    const linkedBridge = path.join(qaRoot, "linked.mjs")
+    try {
+      await mkdir(qaRoot, { recursive: true })
+      await writeFile(approvedBridge, "export {}", "utf8")
+      await writeFile(outsideBridge, "export {}", "utf8")
+      await symlink(outsideBridge, linkedBridge)
+
+      await expect(isDevelopmentQaBridgeFileSafe(approvedBridge, projectRoot)).resolves.toBe(true)
+      await expect(isDevelopmentQaBridgeFileSafe(linkedBridge, projectRoot)).resolves.toBe(false)
+
+      await rm(qaRoot, { recursive: true })
+      const outsideQaRoot = path.join(projectRoot, "outside-qa")
+      const parentLinkedBridge = path.join(qaRoot, "parent-linked.mjs")
+      await mkdir(outsideQaRoot)
+      await writeFile(path.join(outsideQaRoot, "parent-linked.mjs"), "export {}", "utf8")
+      await symlink(outsideQaRoot, qaRoot)
+      await expect(isDevelopmentQaBridgeFileSafe(parentLinkedBridge, projectRoot)).resolves.toBe(
+        false,
+      )
+    } finally {
+      await rm(projectRoot, { force: true, recursive: true })
+    }
+  })
+
+  test("top-level navigation stays on the local file or approved development origin", () => {
+    const localRenderer = "file:///C:/Program%20Files/KindMeat/dist/index.html"
+    const developmentRenderer = "http://127.0.0.1:5173/"
+
+    expect(isAllowedRendererNavigation(`${localRenderer}?theme=dark`, localRenderer, null)).toBe(
+      true,
+    )
+    expect(isAllowedRendererNavigation("file:///C:/Temp/attacker.html", localRenderer, null)).toBe(
+      false,
+    )
+    expect(
+      isAllowedRendererNavigation(
+        "file://attacker/C:/Program%20Files/KindMeat/dist/index.html",
+        localRenderer,
+        null,
+      ),
+    ).toBe(false)
+    expect(
+      isAllowedRendererNavigation(
+        "http://127.0.0.1:5173/settings",
+        localRenderer,
+        developmentRenderer,
+      ),
+    ).toBe(true)
+    expect(
+      isAllowedRendererNavigation(
+        "https://attacker.example/redirect",
+        localRenderer,
+        developmentRenderer,
+      ),
+    ).toBe(false)
+    expect(
+      isAllowedRendererNavigation(
+        "http://user@127.0.0.1:5173/settings",
+        localRenderer,
+        developmentRenderer,
+      ),
+    ).toBe(false)
+  })
+
+  test("notice fixtures are unavailable when the Electron bridge exists", () => {
+    expect(resolveRendererRoute("/", "?scenario=notices", true)).toEqual({
+      kind: "product",
+      scenario: null,
+    })
+    expect(resolveRendererRoute("/", "?scenario=notices", false)).toEqual({
+      kind: "product",
+      scenario: "notices",
+    })
+  })
+})
+
+describe("desktop settings persistence", () => {
+  test("missing settings are empty, replacement is readable, and corrupt settings fail closed", async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), "kindmeat-settings-"))
+    const settingsPath = path.join(directory, "settings.json")
+    try {
+      expect(await readDesktopSettings(settingsPath)).toEqual(emptyDesktopSettings)
+
+      await writeFile(
+        settingsPath,
+        JSON.stringify({
+          inventoryWorkbook: "C:\\KindMeat\\legacy.xlsx",
+          labelFolder: "C:\\KindMeat\\Legacy-Labels",
+          outputDirectory: "C:\\KindMeat\\Legacy-Output",
+        }),
+        "utf8",
+      )
+      expect(await readDesktopSettings(settingsPath)).toEqual({
+        inventoryWorkbook: "C:\\KindMeat\\legacy.xlsx",
+        labelFolder: "C:\\KindMeat\\Legacy-Labels",
+        meatWatchSystemId: "",
+        outputDirectory: "C:\\KindMeat\\Legacy-Output",
+      })
+
+      const first = {
+        inventoryWorkbook: "C:\\KindMeat\\inventory-a.xlsx",
+        labelFolder: "C:\\KindMeat\\Labels-A",
+        meatWatchSystemId: "shop-a",
+        outputDirectory: "C:\\KindMeat\\Output-A",
+      }
+      const second = {
+        inventoryWorkbook: "C:\\KindMeat\\inventory-b.xlsx",
+        labelFolder: "C:\\KindMeat\\Labels-B",
+        meatWatchSystemId: "shop-b",
+        outputDirectory: "C:\\KindMeat\\Output-B",
+      }
+      await writeDesktopSettings(settingsPath, first)
+      await writeDesktopSettings(settingsPath, second)
+      expect(await readDesktopSettings(settingsPath)).toEqual(second)
+
+      await rename(settingsPath, `${settingsPath}.bak`)
+      expect(await readDesktopSettings(settingsPath)).toEqual(second)
+      await expect(access(settingsPath)).resolves.toBeUndefined()
+      await expect(access(`${settingsPath}.bak`)).rejects.toMatchObject({ code: "ENOENT" })
+
+      await writeFile(settingsPath, "{not-json", "utf8")
+      await expect(readDesktopSettings(settingsPath)).rejects.toBeInstanceOf(SyntaxError)
+    } finally {
+      await rm(directory, { force: true, recursive: true })
+    }
+  })
+})

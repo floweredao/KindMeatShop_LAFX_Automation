@@ -1,0 +1,13 @@
+.DS_Store
+node_modules/
+dist/
+apps/desktop/dist/
+apps/desktop/dist-electron/
+release/
+coverage/
+*.log
+.build/
+.omo/
+
+# 사용자 제공 실데이터는 저장소에 커밋하지 않는다.
+sources/

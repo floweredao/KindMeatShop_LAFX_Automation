@@ -1,0 +1,188 @@
+import { FileCheck2 } from "lucide-react"
+import type {
+  DesktopConnection,
+  DesktopSettings,
+  DesktopValidationResult,
+} from "../../electron/contracts.ts"
+import { type ActionState, PrimaryActionButton } from "../components/ActionButton.tsx"
+import { InlineAlert, ProgressSteps } from "../components/Feedback.tsx"
+import { FileResultList } from "../components/FileResultList.tsx"
+import { IndividualLabelPicker } from "../components/IndividualLabelPicker.tsx"
+import { NoticeList } from "../components/NoticeList.tsx"
+import { ReadinessGroup, ReadinessStep } from "../components/Readiness.tsx"
+import { ConnectionBanner } from "../components/Status.tsx"
+import { type ValidationMode, ValidationModeTabs } from "../components/ValidationModeTabs.tsx"
+
+type ValidationViewProps = {
+  readonly actionState: ActionState
+  readonly connection: DesktopConnection
+  readonly individualLabelPath: string
+  readonly loadingSnapshot: boolean
+  readonly mode: ValidationMode
+  readonly onChooseIndividualLabel: () => void
+  readonly onModeChange: (mode: ValidationMode) => void
+  readonly onRun: () => void
+  readonly result: DesktopValidationResult | null
+  readonly settings: DesktopSettings
+}
+
+function connectionMode(connection: DesktopConnection) {
+  return connection.kind === "connected" ? "connected" : connection.reason
+}
+
+function isColdLabelPath(path: string): boolean {
+  return path
+    .normalize("NFKC")
+    .split(/[\\/]/u)
+    .some((segment) => segment === "냉장")
+}
+
+export function ValidationView({
+  actionState,
+  connection,
+  individualLabelPath,
+  loadingSnapshot,
+  mode,
+  onChooseIndividualLabel,
+  onModeChange,
+  onRun,
+  result,
+  settings,
+}: ValidationViewProps) {
+  const connected = connection.kind === "connected"
+  const individualCold = mode === "individual" && isColdLabelPath(individualLabelPath)
+  const coreReady = settings.labelFolder.trim() !== "" && settings.outputDirectory.trim() !== ""
+  const individualReady = mode === "bulk" || individualLabelPath.trim() !== ""
+  const standardSourcesReady =
+    individualCold || mode === "bulk" || settings.inventoryWorkbook.trim() !== ""
+  const actionDisabled = loadingSnapshot || !coreReady || !individualReady || !standardSourcesReady
+  const completed = result?.kind === "completed" ? result : null
+  const pathState = completed === null ? "selected" : "ready"
+  const workbookOptional = individualCold
+
+  return (
+    <section className="product-page">
+      <header className="page-heading product-heading">
+        <p className="eyebrow">LABEL SAFETY</p>
+        <h1>라벨 검증</h1>
+        <p className="page-description">
+          원본 라벨은 읽기만 하고, 선택한 범위의 날짜와 이력번호만 바꾼 새 파일을 만듭니다.
+        </p>
+      </header>
+
+      <ValidationModeTabs mode={mode} onChange={onModeChange} />
+
+      {mode === "individual" ? (
+        <IndividualLabelPicker onChoose={onChooseIndividualLabel} path={individualLabelPath} />
+      ) : null}
+
+      <div className="validation-layout">
+        <div className="validation-command">
+          {connected ? (
+            <ConnectionBanner mode={connectionMode(connection)} />
+          ) : (
+            <InlineAlert tone="info">
+              이력번호가 있는 일반 라벨만 MeatWatch 연결이 필요합니다. 냉장·XLSX 미대응 라벨은
+              날짜만 수정합니다.
+            </InlineAlert>
+          )}
+          <ReadinessGroup>
+            <ReadinessStep
+              detail={settings.labelFolder || "설정에서 라벨 폴더를 선택하세요"}
+              kind="folder"
+              label="라벨 폴더"
+              state={settings.labelFolder ? pathState : "required"}
+            />
+            <ReadinessStep
+              detail={
+                workbookOptional
+                  ? "냉장 라벨은 XLSX를 사용하지 않습니다"
+                  : settings.inventoryWorkbook || "냉장 외 라벨은 XLSX가 필요합니다"
+              }
+              kind="workbook"
+              label="이력번호 XLSX"
+              state={workbookOptional || settings.inventoryWorkbook ? pathState : "required"}
+            />
+            <ReadinessStep
+              detail={settings.outputDirectory || "설정에서 출력 폴더를 선택하세요"}
+              kind="folder"
+              label="출력 폴더"
+              state={settings.outputDirectory ? pathState : "required"}
+            />
+            <ReadinessStep
+              detail={
+                individualCold
+                  ? "냉장 라벨은 이력번호를 조회하지 않습니다"
+                  : connected
+                    ? "승인된 API 연결"
+                    : "XLSX에서 이력번호가 확인되면 API 연결이 필요합니다"
+              }
+              kind="api"
+              label="MeatWatch API"
+              state={individualCold || connected ? "ready" : "optional"}
+            />
+          </ReadinessGroup>
+
+          <div className="primary-action-block">
+            <PrimaryActionButton disabled={actionDisabled} onClick={onRun} state={actionState} />
+            <p className="action-guidance">
+              {actionDisabled
+                ? "라벨 폴더, 출력 폴더와 수정 범위에 필요한 항목을 준비하세요."
+                : mode === "individual"
+                  ? "선택한 라벨 하나만 새 파일로 만듭니다."
+                  : "폴더를 확인한 뒤 수정 가능한 라벨을 모두 새 파일로 만듭니다."}
+            </p>
+          </div>
+
+          {actionState === "loading" ? (
+            <ProgressSteps
+              steps={[
+                { label: "원본 무결성 확인", state: "complete" },
+                { label: "이력번호 조회", state: "current" },
+                { label: "라벨 복제본 생성", state: "pending" },
+              ]}
+            />
+          ) : null}
+
+          {result?.kind === "blocked" ? (
+            <InlineAlert tone="error">{result.message}</InlineAlert>
+          ) : null}
+          {completed ? (
+            <div className="completion-summary" role="status">
+              <FileCheck2 aria-hidden="true" />
+              <span>
+                <strong>라벨 {completed.editedCount}개를 수정했습니다.</strong>
+                <small>
+                  {completed.outputPath ??
+                    "안전하게 수정할 수 있는 파일이 없어 출력하지 않았습니다."}
+                </small>
+              </span>
+            </div>
+          ) : null}
+          {completed && completed.dateOnlyLabels.length > 0 ? (
+            <InlineAlert tone="info">
+              이력번호를 바꾸지 않고 날짜만 수정한 라벨 {completed.dateOnlyLabels.length}개가
+              있습니다.
+            </InlineAlert>
+          ) : null}
+        </div>
+
+        <div className="notice-grid">
+          <NoticeList
+            emptyMessage="바꿔야 할 이력번호가 없습니다"
+            items={completed?.replacementList ?? []}
+            loading={actionState === "loading"}
+            title="바꿔야 할 이력번호"
+          />
+        </div>
+      </div>
+
+      {completed ? (
+        <FileResultList
+          failedFiles={completed.failedFiles}
+          modifiedFiles={completed.modifiedFiles}
+        />
+      ) : null}
+    </section>
+  )
+}

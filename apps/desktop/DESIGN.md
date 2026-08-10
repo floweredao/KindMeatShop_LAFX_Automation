@@ -1,0 +1,189 @@
+# KindMeat Label Safety Desktop Design
+
+## 0. Research log
+
+### Product and users
+
+- Primary job: a shop employee chooses either the whole known label folder or one label inside it, then runs one safe validation session that leaves the originals untouched.
+- Primary persona: a busy employee with low confidence in file tools who needs one obvious action and plain Korean recovery guidance.
+- Stress persona: an experienced operator working quickly with keyboard-only input, 200% zoom, or reduced motion.
+- Safety rule: forbidden and warning meaning must never rely on color alone. Every state uses an icon, label, and explanatory sentence.
+
+### Embedded direction shortlist
+
+- Minimalist: selected for low cognitive load, a single dominant action, and restrained surface depth.
+- Linear: selected as the structural reference for precise navigation, compact status language, and predictable interaction states.
+- Sentry: retained as an alert and empty-state reference.
+- Airtable: rejected as the primary direction because a spreadsheet-like density would make the safety decision harder to scan.
+
+The selected direction is a light Windows operational console, not a dark developer tool. Linear contributes precision, while Windows conventions and Korean legibility override its dark palette and compact type.
+
+### UI/UX database result
+
+The design-system query recommended a single-CTA minimal pattern, alert red, safety blue, and explicit hidden-safety-info avoidance. Its vibrant block style and Fira font pairing were rejected because they are too playful and do not reliably cover Korean. The retained findings are semantic colors, one primary action, 44px controls, visible focus, and reduced motion.
+
+### beUI component consultation
+
+The async Button source was reviewed. Retained behavior: `idle → loading → success/error`, `aria-busy`, disabling during work, a polite live label, press feedback, and reduced-motion fallbacks. Rejected behavior: magnetic motion, long ripples, per-letter blur cascades, and aggressive scaling because this is a safety tool.
+
+### Lazyweb shipped-product research
+
+Three desktop searches were run and five screens were opened:
+
+1. Sentry alerts: strong breadcrumb/title hierarchy and a useful explicit empty state.
+2. Shopify dashboard: clear “things to do next” language and restrained action hierarchy.
+3. Hent inventory: direct category-to-item scanning, but the density and commerce controls were rejected.
+4. Zoho files: simple file-navigation grammar and large calm empty canvas.
+5. Regology compliance: strong compliance tone, but the marketing hero and saturated purple were rejected.
+
+Screens are research-only and remain under ignored `.omo/evidence/kindmeat/design-research/lazyweb/`. They are not shipped, traced, or copied.
+
+### Imagen concept drafts
+
+- Concept A: left navigation, vertical safety rail, two open notice lists, and a bottom source-readiness strip.
+- Concept B: top navigation, numbered readiness ledger, and side-by-side notice tables.
+- Selected: Concept A. It keeps warnings and source readiness visible without increasing table density. Concept B contributes only the explicit readiness sequence.
+
+Generated concepts are reference images only. The implementation uses real components, tokens, and responsive behavior rather than image placement.
+
+## 1. Atmosphere and signature
+
+Atmosphere: **calm safety console**. The screen should feel like a dependable Windows utility used before physical label printing.
+
+Signature: a narrow vertical **safety rail** beside the dashboard content. Its red, amber, and neutral segments align with forbidden, warning, and ready regions. It appears once per screen and never replaces text status.
+
+Anti-references:
+
+- dark developer dashboards;
+- glassmorphism and glow;
+- playful food imagery;
+- chart-heavy admin templates;
+- cards nested inside larger cards;
+- emoji or color-only warnings.
+
+## 2. Token system
+
+| Role | Light | Dark | Usage |
+|---|---|---|---|
+| `canvas` | `#F6F7F5` | `#111615` | App background |
+| `surface` | `#FFFFFF` | `#18201E` | Primary surfaces |
+| `surface-muted` | `#EEF1EF` | `#202A27` | Readiness rows, hover |
+| `text` | `#14221F` | `#F2F6F4` | Primary copy |
+| `text-muted` | `#586561` | `#AAB8B3` | Supporting copy |
+| `border` | `#D7DEDA` | `#35423E` | Hairlines |
+| `primary` | `#087F78` | `#53C7BE` | Main action, selected nav |
+| `primary-hover` | `#066A65` | `#75D8D0` | Hover |
+| `primary-soft` | `#E9F4F3` | `#203B38` | Selected scope background |
+| `forbidden` | `#B4232C` | `#FF8D94` | Expired status |
+| `forbidden-soft` | `#FCEBED` | `#3B2023` | Expired background |
+| `warning` | `#A35D00` | `#FFBE63` | Near-expiry status |
+| `warning-soft` | `#FFF3DF` | `#382A18` | Warning background |
+| `success` | `#157347` | `#65CE95` | Ready/completed status |
+| `focus` | `#005FB8` | `#75B8FF` | 3px keyboard ring |
+| `scrim` | `rgba(9,18,16,.52)` | `rgba(0,0,0,.68)` | Modal isolation |
+
+Semantic pairs are verified independently in each theme. Components consume semantic variables only; raw colors stay in the token layer.
+
+## 3. Typography
+
+- Interface: `"Segoe UI Variable", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif`.
+- History numbers and hashes: `"Cascadia Mono", "Consolas", monospace`.
+- Display: 36/44, weight 650.
+- Page title: 28/36, weight 650.
+- Section title: 20/28, weight 650.
+- Body: 16/24, weight 400.
+- Compact body: 14/20, weight 400.
+- Label: 13/20, weight 600.
+
+Korean body text never drops below 14px. Long part names and messages wrap; history numbers remain selectable and use tabular figures.
+
+## 4. Spacing, layout, and scroll
+
+- Base unit: 4px.
+- Scale: 4, 8, 12, 16, 20, 24, 32, 40, 48, 64.
+- Radius: 4px controls, 8px surfaces, 999px status dots only.
+- Minimum interactive size: 44×44px.
+- Narrow: 375px; mid: 768px; desktop: 1280px.
+- Desktop: 224px navigation rail, 32px content gutter, maximum readable content width 1280px.
+- Mid: 80px icon-and-label navigation strip; notice sections stack.
+- Narrow: top navigation replaces the rail; all regions become one column.
+- The app owns one vertical scroll region: `main`. Navigation and title bar do not create nested scroll areas.
+- At 200% zoom, content stacks without horizontal scrolling and primary controls remain reachable.
+
+## 5. Component primitives
+
+Build and verify these in `/showcase` before product composition:
+
+| Primitive | Required states |
+|---|---|
+| `AppShell` | desktop, mid, narrow, long-content |
+| `NavRail` | default, hover, focus, active, unavailable destination |
+| `StatusBadge` | ready, blocked, forbidden, warning, neutral |
+| `PrimaryActionButton` | idle, hover, focus, pressed, disabled, loading, success, error |
+| `ReadinessStep` | selected, ready, required, invalid |
+| `FileSettingField` | empty, selected, changed, unreadable, focus |
+| `ConnectionBanner` | connected, unconfigured, approval pending, contract unverified, checking |
+| `NoticeList` | populated, empty, loading |
+| `NoticeRow` | expired, warning, long Korean copy, keyboard focus |
+| `ValidationModeTabs` | bulk selected, individual selected, keyboard focus |
+| `IndividualLabelPicker` | empty, selected, required, keyboard focus |
+| `FileResultList` | modified, failed, empty, long nested paths |
+| `InlineAlert` | info, warning, error, success |
+| `ProgressSteps` | pending, current, complete, failed |
+| `Dialog` | confirm, destructive warning, escape/close |
+| `Toast` | success, error; polite live announcement |
+
+The product screen composes only documented primitives. Icons use one Lucide stroke family at 20px or 24px.
+
+The validation screen keeps one primary action. Mode tabs change its scope without creating a second submit path. `바꿔야 할 이력번호` is one mixed-severity list: an expired item uses the forbidden icon and label, while a maximum expiry within three calendar months uses the warning icon and label. Exact day counts remain visible in every row. Modified and failed file ledgers are the final screen region so an operator can confirm what was actually written before leaving the session.
+
+An exact `냉장` path segment is a date-only workflow. For that selected label, XLSX and MeatWatch readiness are marked as unnecessary. A non-cold individual label requires XLSX, but MeatWatch is required only when that XLSX match contains a history number. Bulk mode may start with those sources absent because the main process must inspect the folder before it can know whether every selected label is under `냉장`; a matched history label without an approved API still fails closed with plain recovery guidance.
+
+## 6. Motion
+
+- `motion-fast`: 120ms, press and hover feedback.
+- `motion-state`: 180ms, state crossfade.
+- `motion-panel`: 240ms, dialog entrance.
+- Easing: `cubic-bezier(0.16, 1, 0.3, 1)`.
+- Press: opacity and at most `scale(.98)`; no layout movement.
+- Loading: spinner plus stable button width and `aria-busy`.
+- Success/error: icon and label crossfade, then stable final state.
+- Reduced motion: duration 0–80ms, opacity only, no spin beyond a static progress glyph.
+
+Motion explains a state change. There is no decorative entrance choreography.
+
+## 7. Depth
+
+- Primary separation uses tonal shifts and 1px borders.
+- One restrained app-shell shadow is allowed: `0 12px 32px rgba(20,34,31,.10)`.
+- Controls do not stack shadows.
+- Modal depth uses the scrim plus a single shadow.
+- The notice lists remain open rows, not cards inside cards.
+
+## 8. Accessibility, content, and accepted debt
+
+- Target: WCAG 2.2 AA.
+- Every control has a visible label; icon-only controls require an accessible name.
+- Focus order follows the visual order. Route changes focus the main heading.
+- Status uses icon, word, and explanation, never color alone.
+- Validation progress uses a live region without stealing focus.
+- Errors state the cause and exact recovery action in plain Korean.
+- Disabled primary action is paired with adjacent text explaining how to enable it.
+- Escape closes dialogs; Enter/Space activate buttons; no hover-only behavior.
+- High contrast, reduced motion, dark mode, keyboard-only input, 200% zoom, and long Korean strings are verification cases.
+
+Accepted implementation debt:
+
+1. The approved MeatWatch endpoint, schema, and key are not available. Production remains explicitly blocked; no fake connected state ships.
+2. A Windows package and Label Artist-II Excel-link round trip cannot be verified on the current macOS host. Windows CI can build the package, but the real application handoff requires a Windows machine with Label Artist-II.
+3. File-association interception is not part of the first safe release. Direct opens inside Label Artist-II cannot be guaranteed to pass through this app.
+
+## Architecture decision
+
+Use Electron, React, and Vite in `apps/desktop/`.
+
+- Electron reuses the existing TypeScript/ExcelJS backend without a second Rust or .NET implementation.
+- The renderer is sandboxed and receives a narrow typed preload API only.
+- File dialogs, settings persistence, and validation run in the Electron main process.
+- The renderer never receives filesystem or Node.js primitives.
+- Tauri was rejected for this increment because Rust is unavailable locally and would duplicate the validated TypeScript domain layer.

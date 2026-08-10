@@ -1,0 +1,14 @@
+import { contextBridge, ipcRenderer } from "electron"
+import type { KindMeatDesktopApi } from "./contracts.ts"
+
+const desktopApi: KindMeatDesktopApi = {
+  chooseIndividualLabel: () => ipcRenderer.invoke("kindmeat:choose-individual-label"),
+  chooseInventoryWorkbook: () => ipcRenderer.invoke("kindmeat:choose-inventory-workbook"),
+  chooseLabelFolder: () => ipcRenderer.invoke("kindmeat:choose-label-folder"),
+  chooseOutputDirectory: () => ipcRenderer.invoke("kindmeat:choose-output-directory"),
+  getSnapshot: () => ipcRenderer.invoke("kindmeat:get-snapshot"),
+  runValidation: (request) => ipcRenderer.invoke("kindmeat:run-validation", request),
+  saveSettings: (settings) => ipcRenderer.invoke("kindmeat:save-settings", settings),
+}
+
+contextBridge.exposeInMainWorld("kindMeatDesktop", desktopApi)
