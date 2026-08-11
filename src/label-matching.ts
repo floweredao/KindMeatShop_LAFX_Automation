@@ -41,6 +41,32 @@ function normalizePartKey(value: string): string {
     .toLocaleLowerCase("ko-KR")
 }
 
+function isQualifiedImportedBeefAlias(labelKey: string, inventory: InventoryRow): boolean {
+  if (normalizePartKey(inventory.category) !== "수입소고기") {
+    return false
+  }
+  const originKey = normalizePartKey(inventory.origin)
+  const productKey = normalizePartKey(inventory.productName)
+  const labelPrefix = `${originKey}소`
+  if (
+    originKey.length === 0 ||
+    !productKey.startsWith(originKey) ||
+    !labelKey.startsWith(labelPrefix)
+  ) {
+    return false
+  }
+  const labelCut = labelKey.slice(labelPrefix.length)
+  const productCut = productKey.slice(originKey.length)
+  return labelCut.length > 0 && labelCut === productCut
+}
+
+function inventoryMatchesLabel(labelKey: string, inventory: InventoryRow): boolean {
+  return (
+    normalizePartKey(inventory.productName) === labelKey ||
+    isQualifiedImportedBeefAlias(labelKey, inventory)
+  )
+}
+
 export function matchLabelsToInventory(
   labels: readonly LabelFile[],
   inventoryRows: readonly InventoryRow[],
@@ -50,8 +76,8 @@ export function matchLabelsToInventory(
   const unmatchedLabels: LabelFile[] = []
   for (const label of labels) {
     const partKey = normalizePartKey(label.partName)
-    const candidates = inventoryRows.filter(
-      (inventory) => normalizePartKey(inventory.productName) === partKey,
+    const candidates = inventoryRows.filter((inventory) =>
+      inventoryMatchesLabel(partKey, inventory),
     )
     const candidate = candidates.at(0)
     if (candidate === undefined) {

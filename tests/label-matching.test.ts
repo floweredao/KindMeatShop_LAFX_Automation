@@ -88,6 +88,107 @@ describe("matchLabelsToInventory", () => {
     }
   })
 
+  test("beef_rib_alias_matches_the_actual_shop_filename_to_the_inventory_name", async () => {
+    // Given
+    const root = await createTemporaryLabelFolder()
+    await writeFile(join(root, "미국산소갈비살(미국산)500g.lafx"), makeLafxTestFixture("label"))
+    const inventory = inventoryRows([
+      ["품목", "상품명", "원산지", "이력번호"],
+      ["수입 소고기", "미국산 갈비살", "미국산", "803003009023"],
+    ])
+
+    try {
+      const labels = await scanLabelFolder(root)
+      if (!labels.ok) {
+        throw new Error(JSON.stringify(labels.error))
+      }
+
+      // When
+      const result = matchLabelsToInventory(labels.labels, inventory)
+
+      // Then
+      expect(result.ok).toBe(true)
+      if (result.ok) {
+        expect(result.unmatchedLabels).toEqual([])
+        expect(result.matches).toHaveLength(1)
+        expect(String(result.matches[0]?.inventory.historyNumber)).toBe("803003009023")
+      }
+    } finally {
+      await rm(root, { force: true, recursive: true })
+    }
+  })
+
+  test("imported_beef_alias_requires_the_category_origin_and_exact_cut_suffix", async () => {
+    // Given
+    const root = await createTemporaryLabelFolder()
+    await writeFile(join(root, "미국산소갈비살(미국산)500g.lafx"), makeLafxTestFixture("label"))
+
+    try {
+      const labels = await scanLabelFolder(root)
+      if (!labels.ok) {
+        throw new Error(JSON.stringify(labels.error))
+      }
+      const unrelatedRows = [
+        ["수입 돼지고기", "미국산 갈비살", "미국산", "903090003031"],
+        ["수입 소고기", "호주산 갈비살", "호주산", "801085300201"],
+        ["수입 소고기", "미국산 꽃갈비살", "미국산", "803003009023"],
+      ] as const
+
+      for (const row of unrelatedRows) {
+        // When
+        const result = matchLabelsToInventory(
+          labels.labels,
+          inventoryRows([["품목", "상품명", "원산지", "이력번호"], row]),
+        )
+
+        // Then
+        expect(result.ok).toBe(true)
+        if (result.ok) {
+          expect(result.matches).toEqual([])
+          expect(result.unmatchedLabels).toHaveLength(1)
+        }
+      }
+    } finally {
+      await rm(root, { force: true, recursive: true })
+    }
+  })
+
+  test("qualified_beef_alias_with_blank_history_is_reported_as_missing_history", async () => {
+    // Given
+    const root = await createTemporaryLabelFolder()
+    await writeFile(join(root, "미국산소갈비살(미국산)500g.lafx"), makeLafxTestFixture("label"))
+    const inventory = inventoryRows([
+      ["품목", "상품명", "원산지", "이력번호"],
+      ["수입 소고기", "미국산 갈비살", "미국산", null],
+    ])
+
+    try {
+      const labels = await scanLabelFolder(root)
+      if (!labels.ok) {
+        throw new Error(JSON.stringify(labels.error))
+      }
+
+      // When
+      const result = matchLabelsToInventory(labels.labels, inventory)
+
+      // Then
+      expect(result.ok).toBe(true)
+      if (result.ok) {
+        expect(result.unmatchedLabels).toEqual([])
+        expect(result.skippedLabels).toEqual([
+          {
+            kind: "missing_history_number",
+            partName: "미국산소갈비살",
+            relativePath: "미국산소갈비살(미국산)500g.lafx",
+            sourceRow: 2,
+          },
+        ])
+      }
+    } finally {
+      await rm(root, { force: true, recursive: true })
+    }
+  })
+
   test("label_matching_keeps_unmapped_labels_as_untouched_copies", async () => {
     // Given
     const root = await createTemporaryLabelFolder()
@@ -145,6 +246,40 @@ describe("matchLabelsToInventory", () => {
           kind: "ambiguous_product_mapping",
           partName: "항정살",
           relativePath: "항정살500g.lafx",
+          sourceRows: [2, 3],
+        },
+      })
+    } finally {
+      await rm(root, { force: true, recursive: true })
+    }
+  })
+
+  test("beef_rib_alias_still_blocks_multiple_inventory_candidates", async () => {
+    // Given
+    const root = await createTemporaryLabelFolder()
+    await writeFile(join(root, "미국산소갈비살(미국산)500g.lafx"), makeLafxTestFixture("label"))
+    const inventory = inventoryRows([
+      ["품목", "상품명", "원산지", "이력번호"],
+      ["수입 소고기", "미국산 갈비살", "미국산", "803003009023"],
+      ["수입 소고기", "미국산 소갈비살", "미국산", "803090008305"],
+    ])
+
+    try {
+      const labels = await scanLabelFolder(root)
+      if (!labels.ok) {
+        throw new Error(JSON.stringify(labels.error))
+      }
+
+      // When
+      const result = matchLabelsToInventory(labels.labels, inventory)
+
+      // Then
+      expect(result).toEqual({
+        ok: false,
+        error: {
+          kind: "ambiguous_product_mapping",
+          partName: "미국산소갈비살",
+          relativePath: "미국산소갈비살(미국산)500g.lafx",
           sourceRows: [2, 3],
         },
       })

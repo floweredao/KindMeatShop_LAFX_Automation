@@ -192,6 +192,45 @@ test("expired_history_is_red_and_the_label_is_excluded_from_output", async () =>
   }
 })
 
+test("actual_shop_beef_rib_name_uses_the_xlsx_history_instead_of_date_only_editing", async () => {
+  const fixture = await createSessionFixture(
+    [["수입 소고기", "미국산 갈비살", "미국산", "803003009023"]],
+    ["소고기/미국산소갈비살(미국산)500g.lafx"],
+  )
+  const { gateway, lookups } = createFixtureGateway({ "803003009023": "2025-06-09" })
+  try {
+    const result = await runValidationSession(
+      {
+        inventoryWorkbook: fixture.inventoryWorkbook,
+        labelFolder: fixture.labelFolder,
+        manufacturingDate: Temporal.PlainDate.from("2026-08-11"),
+        outputDirectory: fixture.outputDirectory,
+        sessionId: "session-actual-beef-rib-name",
+      },
+      { meatWatch: gateway },
+    )
+
+    expect(result.ok).toBe(true)
+    if (result.ok && result.output !== null && result.output.currentPath !== null) {
+      expect(result.dateOnlyLabels).toEqual([])
+      expect(result.failedFiles).toEqual([])
+      expect(result.modifiedFiles).toEqual(["소고기/미국산소갈비살(미국산)500g.lafx"])
+      expect(lookups).toEqual(["803003009023"])
+      expect(
+        await editableValues(
+          join(result.output.currentPath, "소고기/미국산소갈비살(미국산)500g.lafx"),
+        ),
+      ).toEqual({
+        historyNumber: "이력번호: 803003009023",
+        manufacturingDate: "2026.08.11",
+        practicalExpiry: "2027.02.11",
+      })
+    }
+  } finally {
+    await removeSessionFixture(fixture)
+  }
+})
+
 test("maximum_expiry_today_is_a_zero_day_warning_not_a_past_due_alert", async () => {
   const fixture = await createSessionFixture(
     [["수입 소고기", "갈비살", "미국산", "803003009023"]],
