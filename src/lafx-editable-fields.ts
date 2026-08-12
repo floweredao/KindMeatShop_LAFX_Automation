@@ -2,6 +2,12 @@ import type { LafxBounds, LafxStringRecord } from "./lafx-binary.ts"
 import { readLafxBounds, readLafxStringAt, readLafxStrings, readLafxUInt32 } from "./lafx-binary.ts"
 
 const MAXIMUM_STRING_RECORDS = 10_000
+const PRACTICAL_EXPIRY_HEADINGS = new Set([
+  "소비기한",
+  "소비년,월,일",
+  "소비,월,일",
+  "유효년,월,일",
+])
 
 type LafxTextEntity = {
   readonly bounds: LafxBounds
@@ -77,9 +83,8 @@ function locateDateFields(entities: readonly LafxTextEntity[]): LafxDateFields |
       normalizedTitle(entity.content.value) === "가공(포장)년,월,일" ||
       normalizedTitle(entity.content.value) === "가공년,월,일",
   )
-  const practicalHeading = uniqueEntity(
-    entities,
-    (entity) => normalizedTitle(entity.content.value) === "소비기한",
+  const practicalHeading = uniqueEntity(entities, (entity) =>
+    PRACTICAL_EXPIRY_HEADINGS.has(normalizedTitle(entity.content.value)),
   )
   if (manufacturingHeading === null || practicalHeading === null) {
     return null

@@ -194,6 +194,33 @@ describe("ProductApp", () => {
     )
   })
 
+  test("starts_a_new_app_session_without_the_previous_individual_label", async () => {
+    const user = userEvent.setup()
+    const api = createDesktopApi({
+      connection: { kind: "blocked", reason: "unconfigured" },
+      settings: {
+        inventoryWorkbook: "",
+        labelFolder: "C:\\KindMeat\\Labels",
+        meatWatchSystemId: "",
+        outputDirectory: "C:\\KindMeat\\Output",
+      },
+    })
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    const firstSession = render(<ProductApp />)
+
+    await screen.findByRole("heading", { level: 1, name: "라벨 검증" })
+    await user.click(screen.getByRole("tab", { name: /개별 라벨 수정/ }))
+    await user.click(screen.getByRole("button", { name: "개별 라벨 선택" }))
+    expect(screen.getByText("C:\\KindMeat\\Labels\\냉장\\등심500g.lafx")).toBeVisible()
+    firstSession.unmount()
+
+    render(<ProductApp />)
+    await screen.findByRole("heading", { level: 1, name: "라벨 검증" })
+    await user.click(screen.getByRole("tab", { name: /개별 라벨 수정/ }))
+    expect(screen.getByRole("button", { name: "개별 라벨 선택" })).toBeVisible()
+    expect(screen.queryByText("C:\\KindMeat\\Labels\\냉장\\등심500g.lafx")).toBeNull()
+  })
+
   test("allows_a_non_cold_individual_label_to_check_xlsx_without_preconnecting_meatwatch", async () => {
     const user = userEvent.setup()
     const baseApi = createDesktopApi({

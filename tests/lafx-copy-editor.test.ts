@@ -6,6 +6,7 @@ import {
   makeDateOnlyEditableLafxTestFixture,
   makeEditableLafxTestFixture,
   makeEditableLafxWithLegacyCommaExpiryFixture,
+  makeEditableLafxWithPracticalHeadingFixture,
   makeEditableLafxWithVendorGeometryFixture,
   makeLafxTestFixture,
 } from "./lafx-test-fixture.ts"
@@ -95,6 +96,28 @@ describe("editLafxCopy", () => {
         nextValue: "2027.03.01",
         previousValue: "2027,02.06",
       })
+    }
+  })
+
+  test("accepts_the_vendor_valid_year_month_day_heading", () => {
+    const result = editLafxCopy(makeEditableLafxWithPracticalHeadingFixture("유효 년,월,일"), {
+      historyNumber: "915047900063",
+      manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
+      practicalExpiry: Temporal.PlainDate.from("2027-03-01"),
+    })
+
+    expect(result.ok).toBe(true)
+  })
+
+  test("accepts_the_vendor_consumption_year_month_day_headings", () => {
+    for (const heading of ["소비 년,월,일", "소비,월,일"]) {
+      const result = editLafxCopy(makeEditableLafxWithPracticalHeadingFixture(heading), {
+        historyNumber: "915047900063",
+        manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
+        practicalExpiry: Temporal.PlainDate.from("2027-03-01"),
+      })
+
+      expect(result.ok).toBe(true)
     }
   })
 

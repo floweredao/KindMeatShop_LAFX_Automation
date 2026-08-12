@@ -72,7 +72,10 @@ export function makeLafxTestFixture(content: string): Buffer {
   ])
 }
 
-function editableEntities(practicalExpiry: string): readonly FixtureTextEntity[] {
+function editableEntities(
+  practicalExpiry: string,
+  practicalHeading = "소비 기한",
+): readonly FixtureTextEntity[] {
   return [
     {
       bounds: { bottom: 260, left: 18, right: 63, top: 252 },
@@ -96,7 +99,7 @@ function editableEntities(practicalExpiry: string): readonly FixtureTextEntity[]
     },
     {
       bounds: { bottom: 245, left: 105, right: 130, top: 239 },
-      content: "소비 기한",
+      content: practicalHeading,
       name: "text11",
     },
   ]
@@ -114,6 +117,10 @@ export function makeDateOnlyEditableLafxTestFixture(): Buffer {
 
 export function makeEditableLafxWithLegacyCommaExpiryFixture(): Buffer {
   return makeLafxDocument(editableEntities("2027,02.06"))
+}
+
+export function makeEditableLafxWithPracticalHeadingFixture(heading: string): Buffer {
+  return makeLafxDocument(editableEntities("2026.07.06", heading))
 }
 
 export function makeEditableLafxWithVendorGeometryFixture(): Buffer {
