@@ -6,9 +6,11 @@ import type {
 } from "../electron/contracts.ts"
 
 export const emptySettings: DesktopSettings = {
+  archiveDirectory: "",
   inventoryWorkbook: "",
   labelFolder: "",
   meatWatchSystemId: "",
+  openAtLogin: false,
   outputDirectory: "",
 }
 
@@ -20,14 +22,17 @@ export const browserSnapshot: DesktopSnapshot = {
 export const noticeScenarioSnapshot: DesktopSnapshot = {
   connection: { kind: "connected" },
   settings: {
+    archiveDirectory: "C:\\KindMeat\\Archive",
     inventoryWorkbook: "C:\\KindMeat\\inventory.xlsx",
     labelFolder: "C:\\KindMeat\\Labels",
     meatWatchSystemId: "demo2000",
+    openAtLogin: true,
     outputDirectory: "C:\\KindMeat\\Output",
   },
 }
 
 export const noticeScenarioResult: DesktopValidationResult = {
+  archivedCount: 1,
   dateOnlyLabels: [
     {
       kind: "missing_history_number",
@@ -44,7 +49,7 @@ export const noticeScenarioResult: DesktopValidationResult = {
     "돼지고기/가브리살500g(구이용).lafx",
     "냉장/한우등심500g.lafx",
   ],
-  outputPath: "C:\\KindMeat\\Output\\KindMeat_Patched_Labels",
+  outputPath: "C:\\KindMeat\\Output\\이력번호(라벨지)_26.08.17",
   replacementList: [
     {
       daysRemaining: -2,
@@ -68,6 +73,7 @@ export const noticeScenarioResult: DesktopValidationResult = {
 }
 
 export const browserDesktopApi: KindMeatDesktopApi = {
+  chooseArchiveDirectory: async () => null,
   chooseIndividualLabel: async () => null,
   chooseInventoryWorkbook: async () => null,
   chooseLabelFolder: async () => null,

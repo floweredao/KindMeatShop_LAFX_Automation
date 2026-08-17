@@ -124,6 +124,7 @@ export async function runDesktopValidation(
 ): Promise<DesktopValidationResult> {
   const result = await runValidationSession(
     {
+      archiveDirectory: settings.archiveDirectory,
       inventoryWorkbook: settings.inventoryWorkbook,
       labelFolder: settings.labelFolder,
       manufacturingDate: dependencies.manufacturingDate,
@@ -142,6 +143,7 @@ export async function runDesktopValidation(
   }
 
   return {
+    archivedCount: result.output?.archivedCount ?? 0,
     dateOnlyLabels: result.dateOnlyLabels,
     editedCount: result.output?.editedCount ?? 0,
     failedFiles: result.failedFiles,

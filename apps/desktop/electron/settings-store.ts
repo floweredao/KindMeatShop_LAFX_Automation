@@ -4,16 +4,20 @@ import { z } from "zod"
 import type { DesktopSettings } from "./contracts.ts"
 
 const desktopSettingsSchema = z.object({
+  archiveDirectory: z.string().default(""),
   inventoryWorkbook: z.string(),
   labelFolder: z.string(),
   meatWatchSystemId: z.string().trim().max(11).default(""),
+  openAtLogin: z.boolean().default(false),
   outputDirectory: z.string(),
 })
 
 export const emptyDesktopSettings: DesktopSettings = {
+  archiveDirectory: "",
   inventoryWorkbook: "",
   labelFolder: "",
   meatWatchSystemId: "",
+  openAtLogin: false,
   outputDirectory: "",
 }
 

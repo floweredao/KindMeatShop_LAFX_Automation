@@ -14,6 +14,7 @@ import {
   readDesktopSettings,
   writeDesktopSettings,
 } from "../electron/settings-store.ts"
+import { applyWindowsStartupRegistration } from "../electron/startup-registration.ts"
 import { resolveRendererRoute } from "../src/routing.ts"
 
 describe("Electron security boundaries", () => {
@@ -170,22 +171,28 @@ describe("desktop settings persistence", () => {
         "utf8",
       )
       expect(await readDesktopSettings(settingsPath)).toEqual({
+        archiveDirectory: "",
         inventoryWorkbook: "C:\\KindMeat\\legacy.xlsx",
         labelFolder: "C:\\KindMeat\\Legacy-Labels",
         meatWatchSystemId: "",
+        openAtLogin: false,
         outputDirectory: "C:\\KindMeat\\Legacy-Output",
       })
 
       const first = {
+        archiveDirectory: "C:\\KindMeat\\Archive-A",
         inventoryWorkbook: "C:\\KindMeat\\inventory-a.xlsx",
         labelFolder: "C:\\KindMeat\\Labels-A",
         meatWatchSystemId: "shop-a",
+        openAtLogin: true,
         outputDirectory: "C:\\KindMeat\\Output-A",
       }
       const second = {
+        archiveDirectory: "C:\\KindMeat\\Archive-B",
         inventoryWorkbook: "C:\\KindMeat\\inventory-b.xlsx",
         labelFolder: "C:\\KindMeat\\Labels-B",
         meatWatchSystemId: "shop-b",
+        openAtLogin: false,
         outputDirectory: "C:\\KindMeat\\Output-B",
       }
       await writeDesktopSettings(settingsPath, first)
@@ -202,5 +209,19 @@ describe("desktop settings persistence", () => {
     } finally {
       await rm(directory, { force: true, recursive: true })
     }
+  })
+})
+
+describe("Windows startup registration", () => {
+  test("applies_the_saved_open_at_login_choice_only_on_windows", () => {
+    const calls: boolean[] = []
+    const setLoginItemSettings = ({ openAtLogin }: { readonly openAtLogin: boolean }) => {
+      calls.push(openAtLogin)
+    }
+
+    applyWindowsStartupRegistration("win32", true, setLoginItemSettings)
+    applyWindowsStartupRegistration("darwin", false, setLoginItemSettings)
+
+    expect(calls).toEqual([true])
   })
 })

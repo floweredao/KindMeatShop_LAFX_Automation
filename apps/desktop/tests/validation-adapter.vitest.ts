@@ -36,9 +36,11 @@ describe("runDesktopValidation", () => {
 
     const result = await runDesktopValidation(
       {
+        archiveDirectory: join(fixture.root, "archive"),
         inventoryWorkbook: fixture.inventoryWorkbook,
         labelFolder: fixture.labelFolder,
         meatWatchSystemId: "qa-local",
+        openAtLogin: false,
         outputDirectory: fixture.outputDirectory,
       },
       { mode: "bulk" },
@@ -80,9 +82,11 @@ describe("runDesktopValidation", () => {
 
     const result = await runDesktopValidation(
       {
+        archiveDirectory: join(fixture.root, "archive"),
         inventoryWorkbook: fixture.inventoryWorkbook,
         labelFolder: fixture.labelFolder,
         meatWatchSystemId: "qa-local",
+        openAtLogin: false,
         outputDirectory: fixture.outputDirectory,
       },
       { mode: "bulk" },
@@ -122,9 +126,11 @@ describe("runDesktopValidation", () => {
 
     const result = await runDesktopValidation(
       {
+        archiveDirectory: join(fixture.root, "archive"),
         inventoryWorkbook: fixture.inventoryWorkbook,
         labelFolder: fixture.labelFolder,
         meatWatchSystemId: "qa-local",
+        openAtLogin: false,
         outputDirectory: fixture.outputDirectory,
       },
       { mode: "bulk" },
@@ -150,9 +156,11 @@ describe("createDesktopMeatWatchGateway", () => {
     const requestedUrls: string[] = []
     const gateway = createDesktopMeatWatchGateway(
       {
+        archiveDirectory: "",
         inventoryWorkbook: "",
         labelFolder: "",
         meatWatchSystemId: "shop2000",
+        openAtLogin: false,
         outputDirectory: "",
       },
       async (input) => {

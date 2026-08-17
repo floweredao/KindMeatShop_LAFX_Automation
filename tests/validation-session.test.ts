@@ -59,7 +59,7 @@ test("bulk_session_edits_matched_blank_unmatched_and_cold_labels_by_policy", asy
     expect(result.ok).toBe(true)
     if (result.ok && result.output?.currentPath !== null && result.output !== null) {
       expect(result.output.currentPath).toBe(
-        join(fixture.outputDirectory, PATCHED_LABEL_DIRECTORY_NAME),
+        join(fixture.outputDirectory, `${PATCHED_LABEL_DIRECTORY_NAME}_26.09.01`),
       )
       expect(result.modifiedFiles).toEqual([
         "냉장/냉장등심500g.lafx",
@@ -312,7 +312,7 @@ test("individual_session_edits_only_the_selected_label_in_a_separate_output", as
     expect(result.ok).toBe(true)
     if (result.ok && result.output?.currentPath !== null && result.output !== null) {
       expect(result.output.currentPath).toBe(
-        join(fixture.outputDirectory, INDIVIDUAL_PATCHED_LABEL_DIRECTORY_NAME),
+        join(fixture.outputDirectory, `${INDIVIDUAL_PATCHED_LABEL_DIRECTORY_NAME}_26.09.01`),
       )
       expect(result.modifiedFiles).toEqual(["항정살(수육용)500g.lafx"])
       expect(

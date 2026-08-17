@@ -3,7 +3,7 @@ import { InlineAlert } from "../components/Feedback.tsx"
 import { FileSettingField } from "../components/FileSettingField.tsx"
 import { ConnectionBanner } from "../components/Status.tsx"
 
-type PathSettingKey = "inventoryWorkbook" | "labelFolder" | "outputDirectory"
+type PathSettingKey = "archiveDirectory" | "inventoryWorkbook" | "labelFolder" | "outputDirectory"
 
 type SettingsViewProps = {
   readonly connection: DesktopConnection
@@ -11,6 +11,7 @@ type SettingsViewProps = {
   readonly onChoose: (key: PathSettingKey) => void
   readonly onRefreshConnection: () => void
   readonly onSave: () => void
+  readonly onOpenAtLoginChange: (value: boolean) => void
   readonly onSystemIdChange: (value: string) => void
   readonly savedSettings: DesktopSettings
   readonly saving: boolean
@@ -34,6 +35,7 @@ export function SettingsView({
   onChoose,
   onRefreshConnection,
   onSave,
+  onOpenAtLoginChange,
   onSystemIdChange,
   savedSettings,
   saving,
@@ -41,7 +43,9 @@ export function SettingsView({
 }: SettingsViewProps) {
   const dirty = JSON.stringify(settings) !== JSON.stringify(savedSettings)
   const complete =
-    settings.labelFolder.trim().length > 0 && settings.outputDirectory.trim().length > 0
+    settings.archiveDirectory.trim().length > 0 &&
+    settings.labelFolder.trim().length > 0 &&
+    settings.outputDirectory.trim().length > 0
 
   return (
     <section className="product-page">
@@ -74,6 +78,7 @@ export function SettingsView({
               label="라벨 폴더"
               onChoose={() => onChoose("labelFolder")}
               path={settings.labelFolder}
+              required
               state={fieldState(settings.labelFolder, savedSettings.labelFolder)}
             />
             <FileSettingField
@@ -82,8 +87,38 @@ export function SettingsView({
               label="출력 폴더"
               onChoose={() => onChoose("outputDirectory")}
               path={settings.outputDirectory}
+              required
               state={fieldState(settings.outputDirectory, savedSettings.outputDirectory)}
             />
+            <FileSettingField
+              fieldId="archive-directory"
+              hint="이전 작업 폴더를 이 위치로 옮겨 보관합니다."
+              kind="folder"
+              label="아카이브 폴더"
+              onChoose={() => onChoose("archiveDirectory")}
+              path={settings.archiveDirectory}
+              required
+              state={fieldState(settings.archiveDirectory, savedSettings.archiveDirectory)}
+            />
+          </div>
+          <div className="settings-subsection">
+            <h3>앱 실행</h3>
+            <p>Windows 로그인 후 앱을 자동으로 열지 선택합니다.</p>
+          </div>
+          <div className="startup-setting">
+            <input
+              aria-describedby="open-at-login-hint"
+              checked={settings.openAtLogin}
+              id="open-at-login"
+              onChange={(event) => onOpenAtLoginChange(event.target.checked)}
+              type="checkbox"
+            />
+            <span>
+              <label htmlFor="open-at-login">Windows 시작 시 자동 실행</label>
+              <small id="open-at-login-hint">
+                Windows 설치본에서 로그인 후 이 앱을 자동으로 엽니다.
+              </small>
+            </span>
           </div>
           <div className="settings-actions">
             <button
@@ -94,7 +129,9 @@ export function SettingsView({
             >
               {saving ? "저장 중입니다" : "설정 저장"}
             </button>
-            {!complete ? <small>라벨 폴더와 출력 폴더는 반드시 선택해야 합니다.</small> : null}
+            {!complete ? (
+              <small>라벨 폴더, 출력 폴더와 아카이브 폴더는 반드시 선택해야 합니다.</small>
+            ) : null}
             {complete ? (
               <small>냉장 라벨만 처리한다면 XLSX와 MeatWatch 시스템 ID는 생략할 수 있습니다.</small>
             ) : null}

@@ -10,6 +10,7 @@ import {
   resolveDevelopmentRendererUrl,
 } from "./security-policy.ts"
 import { readDesktopSettings, writeDesktopSettings } from "./settings-store.ts"
+import { applyWindowsStartupRegistration } from "./startup-registration.ts"
 import { createDesktopMeatWatchGateway, runDesktopValidation } from "./validation-adapter.ts"
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url))
@@ -34,6 +35,9 @@ async function choosePath(properties: NonNullable<Electron.OpenDialogOptions["pr
 
 function registerHandlers() {
   ipcMain.handle("kindmeat:get-snapshot", snapshot)
+  ipcMain.handle("kindmeat:choose-archive-directory", () =>
+    choosePath(["openDirectory", "createDirectory"]),
+  )
   ipcMain.handle("kindmeat:choose-label-folder", () => choosePath(["openDirectory"]))
   ipcMain.handle("kindmeat:choose-output-directory", () =>
     choosePath(["openDirectory", "createDirectory"]),
@@ -53,7 +57,12 @@ function registerHandlers() {
     return result.canceled ? null : (result.filePaths[0] ?? null)
   })
   ipcMain.handle("kindmeat:save-settings", async (_event, settings: DesktopSettings) => {
-    await writeDesktopSettings(settingsPath(), settings)
+    const savedSettings = await writeDesktopSettings(settingsPath(), settings)
+    applyWindowsStartupRegistration(
+      process.platform,
+      savedSettings.openAtLogin,
+      app.setLoginItemSettings.bind(app),
+    )
     return snapshot()
   })
   ipcMain.handle("kindmeat:run-validation", async (_event, rawRequest: unknown) => {

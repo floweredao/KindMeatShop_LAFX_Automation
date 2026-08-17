@@ -11,9 +11,11 @@ import type {
 import { ProductApp } from "../src/ProductApp.tsx"
 
 const emptySettings: DesktopSettings = {
+  archiveDirectory: "",
   inventoryWorkbook: "",
   labelFolder: "",
   meatWatchSystemId: "",
+  openAtLogin: false,
   outputDirectory: "",
 }
 
@@ -21,6 +23,7 @@ const completedResult: DesktopValidationResult = {
   dateOnlyLabels: [],
   editedCount: 3,
   failedFiles: [],
+  archivedCount: 1,
   kind: "completed",
   modifiedFiles: ["돼지고기/항정살500g.lafx", "돼지고기/갈비살500g.lafx", "냉장/등심500g.lafx"],
   outputPath: "C:\\KindMeat\\Output\\KindMeat_Patched_Labels",
@@ -30,6 +33,7 @@ const completedResult: DesktopValidationResult = {
 function createDesktopApi(snapshot: DesktopSnapshot): KindMeatDesktopApi {
   return {
     chooseIndividualLabel: vi.fn(async () => "C:\\KindMeat\\Labels\\냉장\\등심500g.lafx"),
+    chooseArchiveDirectory: vi.fn(async () => "C:\\KindMeat\\Archive"),
     chooseInventoryWorkbook: vi.fn(async () => "C:\\KindMeat\\inventory.xlsx"),
     chooseLabelFolder: vi.fn(async () => "C:\\KindMeat\\Labels"),
     chooseOutputDirectory: vi.fn(async () => "C:\\KindMeat\\Output"),
@@ -55,7 +59,9 @@ describe("ProductApp", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "라벨 검증" })).toBeVisible()
     expect(screen.getByRole("button", { name: "라벨 검증 및 수정" })).toBeDisabled()
     expect(
-      screen.getByText("라벨 폴더, 출력 폴더와 수정 범위에 필요한 항목을 준비하세요."),
+      screen.getByText(
+        "라벨 폴더, 출력 폴더, 아카이브 폴더와 수정 범위에 필요한 항목을 준비하세요.",
+      ),
     ).toBeVisible()
   })
 
@@ -72,19 +78,40 @@ describe("ProductApp", () => {
     await screen.findByRole("heading", { level: 1, name: "라벨 검증" })
     await user.click(screen.getByRole("button", { name: "설정" }))
     const chooseButtons = screen.getAllByRole("button", { name: "선택" })
-    expect(chooseButtons).toHaveLength(3)
+    expect(chooseButtons).toHaveLength(4)
     for (const button of chooseButtons) await user.click(button)
     await user.type(screen.getByLabelText("MeatWatch 시스템 ID"), "shop2000")
+    await user.click(screen.getByRole("checkbox", { name: "Windows 시작 시 자동 실행" }))
     await user.click(screen.getByRole("button", { name: "설정 저장" }))
 
     await waitFor(() =>
       expect(api.saveSettings).toHaveBeenCalledWith({
+        archiveDirectory: "C:\\KindMeat\\Archive",
         inventoryWorkbook: "C:\\KindMeat\\inventory.xlsx",
         labelFolder: "C:\\KindMeat\\Labels",
         meatWatchSystemId: "shop2000",
+        openAtLogin: true,
         outputDirectory: "C:\\KindMeat\\Output",
       }),
     )
+    expect(screen.getAllByText("필수")).toHaveLength(3)
+  })
+
+  test("resets_the_mobile_page_position_when_navigating", async () => {
+    const api = createDesktopApi({
+      connection: { kind: "blocked", reason: "unconfigured" },
+      settings: emptySettings,
+    })
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+
+    await screen.findByRole("heading", { name: "라벨 검증" })
+    document.documentElement.scrollTop = 65
+    document.body.scrollTop = 65
+    await userEvent.setup().click(screen.getByRole("button", { name: "설정" }))
+
+    expect(document.documentElement.scrollTop).toBe(0)
+    expect(document.body.scrollTop).toBe(0)
   })
 
   test("persists_a_cold_only_setup_without_xlsx_or_meatwatch", async () => {
@@ -101,18 +128,22 @@ describe("ProductApp", () => {
     await user.click(screen.getByRole("button", { name: "설정" }))
     const labelField = screen.getByText("라벨 폴더").closest(".file-setting-field")
     const outputField = screen.getByText("출력 폴더").closest(".file-setting-field")
-    if (labelField === null || outputField === null) {
+    const archiveField = screen.getByText("아카이브 폴더").closest(".file-setting-field")
+    if (labelField === null || outputField === null || archiveField === null) {
       throw new Error("Expected required folder fields")
     }
     await user.click(within(labelField as HTMLElement).getByRole("button", { name: "선택" }))
     await user.click(within(outputField as HTMLElement).getByRole("button", { name: "선택" }))
+    await user.click(within(archiveField as HTMLElement).getByRole("button", { name: "선택" }))
     await user.click(screen.getByRole("button", { name: "설정 저장" }))
 
     await waitFor(() =>
       expect(api.saveSettings).toHaveBeenCalledWith({
+        archiveDirectory: "C:\\KindMeat\\Archive",
         inventoryWorkbook: "",
         labelFolder: "C:\\KindMeat\\Labels",
         meatWatchSystemId: "",
+        openAtLogin: false,
         outputDirectory: "C:\\KindMeat\\Output",
       }),
     )
@@ -139,10 +170,33 @@ describe("ProductApp", () => {
     ).toBeVisible()
     expect(screen.getByText("기한 지남")).toBeVisible()
     expect(screen.getByText("교체 예정")).toBeVisible()
+    const summary = screen.getByRole("heading", { name: "이번 파일 작업 내역" }).closest("section")
+    if (summary === null) {
+      throw new Error("Expected the work summary")
+    }
+    expect(within(summary).getByText("수정 완료 3")).toBeVisible()
+    expect(within(summary).getByText("수정 제외 1")).toBeVisible()
+    expect(within(summary).getByText("아카이브 1")).toBeVisible()
     const ledger = screen.getByRole("heading", { name: "이번 작업 파일 내역" }).closest("section")
-    expect(ledger).not.toBeNull()
-    expect(within(ledger as HTMLElement).getByText("돼지고기/항정살500g.lafx")).toBeVisible()
-    expect(within(ledger as HTMLElement).getByText("냉장/한우등심500g.lafx")).toBeVisible()
+    if (ledger === null) {
+      throw new Error("Expected the detailed file ledger")
+    }
+    expect(within(ledger).getByText("돼지고기/항정살500g.lafx")).toBeVisible()
+    expect(within(ledger).getByText("냉장/한우등심500g.lafx")).toBeVisible()
+    expect(summary.compareDocumentPosition(ledger) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  test("shows_an_empty_work_summary_before_the_first_run", async () => {
+    const api = createDesktopApi({
+      connection: { kind: "blocked", reason: "unconfigured" },
+      settings: emptySettings,
+    })
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+
+    const summary = await screen.findByRole("heading", { name: "이번 파일 작업 내역" })
+    expect(summary).toBeVisible()
+    expect(screen.getByText("아직 실행한 작업이 없습니다.")).toBeVisible()
   })
 
   test("runs bulk mode with an explicit bulk request", async () => {
@@ -150,9 +204,11 @@ describe("ProductApp", () => {
     const api = createDesktopApi({
       connection: { kind: "connected" },
       settings: {
+        archiveDirectory: "C:\\KindMeat\\Archive",
         inventoryWorkbook: "C:\\KindMeat\\inventory.xlsx",
         labelFolder: "C:\\KindMeat\\Labels",
         meatWatchSystemId: "shop2000",
+        openAtLogin: false,
         outputDirectory: "C:\\KindMeat\\Output",
       },
     })
@@ -162,7 +218,7 @@ describe("ProductApp", () => {
     await screen.findByRole("heading", { level: 1, name: "라벨 검증" })
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
     await waitFor(() => expect(api.runValidation).toHaveBeenCalledWith({ mode: "bulk" }))
-    expect(screen.getByText("라벨 3개를 수정했습니다.")).toBeVisible()
+    expect(screen.getByText("수정 완료 3")).toBeVisible()
   })
 
   test("selects one cold label and runs it without XLSX or MeatWatch", async () => {
@@ -170,9 +226,11 @@ describe("ProductApp", () => {
     const api = createDesktopApi({
       connection: { kind: "blocked", reason: "unconfigured" },
       settings: {
+        archiveDirectory: "C:\\KindMeat\\Archive",
         inventoryWorkbook: "",
         labelFolder: "C:\\KindMeat\\Labels",
         meatWatchSystemId: "",
+        openAtLogin: false,
         outputDirectory: "C:\\KindMeat\\Output",
       },
     })
@@ -199,9 +257,11 @@ describe("ProductApp", () => {
     const api = createDesktopApi({
       connection: { kind: "blocked", reason: "unconfigured" },
       settings: {
+        archiveDirectory: "C:\\KindMeat\\Archive",
         inventoryWorkbook: "",
         labelFolder: "C:\\KindMeat\\Labels",
         meatWatchSystemId: "",
+        openAtLogin: false,
         outputDirectory: "C:\\KindMeat\\Output",
       },
     })
@@ -226,9 +286,11 @@ describe("ProductApp", () => {
     const baseApi = createDesktopApi({
       connection: { kind: "blocked", reason: "unconfigured" },
       settings: {
+        archiveDirectory: "C:\\KindMeat\\Archive",
         inventoryWorkbook: "C:\\KindMeat\\inventory.xlsx",
         labelFolder: "C:\\KindMeat\\Labels",
         meatWatchSystemId: "",
+        openAtLogin: false,
         outputDirectory: "C:\\KindMeat\\Output",
       },
     })

@@ -73,7 +73,7 @@ async function runBulkScenario(window, writeScenario, resultFile, scenario) {
   await window.getByRole("tab", { name: /전체 라벨 수정/ }).click()
   await window.getByRole("button", { name: "라벨 검증 및 수정" }).click()
   await window.locator('.primary-action[data-state="success"]').waitFor()
-  await window.locator(".completion-summary").waitFor()
+  await window.locator(".work-summary").waitFor()
   await captureState(window, scenario.sessionId)
   return JSON.parse(await readFile(resultFile, "utf8"))
 }
@@ -91,6 +91,7 @@ let desktopApp
 
 try {
   const baseConfig = {
+    archiveDirectory: path.join(fixture.root, "selected-archive"),
     historyNumber,
     individualLabelPath,
     inventoryWorkbook: fixture.inventoryWorkbook,
@@ -131,7 +132,7 @@ try {
   await window.getByRole("heading", { level: 1, name: "라벨 검증" }).waitFor()
   await window.getByRole("button", { name: "설정" }).click()
   const fields = window.locator(".file-setting-field")
-  for (let index = 0; index < 3; index += 1) await fields.nth(index).getByRole("button").click()
+  for (let index = 0; index < 4; index += 1) await fields.nth(index).getByRole("button").click()
   await window.getByLabel("MeatWatch 시스템 ID").fill(baseConfig.meatWatchSystemId)
   await window.getByRole("button", { name: "설정 저장" }).click()
   await window.getByText("설정을 저장했습니다.").waitFor()
@@ -187,10 +188,14 @@ try {
     "Individual cold session did not modify exactly the chosen label",
   )
 
-  const bulkOutput = path.join(fixture.outputDirectory, PATCHED_LABEL_DIRECTORY_NAME)
+  const outputDateSuffix = "26.07.30"
+  const bulkOutput = path.join(
+    fixture.outputDirectory,
+    `${PATCHED_LABEL_DIRECTORY_NAME}_${outputDateSuffix}`,
+  )
   const individualOutput = path.join(
     fixture.outputDirectory,
-    INDIVIDUAL_PATCHED_LABEL_DIRECTORY_NAME,
+    `${INDIVIDUAL_PATCHED_LABEL_DIRECTORY_NAME}_${outputDateSuffix}`,
   )
   const comparisons = []
   for (const labelName of labelNames) {
@@ -238,9 +243,9 @@ try {
     JSON.stringify(sourceHashesAfter) === JSON.stringify(sourceHashesBefore),
     "Source fixture hashes changed",
   )
-  const archiveNames = await readdir(path.join(fixture.outputDirectory, "archive"))
+  const archiveNames = await readdir(baseConfig.archiveDirectory)
   assertCondition(
-    archiveNames.includes(`${PATCHED_LABEL_DIRECTORY_NAME}.normal`),
+    archiveNames.includes(`${PATCHED_LABEL_DIRECTORY_NAME}_보관_normal`),
     "Previous bulk output was not archived before the normal generation",
   )
 

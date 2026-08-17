@@ -20,7 +20,7 @@ import { SettingsView } from "./views/SettingsView.tsx"
 import { ValidationView } from "./views/ValidationView.tsx"
 
 type ProductAppProps = { readonly scenario?: "notices" }
-type PathSettingKey = "inventoryWorkbook" | "labelFolder" | "outputDirectory"
+type PathSettingKey = "archiveDirectory" | "inventoryWorkbook" | "labelFolder" | "outputDirectory"
 
 function connectedDesktopApi(): KindMeatDesktopApi | undefined {
   return Reflect.get(window, "kindMeatDesktop") as KindMeatDesktopApi | undefined
@@ -45,7 +45,9 @@ export function ProductApp({ scenario }: ProductAppProps) {
   const api =
     connectedDesktopApi() ?? (scenario === "notices" ? noticeScenarioApi : browserDesktopApi)
   const shellStatus =
-    snapshot.settings.labelFolder.trim() !== "" && snapshot.settings.outputDirectory.trim() !== ""
+    snapshot.settings.archiveDirectory.trim() !== "" &&
+    snapshot.settings.labelFolder.trim() !== "" &&
+    snapshot.settings.outputDirectory.trim() !== ""
       ? snapshot.connection.kind === "connected"
         ? "connected"
         : "cold_ready"
@@ -82,6 +84,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
 
   async function choosePath(key: PathSettingKey) {
     const pickers: Record<PathSettingKey, () => Promise<string | null>> = {
+      archiveDirectory: api.chooseArchiveDirectory,
       inventoryWorkbook: api.chooseInventoryWorkbook,
       labelFolder: api.chooseLabelFolder,
       outputDirectory: api.chooseOutputDirectory,
@@ -176,8 +179,10 @@ export function ProductApp({ scenario }: ProductAppProps) {
     if (nextView !== view) flushSync(() => setView(nextView))
     const mainContent = document.getElementById("main-content")
     if (mainContent !== null) {
+      document.documentElement.scrollTop = 0
+      document.body.scrollTop = 0
       mainContent.scrollTop = 0
-      mainContent.focus()
+      mainContent.focus({ preventScroll: true })
     }
   }
 
@@ -205,6 +210,10 @@ export function ProductApp({ scenario }: ProductAppProps) {
           onSave={saveSettings}
           onSystemIdChange={(meatWatchSystemId) => {
             setDraftSettings((current) => ({ ...current, meatWatchSystemId }))
+            setSettingsFeedback(null)
+          }}
+          onOpenAtLoginChange={(openAtLogin) => {
+            setDraftSettings((current) => ({ ...current, openAtLogin }))
             setSettingsFeedback(null)
           }}
           savedSettings={snapshot.settings}

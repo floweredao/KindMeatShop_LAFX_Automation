@@ -2,19 +2,23 @@ import { FileSpreadsheet, FolderOpen, RotateCcw, TriangleAlert } from "lucide-re
 
 type FileSettingFieldProps = {
   readonly fieldId?: string
+  readonly hint?: string
   readonly kind: "folder" | "workbook"
   readonly label: string
   readonly onChoose?: () => void
   readonly path: string
+  readonly required?: boolean
   readonly state: "changed" | "empty" | "selected" | "unreadable"
 }
 
 export function FileSettingField({
   fieldId,
+  hint = "원본 파일은 수정하지 않습니다.",
   kind,
   label,
   onChoose,
   path,
+  required = false,
   state,
 }: FileSettingFieldProps) {
   const Icon = kind === "folder" ? FolderOpen : FileSpreadsheet
@@ -26,7 +30,10 @@ export function FileSettingField({
       <div className="file-setting-label">
         <Icon aria-hidden="true" />
         <span>
-          <strong>{label}</strong>
+          <span className="file-setting-title">
+            <strong>{label}</strong>
+            {required ? <em>필수</em> : null}
+          </span>
           <small>{path || "아직 선택하지 않았습니다"}</small>
         </span>
       </div>
@@ -40,7 +47,7 @@ export function FileSettingField({
           ? "경로를 읽을 수 없습니다. 다시 선택하세요."
           : state === "changed"
             ? "저장되지 않은 변경 사항입니다."
-            : "원본 파일은 수정하지 않습니다."}
+            : hint}
       </small>
     </div>
   )

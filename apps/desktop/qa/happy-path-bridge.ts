@@ -12,6 +12,7 @@ import type {
 import { runDesktopValidation } from "../electron/validation-adapter.ts"
 
 const HappyPathQaConfigSchema = z.object({
+  archiveDirectory: z.string().min(1),
   historyNumber: z.string().min(1),
   individualLabelPath: z.string().min(1),
   inventoryWorkbook: z.string().min(1),
@@ -27,9 +28,11 @@ const HappyPathQaConfigSchema = z.object({
 type HappyPathQaConfig = z.infer<typeof HappyPathQaConfigSchema>
 
 const emptySettings: DesktopSettings = {
+  archiveDirectory: "",
   inventoryWorkbook: "",
   labelFolder: "",
   meatWatchSystemId: "",
+  openAtLogin: false,
   outputDirectory: "",
 }
 
@@ -75,6 +78,7 @@ function installHappyPathQaHandlers(): void {
   qaSettings = emptySettings
 
   replaceHandler("kindmeat:get-snapshot", async () => snapshot())
+  replaceHandler("kindmeat:choose-archive-directory", async () => readConfig().archiveDirectory)
   replaceHandler("kindmeat:choose-inventory-workbook", async () => readConfig().inventoryWorkbook)
   replaceHandler("kindmeat:choose-label-folder", async () => readConfig().labelFolder)
   replaceHandler("kindmeat:choose-output-directory", async () => readConfig().outputDirectory)

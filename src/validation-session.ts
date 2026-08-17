@@ -39,6 +39,7 @@ export type {
 } from "./validation-plan.ts"
 
 export type ValidationSessionInput = {
+  readonly archiveDirectory?: string
   readonly inventoryWorkbook: string
   readonly labelFolder: string
   readonly manufacturingDate: Temporal.PlainDate
@@ -229,7 +230,9 @@ export async function runValidationSession(
     }
   }
   const output = await writePatchedLabelDirectory({
+    ...(input.archiveDirectory === undefined ? {} : { archiveDirectory: input.archiveDirectory }),
     labels: selected.labels,
+    outputDate: input.manufacturingDate,
     outputDirectory: input.outputDirectory,
     outputKind:
       selection.kind === "individual"

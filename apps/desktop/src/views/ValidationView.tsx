@@ -1,4 +1,3 @@
-import { FileCheck2 } from "lucide-react"
 import type {
   DesktopConnection,
   DesktopSettings,
@@ -51,7 +50,10 @@ export function ValidationView({
 }: ValidationViewProps) {
   const connected = connection.kind === "connected"
   const individualCold = mode === "individual" && isColdLabelPath(individualLabelPath)
-  const coreReady = settings.labelFolder.trim() !== "" && settings.outputDirectory.trim() !== ""
+  const coreReady =
+    settings.archiveDirectory.trim() !== "" &&
+    settings.labelFolder.trim() !== "" &&
+    settings.outputDirectory.trim() !== ""
   const individualReady = mode === "bulk" || individualLabelPath.trim() !== ""
   const standardSourcesReady =
     individualCold || mode === "bulk" || settings.inventoryWorkbook.trim() !== ""
@@ -69,6 +71,29 @@ export function ValidationView({
           원본 라벨은 읽기만 하고, 선택한 범위의 날짜와 이력번호만 바꾼 새 파일을 만듭니다.
         </p>
       </header>
+
+      <section className="work-summary" aria-labelledby="work-summary-title" role="status">
+        <header>
+          <h2 id="work-summary-title">이번 파일 작업 내역</h2>
+          {completed === null ? (
+            <p>
+              {actionState === "loading"
+                ? "라벨 파일을 확인하고 있습니다."
+                : "아직 실행한 작업이 없습니다."}
+            </p>
+          ) : (
+            <p>아래 요약을 확인하고, 맨 아래에서 수정·제외 파일의 상세 내역을 확인하세요.</p>
+          )}
+        </header>
+        {completed ? (
+          <ul>
+            <li>수정 완료 {completed.modifiedFiles.length}</li>
+            <li>수정 제외 {completed.failedFiles.length}</li>
+            <li>날짜만 수정 {completed.dateOnlyLabels.length}</li>
+            <li>아카이브 {completed.archivedCount}</li>
+          </ul>
+        ) : null}
+      </section>
 
       <ValidationModeTabs mode={mode} onChange={onModeChange} />
 
@@ -110,6 +135,12 @@ export function ValidationView({
               state={settings.outputDirectory ? pathState : "required"}
             />
             <ReadinessStep
+              detail={settings.archiveDirectory || "설정에서 아카이브 폴더를 선택하세요"}
+              kind="folder"
+              label="아카이브 폴더"
+              state={settings.archiveDirectory ? pathState : "required"}
+            />
+            <ReadinessStep
               detail={
                 individualCold
                   ? "냉장 라벨은 이력번호를 조회하지 않습니다"
@@ -127,7 +158,7 @@ export function ValidationView({
             <PrimaryActionButton disabled={actionDisabled} onClick={onRun} state={actionState} />
             <p className="action-guidance">
               {actionDisabled
-                ? "라벨 폴더, 출력 폴더와 수정 범위에 필요한 항목을 준비하세요."
+                ? "라벨 폴더, 출력 폴더, 아카이브 폴더와 수정 범위에 필요한 항목을 준비하세요."
                 : mode === "individual"
                   ? "선택한 라벨 하나만 새 파일로 만듭니다."
                   : "폴더를 확인한 뒤 수정 가능한 라벨을 모두 새 파일로 만듭니다."}
@@ -146,18 +177,6 @@ export function ValidationView({
 
           {result?.kind === "blocked" ? (
             <InlineAlert tone="error">{result.message}</InlineAlert>
-          ) : null}
-          {completed ? (
-            <div className="completion-summary" role="status">
-              <FileCheck2 aria-hidden="true" />
-              <span>
-                <strong>라벨 {completed.editedCount}개를 수정했습니다.</strong>
-                <small>
-                  {completed.outputPath ??
-                    "안전하게 수정할 수 있는 파일이 없어 출력하지 않았습니다."}
-                </small>
-              </span>
-            </div>
           ) : null}
           {completed && completed.dateOnlyLabels.length > 0 ? (
             <InlineAlert tone="info">

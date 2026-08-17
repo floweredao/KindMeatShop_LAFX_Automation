@@ -1,7 +1,9 @@
 export type DesktopSettings = {
+  readonly archiveDirectory: string
   readonly inventoryWorkbook: string
   readonly labelFolder: string
   readonly meatWatchSystemId: string
+  readonly openAtLogin: boolean
   readonly outputDirectory: string
 }
 
@@ -63,6 +65,7 @@ export type DesktopFileFailure = {
 export type DesktopValidationResult =
   | {
       readonly dateOnlyLabels: readonly DesktopDateOnlyLabel[]
+      readonly archivedCount: number
       readonly editedCount: number
       readonly failedFiles: readonly DesktopFileFailure[]
       readonly kind: "completed"
@@ -77,6 +80,7 @@ export type DesktopValidationResult =
     }
 
 export type KindMeatDesktopApi = {
+  readonly chooseArchiveDirectory: () => Promise<string | null>
   readonly chooseIndividualLabel: () => Promise<string | null>
   readonly chooseInventoryWorkbook: () => Promise<string | null>
   readonly chooseLabelFolder: () => Promise<string | null>

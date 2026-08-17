@@ -16,6 +16,7 @@ const screenshotTimeout = 60_000
 
 async function capturePage(page, path, width) {
   if (width < 601) {
+    await page.evaluate(() => window.scrollTo(0, 0))
     await page.screenshot({ fullPage: true, path, timeout: screenshotTimeout })
     return
   }
@@ -31,7 +32,7 @@ try {
   for (const width of [375, 768, 1280]) {
     const validationPage = await browser.newPage({ viewport: { height: 800, width } })
     await openProductPage(validationPage, targetUrl, "라벨 검증")
-    await validationPage.getByText("승인된 MeatWatch API 설정이 필요합니다").waitFor()
+    await validationPage.getByRole("heading", { name: "이번 파일 작업 내역" }).waitFor()
     await capturePage(validationPage, `${evidenceDirectory}/validation-${width}-top.png`, width)
     if (width >= 601) {
       await validationPage.locator(".main-content").evaluate((element) => {

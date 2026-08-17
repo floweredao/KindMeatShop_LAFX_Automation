@@ -128,6 +128,8 @@ Build and verify these in `/showcase` before product composition:
 | `ValidationModeTabs` | bulk selected, individual selected, keyboard focus |
 | `IndividualLabelPicker` | empty, selected, required, keyboard focus |
 | `FileResultList` | modified, failed, empty, long nested paths |
+| `WorkSummary` | empty, loading, completed, blocked, long output path |
+| `StartupSetting` | unchecked, checked, keyboard focus |
 | `InlineAlert` | info, warning, error, success |
 | `ProgressSteps` | pending, current, complete, failed |
 | `Dialog` | confirm, destructive warning, escape/close |
@@ -135,7 +137,7 @@ Build and verify these in `/showcase` before product composition:
 
 The product screen composes only documented primitives. Icons use one Lucide stroke family at 20px or 24px.
 
-The validation screen keeps one primary action. Mode tabs change its scope without creating a second submit path. `바꿔야 할 이력번호` is one mixed-severity list: an expired item uses the forbidden icon and label, while a maximum expiry within three calendar months uses the warning icon and label. Exact day counts remain visible in every row. Modified and failed file ledgers are the final screen region so an operator can confirm what was actually written before leaving the session.
+The validation screen keeps one primary action. Mode tabs change its scope without creating a second submit path. `바꿔야 할 이력번호` is one mixed-severity list: an expired item uses the forbidden icon and label, while a maximum expiry within three calendar months uses the warning icon and label. Exact day counts remain visible in every row. `WorkSummary` is always visible directly below the page heading and summarizes the current run. Modified and failed file ledgers remain the final screen region so an operator can confirm the file-level details before leaving the session.
 
 An exact `냉장` path segment is a date-only workflow. For that selected label, XLSX and MeatWatch readiness are marked as unnecessary. A non-cold individual label requires XLSX, but MeatWatch is required only when that XLSX match contains a history number. Bulk mode may start with those sources absent because the main process must inspect the folder before it can know whether every selected label is under `냉장`; a matched history label without an approved API still fails closed with plain recovery guidance.
 

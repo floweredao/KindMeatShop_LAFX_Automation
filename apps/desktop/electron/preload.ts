@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from "electron"
 import type { KindMeatDesktopApi } from "./contracts.ts"
 
 const desktopApi: KindMeatDesktopApi = {
+  chooseArchiveDirectory: () => ipcRenderer.invoke("kindmeat:choose-archive-directory"),
   chooseIndividualLabel: () => ipcRenderer.invoke("kindmeat:choose-individual-label"),
   chooseInventoryWorkbook: () => ipcRenderer.invoke("kindmeat:choose-inventory-workbook"),
   chooseLabelFolder: () => ipcRenderer.invoke("kindmeat:choose-label-folder"),

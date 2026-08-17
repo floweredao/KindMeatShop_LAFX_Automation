@@ -286,8 +286,58 @@ describe("writePatchedLabelDirectory", () => {
       expect(second.ok).toBe(true)
       if (second.ok && second.archivedPath !== null) {
         expect(
-          await readFile(join(second.archivedPath, fixture.patches[0]?.label.relativePath ?? "")),
+          await readFile(
+            join(
+              second.archivedPath,
+              PATCHED_LABEL_DIRECTORY_NAME,
+              fixture.patches[0]?.label.relativePath ?? "",
+            ),
+          ),
         ).toEqual(firstBytes)
+      }
+    } finally {
+      await rm(fixture.root, { force: true, recursive: true })
+    }
+  })
+
+  test("archives_legacy_label_folders_and_uses_the_manufacturing_date_in_the_new_name", async () => {
+    const fixture = await createFixture()
+    const archiveDirectory = join(fixture.root, "selected-archive")
+    const legacyDirectory = join(fixture.outputDirectory, PATCHED_LABEL_DIRECTORY_NAME)
+    const datedDirectory = join(fixture.outputDirectory, `${PATCHED_LABEL_DIRECTORY_NAME}_26.08.16`)
+    await mkdir(legacyDirectory, { recursive: true })
+    await mkdir(datedDirectory, { recursive: true })
+    await writeFile(join(legacyDirectory, "legacy.lafx"), "legacy")
+    await writeFile(join(datedDirectory, "dated.lafx"), "dated")
+    try {
+      const result = await writePatchedLabelDirectory({
+        archiveDirectory,
+        labels: fixture.labels,
+        outputDate: Temporal.PlainDate.from("2026-08-17"),
+        outputDirectory: fixture.outputDirectory,
+        patches: fixture.patches,
+        sessionId: "session-archive",
+        sourceRootPath: fixture.labelRoot,
+      })
+
+      expect(result.ok).toBe(true)
+      if (result.ok && result.currentPath !== null && result.archivedPath !== null) {
+        expect(result.archivedCount).toBe(2)
+        expect(result.currentPath).toBe(
+          join(fixture.outputDirectory, `${PATCHED_LABEL_DIRECTORY_NAME}_26.08.17`),
+        )
+        expect(
+          await readFile(
+            join(result.archivedPath, PATCHED_LABEL_DIRECTORY_NAME, "legacy.lafx"),
+            "utf8",
+          ),
+        ).toBe("legacy")
+        expect(
+          await readFile(
+            join(result.archivedPath, `${PATCHED_LABEL_DIRECTORY_NAME}_26.08.16`, "dated.lafx"),
+            "utf8",
+          ),
+        ).toBe("dated")
       }
     } finally {
       await rm(fixture.root, { force: true, recursive: true })
