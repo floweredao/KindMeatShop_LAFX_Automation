@@ -198,6 +198,7 @@ export function ValidationView({
 
       {completed ? (
         <FileResultList
+          dateOnlyLabels={completed.dateOnlyLabels}
           failedFiles={completed.failedFiles}
           modifiedFiles={completed.modifiedFiles}
         />

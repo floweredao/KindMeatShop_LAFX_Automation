@@ -186,6 +186,39 @@ describe("ProductApp", () => {
     expect(summary.compareDocumentPosition(ledger) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
+  test("separates fully updated and date-only labels in the detailed ledger", async () => {
+    const api = createDesktopApi({ connection: { kind: "connected" }, settings: emptySettings })
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp scenario="notices" />)
+
+    const summaryHeading = await screen.findByRole("heading", { name: "이번 파일 작업 내역" })
+    const summary = summaryHeading.closest("section")
+    const ledgerHeading = screen.getByRole("heading", { name: "이번 작업 파일 내역" })
+    const ledger = ledgerHeading.closest("section")
+    if (summary === null || ledger === null) {
+      throw new Error("Expected both summary and detailed ledger")
+    }
+
+    expect(within(summary).getByText("수정 완료 3")).toBeVisible()
+    expect(within(summary).getByText("날짜만 수정 1")).toBeVisible()
+    expect(within(summary).queryByText("이력번호·날짜 수정 완료")).toBeNull()
+
+    const fullyUpdatedHeading = within(ledger).getByRole("heading", {
+      name: /이력번호·날짜 수정 완료/,
+    })
+    const fullyUpdated = fullyUpdatedHeading.closest("section")
+    const dateOnlyHeading = within(ledger).getByRole("heading", { name: /날짜만 수정/ })
+    const dateOnly = dateOnlyHeading.closest("section")
+    if (fullyUpdated === null || dateOnly === null) {
+      throw new Error("Expected full-update and date-only result groups")
+    }
+
+    expect(within(fullyUpdated).getByText("돼지고기/수입삼겹살500g(구이용).lafx")).toBeVisible()
+    expect(within(fullyUpdated).queryByText("돼지고기/가브리살500g(구이용).lafx")).toBeNull()
+    expect(within(dateOnly).getByText("돼지고기/가브리살500g(구이용).lafx")).toBeVisible()
+    expect(within(dateOnly).getByText("이력번호 없음 · 날짜만 수정")).toBeVisible()
+  })
+
   test("shows_an_empty_work_summary_before_the_first_run", async () => {
     const api = createDesktopApi({
       connection: { kind: "blocked", reason: "unconfigured" },

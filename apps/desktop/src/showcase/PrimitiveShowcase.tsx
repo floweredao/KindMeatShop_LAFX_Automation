@@ -123,9 +123,20 @@ export function PrimitiveShowcase() {
             path="D:\\KindMeat\\Labels\\냉장\\한우등심500g.lafx"
           />
           <FileResultList
-            modifiedFiles={["돼지고기/수입삼겹살500g(구이용).lafx"]}
+            dateOnlyLabels={[
+              {
+                kind: "missing_history_number",
+                partName: "가브리살",
+                relativePath: "돼지고기/가브리살500g(구이용).lafx",
+                sourceRow: 18,
+              },
+            ]}
             failedFiles={[
               { relativePath: "돼지고기/항정살500g.lafx", reason: "editable_fields_not_unique" },
+            ]}
+            modifiedFiles={[
+              "돼지고기/수입삼겹살500g(구이용).lafx",
+              "돼지고기/가브리살500g(구이용).lafx",
             ]}
           />
         </section>

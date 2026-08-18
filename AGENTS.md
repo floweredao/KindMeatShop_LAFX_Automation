@@ -109,6 +109,9 @@ bun run package:windows
 
 - When the user asks to send email without naming another recipient, send it to `clswjf0429@gmail.com`.
 - Every completed Windows release must provide two separate ZIP archives: an installer ZIP containing the NSIS setup executable and a portable ZIP containing the unpacked application.
+- Record every code, behavior, configuration, and release-workflow change in `Version_History.md` before delivery.
+- Manage versions autonomously using semantic versioning: choose patch, minor, or major from scope and compatibility, and keep `package.json`, `Version_History.md`, Git tags, and release artifacts synchronized.
+- Whenever the version changes, build and verify both ZIP archives, publish the matching GitHub tag and release, and email both release archives to the default recipient unless the user names another recipient.
 
 ## NOTES
 

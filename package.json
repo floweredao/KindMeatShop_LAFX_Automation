@@ -1,6 +1,6 @@
 {
   "name": "kind-meat-shop",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
   "type": "module",
   "main": "apps/desktop/dist-electron/main.mjs",
@@ -13,9 +13,10 @@
     "check": "bun run lint && bun run typecheck && bun run typecheck:desktop && bun test && bun run test:desktop",
     "desktop": "bun run build:desktop && electron .",
     "dev:desktop": "concurrently -k \"vite --config apps/desktop/vite.config.ts\" \"wait-on http://127.0.0.1:5173 && cross-env KINDMEAT_DESKTOP_DEV_URL=http://127.0.0.1:5173 electron .\"",
-    "lint": "biome check src tests apps/desktop package.json tsconfig.json biome.json Version_History.md",
-    "lint:fix": "biome check --write src tests apps/desktop package.json tsconfig.json biome.json Version_History.md",
-    "package:windows": "bun run build:desktop && electron-builder --win nsis --x64",
+    "lint": "biome check src tests scripts apps/desktop package.json tsconfig.json biome.json Version_History.md",
+    "lint:fix": "biome check --write src tests scripts apps/desktop package.json tsconfig.json biome.json Version_History.md",
+    "package:windows": "bun run build:desktop && electron-builder --win nsis --x64 && bun run package:windows:archives",
+    "package:windows:archives": "bun scripts/package-windows-archives.ts",
     "qa:desktop:happy-path": "bun run build:desktop && bun build apps/desktop/qa/happy-path-bridge.ts --target=node --packages=external --external electron --format=esm --outfile .omo/qa/happy-path-bridge.mjs && bun build apps/desktop/qa/happy-path-electron.mjs --target=node --packages=external --format=esm --outfile .omo/qa/happy-path-electron.mjs && node .omo/qa/happy-path-electron.mjs",
     "qa:desktop:meatwatch": "bun run build:desktop && node apps/desktop/qa/meatwatch-connection-electron.mjs",
     "qa:meatwatch:official": "bun apps/desktop/qa/meatwatch-official-probe.ts",
@@ -45,6 +46,7 @@
       ]
     },
     "nsis": {
+      "artifactName": "KindMeatShop-LAFX-Automation-v${version}-Windows-${arch}-Setup.${ext}",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,

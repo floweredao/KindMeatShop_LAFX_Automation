@@ -1,5 +1,5 @@
-import { CircleCheck, CircleX } from "lucide-react"
-import type { DesktopFileFailure } from "../../electron/contracts.ts"
+import { CalendarDays, CircleCheck, CircleX } from "lucide-react"
+import type { DesktopDateOnlyLabel, DesktopFileFailure } from "../../electron/contracts.ts"
 
 const failureReasonLabels: Readonly<Record<DesktopFileFailure["reason"], string>> = {
   editable_fields_not_unique: "수정할 날짜·이력번호 위치를 하나씩 확인할 수 없습니다",
@@ -30,11 +30,25 @@ function FailureReason({ reason }: { readonly reason: string }) {
 }
 
 type FileResultListProps = {
+  readonly dateOnlyLabels: readonly DesktopDateOnlyLabel[]
   readonly failedFiles: readonly DesktopFileFailure[]
   readonly modifiedFiles: readonly string[]
 }
 
-export function FileResultList({ failedFiles, modifiedFiles }: FileResultListProps) {
+function dateOnlyReason(label: DesktopDateOnlyLabel): string {
+  return label.kind === "missing_history_number"
+    ? "이력번호 없음 · 날짜만 수정"
+    : "냉장 라벨 · 날짜만 수정"
+}
+
+export function FileResultList({
+  dateOnlyLabels,
+  failedFiles,
+  modifiedFiles,
+}: FileResultListProps) {
+  const dateOnlyPaths = new Set(dateOnlyLabels.map((label) => label.relativePath))
+  const fullyModifiedFiles = modifiedFiles.filter((file) => !dateOnlyPaths.has(file))
+
   return (
     <section className="file-result-ledger" aria-labelledby="file-result-title">
       <header>
@@ -45,14 +59,32 @@ export function FileResultList({ failedFiles, modifiedFiles }: FileResultListPro
         <section data-tone="success">
           <h3>
             <CircleCheck aria-hidden="true" />
-            수정 완료 <strong>{modifiedFiles.length}</strong>
+            이력번호·날짜 수정 완료 <strong>{fullyModifiedFiles.length}</strong>
           </h3>
-          {modifiedFiles.length === 0 ? (
-            <p>수정된 파일이 없습니다.</p>
+          {fullyModifiedFiles.length === 0 ? (
+            <p>이력번호와 날짜를 함께 수정한 파일이 없습니다.</p>
           ) : (
             <ul>
-              {modifiedFiles.map((file) => (
+              {fullyModifiedFiles.map((file) => (
                 <li key={file}>{file}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section data-tone="info">
+          <h3>
+            <CalendarDays aria-hidden="true" />
+            날짜만 수정 <strong>{dateOnlyLabels.length}</strong>
+          </h3>
+          {dateOnlyLabels.length === 0 ? (
+            <p>날짜만 수정한 파일이 없습니다.</p>
+          ) : (
+            <ul>
+              {dateOnlyLabels.map((label) => (
+                <li key={label.relativePath}>
+                  <span>{label.relativePath}</span>
+                  <small>{dateOnlyReason(label)}</small>
+                </li>
               ))}
             </ul>
           )}

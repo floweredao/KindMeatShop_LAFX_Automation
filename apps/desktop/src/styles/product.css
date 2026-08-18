@@ -159,7 +159,7 @@
 .file-result-columns {
   display: grid;
   gap: var(--space-4);
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
 }
 
 .file-result-columns > section {
@@ -185,6 +185,11 @@
 .file-result-columns [data-tone="success"] h3 {
   color: var(--success);
 }
+
+.file-result-columns [data-tone="info"] h3 {
+  color: var(--primary);
+}
+
 .file-result-columns [data-tone="error"] h3 {
   color: var(--forbidden);
 }

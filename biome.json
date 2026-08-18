@@ -11,6 +11,7 @@
     "includes": [
       "src/**",
       "tests/**",
+      "scripts/**",
       "apps/desktop/**",
       "!apps/desktop/dist",
       "!apps/desktop/dist-electron",
