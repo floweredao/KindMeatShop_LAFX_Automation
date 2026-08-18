@@ -75,6 +75,7 @@ export function makeLafxTestFixture(content: string): Buffer {
 function editableEntities(
   practicalExpiry: string,
   practicalHeading = "소비 기한",
+  historyNumber = "951089200145",
 ): readonly FixtureTextEntity[] {
   return [
     {
@@ -89,7 +90,7 @@ function editableEntities(
     },
     {
       bounds: { bottom: 150, left: 10, right: 157, top: 140 },
-      content: "이력번호: 951089200145",
+      content: `이력번호: ${historyNumber}`,
       name: "text07",
     },
     {
@@ -105,8 +106,8 @@ function editableEntities(
   ]
 }
 
-export function makeEditableLafxTestFixture(): Buffer {
-  return makeLafxDocument(editableEntities("2026.07.06"))
+export function makeEditableLafxTestFixture(historyNumber = "951089200145"): Buffer {
+  return makeLafxDocument(editableEntities("2026.07.06", "소비 기한", historyNumber))
 }
 
 export function makeDateOnlyEditableLafxTestFixture(): Buffer {

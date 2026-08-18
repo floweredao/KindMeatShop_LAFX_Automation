@@ -3,15 +3,17 @@ import { Files, FileText } from "lucide-react"
 export type ValidationMode = "bulk" | "individual"
 
 type ValidationModeTabsProps = {
+  readonly disabled?: boolean
   readonly mode: ValidationMode
   readonly onChange: (mode: ValidationMode) => void
 }
 
-export function ValidationModeTabs({ mode, onChange }: ValidationModeTabsProps) {
+export function ValidationModeTabs({ disabled = false, mode, onChange }: ValidationModeTabsProps) {
   return (
     <div className="validation-mode-tabs" role="tablist" aria-label="라벨 수정 범위">
       <button
         aria-selected={mode === "bulk"}
+        disabled={disabled}
         onClick={() => onChange("bulk")}
         role="tab"
         type="button"
@@ -24,6 +26,7 @@ export function ValidationModeTabs({ mode, onChange }: ValidationModeTabsProps) 
       </button>
       <button
         aria-selected={mode === "individual"}
+        disabled={disabled}
         onClick={() => onChange("individual")}
         role="tab"
         type="button"

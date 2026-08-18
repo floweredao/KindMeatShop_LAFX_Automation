@@ -1,6 +1,6 @@
 import type { HistoryNumber } from "./inventory-table.ts"
 import type { LabelFile } from "./label-inventory.ts"
-import type { LabelMatch, LabelMatchError } from "./label-matching.ts"
+import type { LabelMatchError } from "./label-matching.ts"
 import { matchLabelsToInventory } from "./label-matching.ts"
 import type {
   MeatWatchBlockedReason,
@@ -64,11 +64,11 @@ export type SlaughterPeriodLookupResult =
       readonly ok: false
     }
 
-export async function lookupMatchedSlaughterPeriods(
-  matches: readonly LabelMatch[],
+export async function lookupSlaughterPeriods(
+  historyNumbers: readonly HistoryNumber[],
   meatWatch: MeatWatchGateway,
 ): Promise<SlaughterPeriodLookupResult> {
-  if (matches.length === 0) {
+  if (historyNumbers.length === 0) {
     return { ok: true, periods: new Map() }
   }
   const connection = await meatWatch.checkConnection()
@@ -76,8 +76,8 @@ export async function lookupMatchedSlaughterPeriods(
     return { ok: false, error: { kind: "meatwatch_blocked", reason: connection.reason } }
   }
   const uniqueHistoryNumbers = new Map<string, HistoryNumber>()
-  for (const match of matches) {
-    uniqueHistoryNumbers.set(String(match.inventory.historyNumber), match.inventory.historyNumber)
+  for (const historyNumber of historyNumbers) {
+    uniqueHistoryNumbers.set(String(historyNumber), historyNumber)
   }
   const periods = new Map<string, SlaughterPeriod>()
   for (const [historyNumberText, historyNumber] of uniqueHistoryNumbers) {

@@ -1,14 +1,7 @@
 import { useEffect, useState } from "react"
 import { flushSync } from "react-dom"
-import type {
-  DesktopSettings,
-  DesktopSnapshot,
-  DesktopValidationResult,
-  KindMeatDesktopApi,
-} from "../electron/contracts.ts"
-import type { ActionState } from "./components/ActionButton.tsx"
+import type { DesktopSettings, DesktopSnapshot, KindMeatDesktopApi } from "../electron/contracts.ts"
 import { AppShell } from "./components/AppShell.tsx"
-import type { ValidationMode } from "./components/ValidationModeTabs.tsx"
 import {
   browserDesktopApi,
   browserSnapshot,
@@ -16,11 +9,22 @@ import {
   noticeScenarioApi,
   noticeScenarioResult,
 } from "./product-scenarios.ts"
+import { useValidationWorkflow } from "./use-validation-workflow.ts"
 import { SettingsView } from "./views/SettingsView.tsx"
 import { ValidationView } from "./views/ValidationView.tsx"
 
 type ProductAppProps = { readonly scenario?: "notices" }
 type PathSettingKey = "archiveDirectory" | "inventoryWorkbook" | "labelFolder" | "outputDirectory"
+type SettingsUiState = {
+  readonly draftSettings: DesktopSettings
+  readonly loadingSnapshot: boolean
+  readonly saving: boolean
+  readonly settingsFeedback: {
+    readonly message: string
+    readonly tone: "error" | "success"
+  } | null
+  readonly snapshot: DesktopSnapshot
+}
 
 function connectedDesktopApi(): KindMeatDesktopApi | undefined {
   return Reflect.get(window, "kindMeatDesktop") as KindMeatDesktopApi | undefined
@@ -28,29 +32,43 @@ function connectedDesktopApi(): KindMeatDesktopApi | undefined {
 
 export function ProductApp({ scenario }: ProductAppProps) {
   const [view, setView] = useState<"settings" | "validation">("validation")
-  const [snapshot, setSnapshot] = useState<DesktopSnapshot>(browserSnapshot)
-  const [draftSettings, setDraftSettings] = useState<DesktopSettings>(emptySettings)
-  const [loadingSnapshot, setLoadingSnapshot] = useState(true)
-  const [saving, setSaving] = useState(false)
-  const [settingsFeedback, setSettingsFeedback] = useState<{
-    readonly message: string
-    readonly tone: "error" | "success"
-  } | null>(null)
-  const [actionState, setActionState] = useState<ActionState>("idle")
-  const [result, setResult] = useState<DesktopValidationResult | null>(
-    scenario === "notices" ? noticeScenarioResult : null,
-  )
-  const [validationMode, setValidationMode] = useState<ValidationMode>("bulk")
-  const [individualLabelPath, setIndividualLabelPath] = useState("")
+  const [settingsUi, setSettingsUi] = useState<SettingsUiState>({
+    draftSettings: emptySettings,
+    loadingSnapshot: true,
+    saving: false,
+    settingsFeedback: null,
+    snapshot: browserSnapshot,
+  })
+  const { draftSettings, loadingSnapshot, saving, settingsFeedback, snapshot } = settingsUi
   const api =
     connectedDesktopApi() ?? (scenario === "notices" ? noticeScenarioApi : browserDesktopApi)
+  const {
+    actionState,
+    changeValidationMode,
+    chooseIndividualLabel,
+    excludedLabelPaths,
+    individualLabelPath,
+    labelList,
+    reloadLabelList,
+    resetValidation,
+    result,
+    runValidation,
+    setValidationFailure,
+    toggleExcludedLabel,
+    validationMode,
+    validationRunning,
+  } = useValidationWorkflow({
+    api,
+    initialResult: scenario === "notices" ? noticeScenarioResult : null,
+    snapshot,
+  })
   const shellStatus =
     snapshot.settings.archiveDirectory.trim() !== "" &&
     snapshot.settings.labelFolder.trim() !== "" &&
     snapshot.settings.outputDirectory.trim() !== ""
       ? snapshot.connection.kind === "connected"
         ? "connected"
-        : "cold_ready"
+        : "api_required"
       : snapshot.connection.kind === "connected"
         ? "settings_required"
         : "api_required"
@@ -61,13 +79,16 @@ export function ProductApp({ scenario }: ProductAppProps) {
       .getSnapshot()
       .then((nextSnapshot) => {
         if (active) {
-          setSnapshot(nextSnapshot)
-          setDraftSettings(nextSnapshot.settings)
+          setSettingsUi((current) => ({
+            ...current,
+            draftSettings: nextSnapshot.settings,
+            snapshot: nextSnapshot,
+          }))
         }
       })
       .catch(() => {
         if (active) {
-          setResult({
+          setValidationFailure({
             kind: "blocked",
             message: "저장된 설정을 불러오지 못했습니다. 설정 화면에서 경로를 다시 확인하세요.",
             reason: "settings_load_failed",
@@ -75,12 +96,14 @@ export function ProductApp({ scenario }: ProductAppProps) {
         }
       })
       .finally(() => {
-        if (active) setLoadingSnapshot(false)
+        if (active) {
+          setSettingsUi((current) => ({ ...current, loadingSnapshot: false }))
+        }
       })
     return () => {
       active = false
     }
-  }, [api])
+  }, [api, setValidationFailure])
 
   async function choosePath(key: PathSettingKey) {
     const pickers: Record<PathSettingKey, () => Promise<string | null>> = {
@@ -92,90 +115,69 @@ export function ProductApp({ scenario }: ProductAppProps) {
     try {
       const selectedPath = await pickers[key]()
       if (selectedPath !== null) {
-        setDraftSettings((current) => ({ ...current, [key]: selectedPath }))
-        setSettingsFeedback(null)
+        setSettingsUi((current) => ({
+          ...current,
+          draftSettings: { ...current.draftSettings, [key]: selectedPath },
+          settingsFeedback: null,
+        }))
       }
     } catch {
-      setSettingsFeedback({
-        message: "파일 선택 창을 열지 못했습니다. 다시 시도하세요.",
-        tone: "error",
-      })
-    }
-  }
-
-  async function chooseIndividualLabel() {
-    try {
-      const selectedPath = await api.chooseIndividualLabel()
-      if (selectedPath !== null) {
-        setIndividualLabelPath(selectedPath)
-        setResult(null)
-        setActionState("idle")
-      }
-    } catch {
-      setResult({
-        kind: "blocked",
-        message: "개별 라벨 선택 창을 열지 못했습니다.",
-        reason: "label_picker_failed",
-      })
+      setSettingsUi((current) => ({
+        ...current,
+        settingsFeedback: {
+          message: "파일 선택 창을 열지 못했습니다. 다시 시도하세요.",
+          tone: "error",
+        },
+      }))
     }
   }
 
   async function saveSettings() {
-    setSaving(true)
-    setSettingsFeedback(null)
+    setSettingsUi((current) => ({ ...current, saving: true, settingsFeedback: null }))
     try {
       const nextSnapshot = await api.saveSettings(draftSettings)
-      setSnapshot(nextSnapshot)
-      setDraftSettings(nextSnapshot.settings)
-      setSettingsFeedback({ message: "설정을 저장했습니다.", tone: "success" })
+      setSettingsUi((current) => ({
+        ...current,
+        draftSettings: nextSnapshot.settings,
+        settingsFeedback: { message: "설정을 저장했습니다.", tone: "success" },
+        snapshot: nextSnapshot,
+      }))
+      resetValidation()
     } catch {
-      setSettingsFeedback({
-        message: "설정을 저장하지 못했습니다. 경로 접근 권한을 확인하세요.",
-        tone: "error",
-      })
+      setSettingsUi((current) => ({
+        ...current,
+        settingsFeedback: {
+          message: "설정을 저장하지 못했습니다. 경로 접근 권한을 확인하세요.",
+          tone: "error",
+        },
+      }))
     } finally {
-      setSaving(false)
+      setSettingsUi((current) => ({ ...current, saving: false }))
     }
   }
 
   async function refreshConnection() {
     try {
       const nextSnapshot = await api.getSnapshot()
-      setSnapshot((current) => ({ ...current, connection: nextSnapshot.connection }))
-      setSettingsFeedback(null)
+      setSettingsUi((current) => ({
+        ...current,
+        settingsFeedback: null,
+        snapshot: { ...current.snapshot, connection: nextSnapshot.connection },
+      }))
     } catch {
-      setSettingsFeedback({ message: "MeatWatch 연결 상태를 확인하지 못했습니다.", tone: "error" })
+      setSettingsUi((current) => ({
+        ...current,
+        settingsFeedback: {
+          message: "MeatWatch 연결 상태를 확인하지 못했습니다.",
+          tone: "error",
+        },
+      }))
     }
-  }
-
-  async function runValidation() {
-    setActionState("loading")
-    setResult(null)
-    try {
-      const request =
-        validationMode === "bulk"
-          ? { mode: "bulk" as const }
-          : { labelPath: individualLabelPath, mode: "individual" as const }
-      const nextResult = await api.runValidation(request)
-      setResult(nextResult)
-      setActionState(nextResult.kind === "completed" ? "success" : "error")
-    } catch {
-      setResult({
-        kind: "blocked",
-        message: "검증을 시작하지 못했습니다. 설정과 파일 접근 권한을 확인하세요.",
-        reason: "desktop_validation_failed",
-      })
-      setActionState("error")
-    }
-  }
-
-  function changeValidationMode(mode: ValidationMode) {
-    setValidationMode(mode)
-    setResult(null)
-    setActionState("idle")
   }
 
   function navigate(nextView: "settings" | "validation") {
+    if (validationRunning && nextView !== view) return
+    if (saving && nextView === "validation") return
     if (nextView !== view) flushSync(() => setView(nextView))
     const mainContent = document.getElementById("main-content")
     if (mainContent !== null) {
@@ -187,15 +189,24 @@ export function ProductApp({ scenario }: ProductAppProps) {
   }
 
   return (
-    <AppShell activeView={view} onNavigate={navigate} status={shellStatus}>
+    <AppShell
+      activeView={view}
+      disabledViews={validationRunning ? ["settings"] : saving ? ["validation"] : []}
+      onNavigate={navigate}
+      status={shellStatus}
+    >
       {view === "validation" ? (
         <ValidationView
           actionState={actionState}
           connection={snapshot.connection}
+          excludedLabelPaths={excludedLabelPaths}
           individualLabelPath={individualLabelPath}
+          labelList={labelList}
           loadingSnapshot={loadingSnapshot}
           mode={validationMode}
           onChooseIndividualLabel={chooseIndividualLabel}
+          onExcludedLabelToggle={toggleExcludedLabel}
+          onLabelListReload={reloadLabelList}
           onModeChange={changeValidationMode}
           onRun={runValidation}
           result={result}
@@ -209,12 +220,18 @@ export function ProductApp({ scenario }: ProductAppProps) {
           onRefreshConnection={refreshConnection}
           onSave={saveSettings}
           onSystemIdChange={(meatWatchSystemId) => {
-            setDraftSettings((current) => ({ ...current, meatWatchSystemId }))
-            setSettingsFeedback(null)
+            setSettingsUi((current) => ({
+              ...current,
+              draftSettings: { ...current.draftSettings, meatWatchSystemId },
+              settingsFeedback: null,
+            }))
           }}
           onOpenAtLoginChange={(openAtLogin) => {
-            setDraftSettings((current) => ({ ...current, openAtLogin }))
-            setSettingsFeedback(null)
+            setSettingsUi((current) => ({
+              ...current,
+              draftSettings: { ...current.draftSettings, openAtLogin },
+              settingsFeedback: null,
+            }))
           }}
           savedSettings={snapshot.settings}
           saving={saving}

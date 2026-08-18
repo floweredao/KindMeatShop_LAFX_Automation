@@ -9,6 +9,7 @@ import type {
   DesktopSnapshot,
   DesktopValidationRequest,
 } from "../electron/contracts.ts"
+import { listDesktopLabelFiles } from "../electron/label-list-adapter.ts"
 import { runDesktopValidation } from "../electron/validation-adapter.ts"
 
 const HappyPathQaConfigSchema = z.object({
@@ -78,6 +79,9 @@ function installHappyPathQaHandlers(): void {
   qaSettings = emptySettings
 
   replaceHandler("kindmeat:get-snapshot", async () => snapshot())
+  replaceHandler("kindmeat:list-label-files", async () =>
+    listDesktopLabelFiles(readConfig().labelFolder),
+  )
   replaceHandler("kindmeat:choose-archive-directory", async () => readConfig().archiveDirectory)
   replaceHandler("kindmeat:choose-inventory-workbook", async () => readConfig().inventoryWorkbook)
   replaceHandler("kindmeat:choose-label-folder", async () => readConfig().labelFolder)

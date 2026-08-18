@@ -6,12 +6,11 @@ type AppShellProps = {
   readonly children: ReactNode
   readonly disabledViews?: readonly ("settings" | "validation")[]
   readonly onNavigate?: (view: "settings" | "validation") => void
-  readonly status?: "api_required" | "cold_ready" | "connected" | "settings_required"
+  readonly status?: "api_required" | "connected" | "settings_required"
 }
 
 const statusCopy = {
   api_required: { detail: "MeatWatch 설정 확인 필요", title: "프로그램 준비됨" },
-  cold_ready: { detail: "일반 라벨은 API 확인 필요", title: "파일 위치 준비됨" },
   connected: { detail: "MeatWatch 연결됨", title: "검증 준비됨" },
   settings_required: { detail: "파일 위치 설정 필요", title: "연결 확인됨" },
 } as const

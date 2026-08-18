@@ -1,3 +1,5 @@
+import type { HistoryNumber } from "./inventory-table.ts"
+import { parseHistoryNumber } from "./inventory-table.ts"
 import type { LafxBounds, LafxStringRecord } from "./lafx-binary.ts"
 import { readLafxBounds, readLafxStringAt, readLafxStrings, readLafxUInt32 } from "./lafx-binary.ts"
 
@@ -105,6 +107,21 @@ function locateDateFields(entities: readonly LafxTextEntity[]): LafxDateFields |
 export function locateLafxDateFields(bytes: Buffer): LafxDateFields | null {
   const entities = readTextEntities(bytes)
   return entities === null ? null : locateDateFields(entities)
+}
+
+export function locateLafxHistoryNumber(bytes: Buffer): HistoryNumber | null {
+  const entities = readTextEntities(bytes)
+  if (entities === null) {
+    return null
+  }
+  const historyEntity = uniqueEntity(entities, (entity) =>
+    /^이력번호\s*:/u.test(entity.content.value),
+  )
+  if (historyEntity === null) {
+    return null
+  }
+  const match = historyEntity.content.value.match(/^이력번호\s*:\s*([A-Za-z0-9-]+)\s*$/u)
+  return parseHistoryNumber(match?.[1] ?? null)
 }
 
 export function locateLafxEditableFields(bytes: Buffer): LafxEditableFields | null {

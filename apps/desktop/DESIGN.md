@@ -127,6 +127,7 @@ Build and verify these in `/showcase` before product composition:
 | `NoticeRow` | expired, warning, long Korean copy, keyboard focus |
 | `ValidationModeTabs` | bulk selected, individual selected, keyboard focus |
 | `IndividualLabelPicker` | empty, selected, required, keyboard focus |
+| `ExclusionLabelList` | loading, unavailable, empty, included, excluded, keyboard focus |
 | `FileResultList` | modified, failed, empty, long nested paths |
 | `WorkSummary` | empty, loading, completed, blocked, long output path |
 | `StartupSetting` | unchecked, checked, keyboard focus |
@@ -139,7 +140,16 @@ The product screen composes only documented primitives. Icons use one Lucide str
 
 The validation screen keeps one primary action. Mode tabs change its scope without creating a second submit path. `바꿔야 할 이력번호` is one mixed-severity list: an expired item uses the forbidden icon and label, while a maximum expiry within three calendar months uses the warning icon and label. Exact day counts remain visible in every row. `WorkSummary` is always visible directly below the page heading and summarizes the current run. Modified and failed file ledgers remain the final screen region so an operator can confirm the file-level details before leaving the session.
 
-An exact `냉장` path segment is a date-only workflow. For that selected label, XLSX and MeatWatch readiness are marked as unnecessary. A non-cold individual label requires XLSX, but MeatWatch is required only when that XLSX match contains a history number. Bulk mode may start with those sources absent because the main process must inspect the folder before it can know whether every selected label is under `냉장`; a matched history label without an approved API still fails closed with plain recovery guidance.
+An exact `냉장` path segment is a date-only workflow. For that selected label, XLSX readiness is
+marked as unnecessary, but MeatWatch remains required because the existing history number printed
+on the label must be verified before dates are changed. Labels missing from XLSX or with a blank
+XLSX history number follow the same printed-history verification rule. Bulk mode lists every LAFX
+file from the saved source folder and lets the operator mark session-only exclusions without opening
+another file dialog. Exclusions reset when the source folder changes and are never copied or edited.
+The scope controls are locked for the full validation request. If the privileged rescan no longer
+matches the list shown to the operator, publication is blocked and the renderer reloads the list
+for explicit review. Settings navigation is also locked while settings are being saved, and the
+bulk request binds the displayed list to the canonical source-folder path that produced it.
 
 ## 6. Motion
 

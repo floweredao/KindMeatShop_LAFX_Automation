@@ -1,4 +1,5 @@
 import type { Temporal } from "@js-temporal/polyfill"
+import { validateDateOnlyHistoryNumbers } from "./date-only-history-validation.ts"
 import { classifyExpiry } from "./expiry-policy.ts"
 import type { LabelFolderError } from "./label-inventory.ts"
 import { scanLabelFolder } from "./label-inventory.ts"
@@ -14,7 +15,7 @@ import type { PatchedLabelOutputError, PatchedLabelOutputResult } from "./patche
 import { PATCHED_LABEL_OUTPUT_KIND, writePatchedLabelDirectory } from "./patched-label-output.ts"
 import { labelInventoriesMatch, readFileSha256 } from "./source-integrity.ts"
 import {
-  lookupMatchedSlaughterPeriods,
+  lookupSlaughterPeriods,
   readStandardLabelData,
   type StandardLabelMatches,
 } from "./validation-data.ts"
@@ -57,7 +58,10 @@ export type ValidationSessionError =
   | { readonly cause: InventoryWorkbookError; readonly kind: "inventory_workbook_failed" }
   | { readonly cause: LabelFolderError; readonly kind: "label_folder_failed" }
   | { readonly cause: LabelMatchError; readonly kind: "label_matching_failed" }
+  | { readonly kind: "excluded_label_not_in_folder" }
   | { readonly kind: "individual_label_not_in_folder" }
+  | { readonly kind: "label_inventory_changed" }
+  | { readonly kind: "date_only_history_number_invalid"; readonly relativePath: string }
   | {
       readonly cause: MeatWatchLookupError
       readonly historyNumber: string
@@ -98,7 +102,7 @@ export async function runValidationSession(
   if (!initialScan.ok) {
     return { ok: false, error: { cause: initialScan.error, kind: "label_folder_failed" } }
   }
-  const selection = input.selection ?? { kind: "bulk" }
+  const selection = input.selection ?? { excludedRelativePaths: [], kind: "bulk" }
   const selected = selectValidationLabels(initialScan.labels, selection)
   if (!selected.ok) {
     return { ok: false, error: { kind: selected.reason } }
@@ -152,7 +156,29 @@ export async function runValidationSession(
     })
   }
 
-  const lookup = await lookupMatchedSlaughterPeriods(matching.matches, dependencies.meatWatch)
+  const dateOnlyLabelFiles = dateOnlyLabels.flatMap((dateOnlyLabel) => {
+    const label = selectedByPath.get(dateOnlyLabel.relativePath)
+    return label === undefined ? [] : [label]
+  })
+  const dateOnlyHistory = await validateDateOnlyHistoryNumbers(dateOnlyLabelFiles)
+  if (!dateOnlyHistory.ok) {
+    return dateOnlyHistory.error.kind === "source_changed"
+      ? { ok: false, error: { kind: "source_changed", source: "labels" } }
+      : {
+          ok: false,
+          error: {
+            kind: "date_only_history_number_invalid",
+            relativePath: dateOnlyHistory.error.relativePath,
+          },
+        }
+  }
+  const lookup = await lookupSlaughterPeriods(
+    [
+      ...matching.matches.map((match) => match.inventory.historyNumber),
+      ...dateOnlyHistory.historyNumbers,
+    ],
+    dependencies.meatWatch,
+  )
   if (!lookup.ok) {
     return { ok: false, error: lookup.error }
   }
@@ -214,7 +240,12 @@ export async function runValidationSession(
     return { ok: false, error: { kind: "source_changed", source: "labels" } }
   }
   const currentSelected = selectValidationLabels(currentScan.labels, selection)
-  if (!currentSelected.ok || !labelInventoriesMatch(selected.labels, currentSelected.labels)) {
+  if (!currentSelected.ok) {
+    return currentSelected.reason === "label_inventory_changed"
+      ? { ok: false, error: { kind: "label_inventory_changed" } }
+      : { ok: false, error: { kind: "source_changed", source: "labels" } }
+  }
+  if (!labelInventoriesMatch(selected.labels, currentSelected.labels)) {
     return { ok: false, error: { kind: "source_changed", source: "labels" } }
   }
 

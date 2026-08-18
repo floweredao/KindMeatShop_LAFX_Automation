@@ -4,6 +4,10 @@ import type {
   DesktopValidationResult,
 } from "../../electron/contracts.ts"
 import { type ActionState, PrimaryActionButton } from "../components/ActionButton.tsx"
+import {
+  ExclusionLabelList,
+  type ExclusionLabelListState,
+} from "../components/ExclusionLabelList.tsx"
 import { InlineAlert, ProgressSteps } from "../components/Feedback.tsx"
 import { FileResultList } from "../components/FileResultList.tsx"
 import { IndividualLabelPicker } from "../components/IndividualLabelPicker.tsx"
@@ -15,10 +19,14 @@ import { type ValidationMode, ValidationModeTabs } from "../components/Validatio
 type ValidationViewProps = {
   readonly actionState: ActionState
   readonly connection: DesktopConnection
+  readonly excludedLabelPaths: readonly string[]
   readonly individualLabelPath: string
+  readonly labelList: ExclusionLabelListState
   readonly loadingSnapshot: boolean
   readonly mode: ValidationMode
   readonly onChooseIndividualLabel: () => void
+  readonly onExcludedLabelToggle: (relativePath: string) => void
+  readonly onLabelListReload: () => void
   readonly onModeChange: (mode: ValidationMode) => void
   readonly onRun: () => void
   readonly result: DesktopValidationResult | null
@@ -39,10 +47,14 @@ function isColdLabelPath(path: string): boolean {
 export function ValidationView({
   actionState,
   connection,
+  excludedLabelPaths,
   individualLabelPath,
+  labelList,
   loadingSnapshot,
   mode,
   onChooseIndividualLabel,
+  onExcludedLabelToggle,
+  onLabelListReload,
   onModeChange,
   onRun,
   result,
@@ -57,7 +69,15 @@ export function ValidationView({
   const individualReady = mode === "bulk" || individualLabelPath.trim() !== ""
   const standardSourcesReady =
     individualCold || mode === "bulk" || settings.inventoryWorkbook.trim() !== ""
-  const actionDisabled = loadingSnapshot || !coreReady || !individualReady || !standardSourcesReady
+  const listReady = mode === "individual" || labelList.kind === "loaded"
+  const validationRunning = actionState === "loading"
+  const actionDisabled =
+    loadingSnapshot ||
+    !connected ||
+    !coreReady ||
+    !individualReady ||
+    !standardSourcesReady ||
+    !listReady
   const completed = result?.kind === "completed" ? result : null
   const pathState = completed === null ? "selected" : "ready"
   const workbookOptional = individualCold
@@ -95,11 +115,23 @@ export function ValidationView({
         ) : null}
       </section>
 
-      <ValidationModeTabs mode={mode} onChange={onModeChange} />
+      <ValidationModeTabs disabled={validationRunning} mode={mode} onChange={onModeChange} />
 
       {mode === "individual" ? (
-        <IndividualLabelPicker onChoose={onChooseIndividualLabel} path={individualLabelPath} />
-      ) : null}
+        <IndividualLabelPicker
+          disabled={validationRunning}
+          onChoose={onChooseIndividualLabel}
+          path={individualLabelPath}
+        />
+      ) : (
+        <ExclusionLabelList
+          disabled={validationRunning}
+          excludedRelativePaths={excludedLabelPaths}
+          onReload={onLabelListReload}
+          onToggle={onExcludedLabelToggle}
+          state={labelList}
+        />
+      )}
 
       <div className="validation-layout">
         <div className="validation-command">
@@ -107,8 +139,7 @@ export function ValidationView({
             <ConnectionBanner mode={connectionMode(connection)} />
           ) : (
             <InlineAlert tone="info">
-              이력번호가 있는 일반 라벨만 MeatWatch 연결이 필요합니다. 냉장·XLSX 미대응 라벨은
-              날짜만 수정합니다.
+              날짜만 수정하는 라벨도 라벨에 적힌 이력번호를 MeatWatch에서 확인합니다.
             </InlineAlert>
           )}
           <ReadinessGroup>
@@ -142,15 +173,13 @@ export function ValidationView({
             />
             <ReadinessStep
               detail={
-                individualCold
-                  ? "냉장 라벨은 이력번호를 조회하지 않습니다"
-                  : connected
-                    ? "승인된 API 연결"
-                    : "XLSX에서 이력번호가 확인되면 API 연결이 필요합니다"
+                connected
+                  ? "라벨에 적힌 이력번호를 승인된 API로 확인합니다"
+                  : "모든 수정 대상 라벨의 이력번호 확인에 API 연결이 필요합니다"
               }
               kind="api"
               label="MeatWatch API"
-              state={individualCold || connected ? "ready" : "optional"}
+              state={connected ? "ready" : "required"}
             />
           </ReadinessGroup>
 

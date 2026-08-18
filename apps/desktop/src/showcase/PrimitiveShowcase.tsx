@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { type ActionState, PrimaryActionButton } from "../components/ActionButton.tsx"
 import { AppShell } from "../components/AppShell.tsx"
+import { ExclusionLabelList } from "../components/ExclusionLabelList.tsx"
 import {
   ConfirmDialogPreview,
   InlineAlert,
@@ -121,6 +122,16 @@ export function PrimitiveShowcase() {
           <IndividualLabelPicker
             onChoose={() => setShowcaseEvent("개별 라벨 다시 선택 요청을 확인했습니다.")}
             path="D:\\KindMeat\\Labels\\냉장\\한우등심500g.lafx"
+          />
+          <ExclusionLabelList
+            excludedRelativePaths={["냉장/한우등심500g.lafx"]}
+            onReload={() => setShowcaseEvent("예외 파일 목록을 새로고침했습니다.")}
+            onToggle={() => setShowcaseEvent("예외 파일 선택을 확인했습니다.")}
+            state={{
+              kind: "loaded",
+              labelFolder: "D:\\KindMeat\\Labels",
+              relativePaths: ["냉장/한우등심500g.lafx", "돼지고기/수입삼겹살500g(구이용).lafx"],
+            }}
           />
           <FileResultList
             dateOnlyLabels={[

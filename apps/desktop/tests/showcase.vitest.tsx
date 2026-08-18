@@ -52,7 +52,7 @@ describe("PrimitiveShowcase", () => {
       "true",
     )
     expect(screen.getByRole("heading", { name: "이번 작업 파일 내역" })).toBeVisible()
-    expect(screen.getByText("돼지고기/수입삼겹살500g(구이용).lafx")).toBeVisible()
+    expect(screen.getAllByText("돼지고기/수입삼겹살500g(구이용).lafx")).toHaveLength(2)
 
     const firstNoticeRow = screen
       .getByText(

@@ -334,6 +334,114 @@
   margin: 0;
 }
 
+.exclusion-label-list {
+  display: grid;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+}
+
+.exclusion-label-list > header {
+  display: grid;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--border);
+  grid-template-columns: var(--control-min) minmax(0, 1fr) auto;
+}
+
+.exclusion-label-list > header > span {
+  display: grid;
+  width: var(--control-min);
+  height: var(--control-min);
+  place-items: center;
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+  color: var(--primary);
+}
+
+.exclusion-label-list h2,
+.exclusion-label-list p {
+  margin: 0;
+}
+
+.exclusion-label-list h2 {
+  font-size: var(--font-body);
+  line-height: var(--line-body);
+}
+
+.exclusion-label-list header p,
+.exclusion-label-list header strong,
+.exclusion-label-list small,
+.exclusion-list-message {
+  color: var(--text-muted);
+  font-size: var(--font-caption);
+  line-height: var(--line-caption);
+}
+
+.exclusion-label-list header strong {
+  white-space: nowrap;
+}
+
+.exclusion-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.exclusion-header-actions .secondary-button {
+  min-height: var(--control-min);
+  padding: 0 var(--space-3);
+}
+
+.exclusion-label-list ul {
+  display: grid;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.exclusion-label-list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.exclusion-label-list label {
+  display: grid;
+  min-height: var(--control-min);
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  cursor: pointer;
+  grid-template-columns: var(--space-5) minmax(0, 1fr);
+}
+
+.exclusion-label-list label:hover {
+  background: var(--surface-muted);
+}
+
+.exclusion-label-list input {
+  width: var(--space-5);
+  height: var(--space-5);
+  grid-row: 1 / span 2;
+  accent-color: var(--primary);
+}
+
+.exclusion-label-list input:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.exclusion-label-list label > span:not(.sr-only),
+.exclusion-label-list small {
+  overflow-wrap: anywhere;
+}
+
+.exclusion-list-message {
+  padding: var(--space-4);
+}
+
 .individual-label-picker h2 {
   font-size: var(--font-body);
   line-height: var(--line-body);

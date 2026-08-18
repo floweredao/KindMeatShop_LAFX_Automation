@@ -3,6 +3,7 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 import { app, BrowserWindow, dialog, ipcMain } from "electron"
 import type { DesktopSettings, DesktopSnapshot } from "./contracts.ts"
 import { parseDesktopValidationRequest } from "./ipc-contract.ts"
+import { listDesktopLabelFiles } from "./label-list-adapter.ts"
 import {
   isAllowedRendererNavigation,
   isDevelopmentQaBridgeFileSafe,
@@ -35,6 +36,10 @@ async function choosePath(properties: NonNullable<Electron.OpenDialogOptions["pr
 
 function registerHandlers() {
   ipcMain.handle("kindmeat:get-snapshot", snapshot)
+  ipcMain.handle("kindmeat:list-label-files", async () => {
+    const settings = await readDesktopSettings(settingsPath())
+    return listDesktopLabelFiles(settings.labelFolder)
+  })
   ipcMain.handle("kindmeat:choose-archive-directory", () =>
     choosePath(["openDirectory", "createDirectory"]),
   )
@@ -70,7 +75,7 @@ function registerHandlers() {
     if (request === null) {
       return {
         kind: "blocked",
-        message: "검증 범위를 확인할 수 없습니다. 전체 또는 개별 라벨을 다시 선택하세요.",
+        message: "검증 범위나 예외 파일 목록을 확인할 수 없습니다. 다시 선택하세요.",
         reason: "invalid_request",
       }
     }

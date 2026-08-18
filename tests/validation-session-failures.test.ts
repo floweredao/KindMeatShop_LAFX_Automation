@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { Temporal } from "@js-temporal/polyfill"
 import { createBlockedMeatWatchGateway } from "../src/meatwatch-gateway.ts"
 import { runValidationSession } from "../src/validation-session.ts"
-import { makeLafxTestFixture } from "./lafx-test-fixture.ts"
+import { makeEditableLafxTestFixture, makeLafxTestFixture } from "./lafx-test-fixture.ts"
 import {
   createFailingGateway,
   createFixtureGateway,
@@ -44,6 +44,67 @@ test("session_blocks_before_output_when_meatwatch_is_unconfigured", async () => 
       ok: false,
       error: { kind: "meatwatch_blocked", reason: "unconfigured" },
     })
+    expect(await outputExists(fixture.outputDirectory)).toBe(false)
+  } finally {
+    await removeSessionFixture(fixture)
+  }
+})
+
+test("date_only_session_blocks_when_embedded_history_is_not_registered", async () => {
+  const fixture = await createSessionFixture([], ["냉장/꽃등심500g.lafx"], "900000000999")
+  const { gateway, lookups } = createFixtureGateway({})
+
+  try {
+    const result = await runValidationSession(
+      {
+        inventoryWorkbook: join(fixture.root, "missing.xlsx"),
+        labelFolder: fixture.labelFolder,
+        manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
+        outputDirectory: fixture.outputDirectory,
+        sessionId: "session-date-only-unknown-history",
+      },
+      { meatWatch: gateway },
+    )
+
+    expect(result).toEqual({
+      ok: false,
+      error: {
+        cause: { kind: "unknown_record" },
+        historyNumber: "900000000999",
+        kind: "meatwatch_lookup_failed",
+      },
+    })
+    expect(lookups).toEqual(["900000000999"])
+    expect(await outputExists(fixture.outputDirectory)).toBe(false)
+  } finally {
+    await removeSessionFixture(fixture)
+  }
+})
+
+test("date_only_session_blocks_when_embedded_history_is_not_safe", async () => {
+  const fixture = await createSessionFixture([], ["냉장/꽃등심500g.lafx"], "invalid history")
+  const { gateway, lookups } = createFixtureGateway({})
+
+  try {
+    const result = await runValidationSession(
+      {
+        inventoryWorkbook: join(fixture.root, "missing.xlsx"),
+        labelFolder: fixture.labelFolder,
+        manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
+        outputDirectory: fixture.outputDirectory,
+        sessionId: "session-date-only-invalid-history",
+      },
+      { meatWatch: gateway },
+    )
+
+    expect(result).toEqual({
+      ok: false,
+      error: {
+        kind: "date_only_history_number_invalid",
+        relativePath: "냉장/꽃등심500g.lafx",
+      },
+    })
+    expect(lookups).toEqual([])
     expect(await outputExists(fixture.outputDirectory)).toBe(false)
   } finally {
     await removeSessionFixture(fixture)
@@ -232,6 +293,92 @@ test("individual_session_rejects_a_label_outside_the_configured_root", async () 
     )
 
     expect(result).toEqual({ ok: false, error: { kind: "individual_label_not_in_folder" } })
+    expect(await outputExists(fixture.outputDirectory)).toBe(false)
+  } finally {
+    await removeSessionFixture(fixture)
+  }
+})
+
+test("bulk_session_rejects_an_exclusion_outside_the_scanned_folder", async () => {
+  const fixture = await createSessionFixture([], ["냉장/꽃등심500g.lafx"])
+  const { gateway } = createFixtureGateway({ "951089200145": "2025-05-01" })
+
+  try {
+    const result = await runValidationSession(
+      {
+        inventoryWorkbook: join(fixture.root, "missing.xlsx"),
+        labelFolder: fixture.labelFolder,
+        manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
+        outputDirectory: fixture.outputDirectory,
+        selection: { excludedRelativePaths: ["../outside.lafx"], kind: "bulk" },
+        sessionId: "session-invalid-exclusion",
+      },
+      { meatWatch: gateway },
+    )
+
+    expect(result).toEqual({ ok: false, error: { kind: "excluded_label_not_in_folder" } })
+    expect(await outputExists(fixture.outputDirectory)).toBe(false)
+  } finally {
+    await removeSessionFixture(fixture)
+  }
+})
+
+test("bulk_session_rejects_labels_added_after_the_operator_reviewed_the_list", async () => {
+  const fixture = await createSessionFixture([], ["냉장/꽃등심500g.lafx", "냉장/새라벨500g.lafx"])
+  const { gateway, lookups } = createFixtureGateway({ "951089200145": "2025-05-01" })
+
+  try {
+    const result = await runValidationSession(
+      {
+        inventoryWorkbook: join(fixture.root, "missing.xlsx"),
+        labelFolder: fixture.labelFolder,
+        manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
+        outputDirectory: fixture.outputDirectory,
+        selection: {
+          excludedRelativePaths: [],
+          kind: "bulk",
+          listedRelativePaths: ["냉장/꽃등심500g.lafx"],
+        },
+        sessionId: "session-label-inventory-drift",
+      },
+      { meatWatch: gateway },
+    )
+
+    expect(result).toEqual({ ok: false, error: { kind: "label_inventory_changed" } })
+    expect(lookups).toEqual([])
+    expect(await outputExists(fixture.outputDirectory)).toBe(false)
+  } finally {
+    await removeSessionFixture(fixture)
+  }
+})
+
+test("bulk_session_preserves_inventory_drift_when_a_label_is_added_during_lookup", async () => {
+  const fixture = await createSessionFixture([], ["냉장/꽃등심500g.lafx"])
+  const { gateway } = createFixtureGateway({ "951089200145": "2025-05-01" }, async () => {
+    await writeFile(
+      join(fixture.labelFolder, "냉장", "새라벨500g.lafx"),
+      makeEditableLafxTestFixture(),
+    )
+  })
+
+  try {
+    const result = await runValidationSession(
+      {
+        inventoryWorkbook: join(fixture.root, "missing.xlsx"),
+        labelFolder: fixture.labelFolder,
+        manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
+        outputDirectory: fixture.outputDirectory,
+        selection: {
+          excludedRelativePaths: [],
+          kind: "bulk",
+          listedRelativePaths: ["냉장/꽃등심500g.lafx"],
+        },
+        sessionId: "session-mid-run-label-drift",
+      },
+      { meatWatch: gateway },
+    )
+
+    expect(result).toEqual({ ok: false, error: { kind: "label_inventory_changed" } })
     expect(await outputExists(fixture.outputDirectory)).toBe(false)
   } finally {
     await removeSessionFixture(fixture)

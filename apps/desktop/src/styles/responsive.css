@@ -190,6 +190,21 @@
     height: auto;
   }
 
+  .exclusion-label-list > header {
+    align-items: start;
+    grid-template-columns: var(--control-min) minmax(0, 1fr);
+  }
+
+  .exclusion-header-actions {
+    grid-column: 2;
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .exclusion-label-list header strong {
+    white-space: normal;
+  }
+
   .dialog-actions {
     display: grid;
     grid-template-columns: 1fr 1fr;

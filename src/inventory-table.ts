@@ -33,6 +33,11 @@ export type InventoryTableResult =
   | { readonly ok: true; readonly rows: readonly InventoryRow[] }
   | { readonly ok: false; readonly error: InventoryTableError }
 
+export function parseHistoryNumber(input: unknown): HistoryNumber | null {
+  const parsed = HistoryNumberSchema.safeParse(input)
+  return parsed.success ? parsed.data : null
+}
+
 function normalizeCell(value: TableCell | undefined): string {
   if (value === null || value === undefined) {
     return ""

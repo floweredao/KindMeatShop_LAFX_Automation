@@ -9,7 +9,11 @@ import { calculateDateOnlyExpiry, type LabelDatePolicy } from "./label-processin
 import type { PatchedLabelEditFailureReason } from "./patched-label-preparation.ts"
 
 export type ValidationSelection =
-  | { readonly kind: "bulk" }
+  | {
+      readonly excludedRelativePaths: readonly string[]
+      readonly kind: "bulk"
+      readonly listedRelativePaths?: readonly string[]
+    }
   | { readonly kind: "individual"; readonly labelPath: string }
 
 export type DateOnlyLabel =
@@ -48,14 +52,42 @@ export type ValidationFileFailure = {
 
 export type SelectedLabelsResult =
   | { readonly labels: readonly LabelFile[]; readonly ok: true }
-  | { readonly ok: false; readonly reason: "individual_label_not_in_folder" }
+  | {
+      readonly ok: false
+      readonly reason:
+        | "excluded_label_not_in_folder"
+        | "individual_label_not_in_folder"
+        | "label_inventory_changed"
+    }
 
 export function selectValidationLabels(
   labels: readonly LabelFile[],
   selection: ValidationSelection,
 ): SelectedLabelsResult {
   if (selection.kind === "bulk") {
-    return { labels, ok: true }
+    if (selection.listedRelativePaths !== undefined) {
+      const listedPaths = new Set(selection.listedRelativePaths)
+      const scannedPaths = new Set(labels.map((label) => label.relativePath))
+      if (
+        listedPaths.size !== selection.listedRelativePaths.length ||
+        listedPaths.size !== scannedPaths.size ||
+        [...listedPaths].some((relativePath) => !scannedPaths.has(relativePath))
+      ) {
+        return { ok: false, reason: "label_inventory_changed" }
+      }
+    }
+    const excludedPaths = new Set(selection.excludedRelativePaths)
+    if (
+      [...excludedPaths].some(
+        (relativePath) => !labels.some((label) => label.relativePath === relativePath),
+      )
+    ) {
+      return { ok: false, reason: "excluded_label_not_in_folder" }
+    }
+    return {
+      labels: labels.filter((label) => !excludedPaths.has(label.relativePath)),
+      ok: true,
+    }
   }
   const selectedPath = resolve(selection.labelPath)
   const label = labels.find((candidate) => resolve(candidate.absolutePath) === selectedPath)

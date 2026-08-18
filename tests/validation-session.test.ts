@@ -3,7 +3,6 @@ import { readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { Temporal } from "@js-temporal/polyfill"
 import { locateLafxEditableFields } from "../src/lafx-editable-fields.ts"
-import { createBlockedMeatWatchGateway } from "../src/meatwatch-gateway.ts"
 import {
   INDIVIDUAL_PATCHED_LABEL_DIRECTORY_NAME,
   PATCHED_LABEL_DIRECTORY_NAME,
@@ -42,7 +41,10 @@ test("bulk_session_edits_matched_blank_unmatched_and_cold_labels_by_policy", asy
       "냉장/냉장등심500g.lafx",
     ],
   )
-  const { gateway, lookups } = createFixtureGateway({ "915047900063": "2025-05-01" })
+  const { gateway, lookups } = createFixtureGateway({
+    "915047900063": "2025-05-01",
+    "951089200145": "2025-05-01",
+  })
   const sourceHashes = await fixture.sourceHashes()
   try {
     const result = await runValidationSession(
@@ -108,7 +110,7 @@ test("bulk_session_edits_matched_blank_unmatched_and_cold_labels_by_policy", asy
         practicalExpiry: "2026.09.07",
       })
     }
-    expect(lookups).toEqual(["915047900063"])
+    expect(lookups).toEqual(["915047900063", "951089200145"])
     expect(await fixture.sourceHashes()).toEqual(sourceHashes)
   } finally {
     await removeSessionFixture(fixture)
@@ -265,8 +267,9 @@ test("maximum_expiry_today_is_a_zero_day_warning_not_a_past_due_alert", async ()
   }
 })
 
-test("cold_only_session_does_not_require_xlsx_or_meatwatch", async () => {
+test("cold_only_session_validates_the_embedded_history_without_xlsx", async () => {
   const fixture = await createSessionFixture([], ["냉장/꽃등심500g.lafx"])
+  const { gateway, lookups } = createFixtureGateway({ "951089200145": "2025-05-01" })
   try {
     const result = await runValidationSession(
       {
@@ -276,13 +279,14 @@ test("cold_only_session_does_not_require_xlsx_or_meatwatch", async () => {
         outputDirectory: fixture.outputDirectory,
         sessionId: "session-cold-only",
       },
-      { meatWatch: createBlockedMeatWatchGateway("unconfigured") },
+      { meatWatch: gateway },
     )
 
     expect(result.ok).toBe(true)
     if (result.ok) {
       expect(result.modifiedFiles).toEqual(["냉장/꽃등심500g.lafx"])
       expect(result.replacementList).toEqual([])
+      expect(lookups).toEqual(["951089200145"])
     }
   } finally {
     await removeSessionFixture(fixture)
@@ -325,6 +329,71 @@ test("individual_session_edits_only_the_selected_label_in_a_separate_output", as
         ),
       ).toBe(false)
     }
+  } finally {
+    await removeSessionFixture(fixture)
+  }
+})
+
+test("bulk_session_omits_operator_excluded_labels_from_output", async () => {
+  const fixture = await createSessionFixture(
+    [["돼지고기", "항정살", "국내산", "915047900063"]],
+    ["항정살(구이용)500g.lafx", "항정살(수육용)500g.lafx"],
+  )
+  const { gateway } = createFixtureGateway({ "915047900063": "2025-05-01" })
+  const excludedRelativePath = "항정살(구이용)500g.lafx"
+  try {
+    const result = await runValidationSession(
+      {
+        inventoryWorkbook: fixture.inventoryWorkbook,
+        labelFolder: fixture.labelFolder,
+        manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
+        outputDirectory: fixture.outputDirectory,
+        selection: { excludedRelativePaths: [excludedRelativePath], kind: "bulk" },
+        sessionId: "session-bulk-exclusion",
+      },
+      { meatWatch: gateway },
+    )
+
+    expect(result.ok).toBe(true)
+    if (result.ok && result.output !== null && result.output.currentPath !== null) {
+      expect(result.modifiedFiles).toEqual(["항정살(수육용)500g.lafx"])
+      expect(
+        await readFile(join(result.output.currentPath, excludedRelativePath)).then(
+          () => true,
+          () => false,
+        ),
+      ).toBe(false)
+    }
+  } finally {
+    await removeSessionFixture(fixture)
+  }
+})
+
+test("bulk_session_can_exclude_every_label_without_lookup_or_output", async () => {
+  const fixture = await createSessionFixture([], ["냉장/꽃등심500g.lafx"])
+  const { gateway, lookups } = createFixtureGateway({})
+  const sourceHashes = await fixture.sourceHashes()
+  try {
+    const result = await runValidationSession(
+      {
+        inventoryWorkbook: join(fixture.root, "missing.xlsx"),
+        labelFolder: fixture.labelFolder,
+        manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
+        outputDirectory: fixture.outputDirectory,
+        selection: { excludedRelativePaths: ["냉장/꽃등심500g.lafx"], kind: "bulk" },
+        sessionId: "session-bulk-exclude-all",
+      },
+      { meatWatch: gateway },
+    )
+
+    expect(result).toMatchObject({
+      dateOnlyLabels: [],
+      modifiedFiles: [],
+      ok: true,
+      output: null,
+    })
+    expect(lookups).toEqual([])
+    expect(await fixture.sourceHashes()).toEqual(sourceHashes)
   } finally {
     await removeSessionFixture(fixture)
   }

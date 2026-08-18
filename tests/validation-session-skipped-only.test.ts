@@ -9,13 +9,13 @@ import {
   removeSessionFixture,
 } from "./session-test-support.ts"
 
-test("session_updates_dates_on_an_only_blank_history_label", async () => {
+test("session_validates_embedded_history_before_updating_an_only_blank_history_label", async () => {
   const labelName = "가브리살500g(구이용).lafx"
   const fixture = await createSessionFixture(
     [["수입 돼지고기", "가브리살", "칠레산", null]],
     [labelName],
   )
-  const { gateway, lookups } = createFixtureGateway({})
+  const { gateway, lookups } = createFixtureGateway({ "951089200145": "2025-05-01" })
   const sourceHashes = await fixture.sourceHashes()
 
   try {
@@ -41,7 +41,7 @@ test("session_updates_dates_on_an_only_blank_history_label", async () => {
         expect(output.equals(source)).toBe(false)
       }
     }
-    expect(lookups).toEqual([])
+    expect(lookups).toEqual(["951089200145"])
     expect(await fixture.sourceHashes()).toEqual(sourceHashes)
   } finally {
     await removeSessionFixture(fixture)

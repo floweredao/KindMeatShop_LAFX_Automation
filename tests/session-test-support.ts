@@ -19,6 +19,7 @@ export type SessionFixture = {
 export async function createSessionFixture(
   rows: readonly (readonly [string, string, string, string | null])[],
   labels: readonly string[],
+  embeddedHistoryNumber = "951089200145",
 ): Promise<SessionFixture> {
   const root = await mkdtemp(join(tmpdir(), "kindmeat-session-"))
   const labelFolder = join(root, "labels")
@@ -28,7 +29,7 @@ export async function createSessionFixture(
   for (const label of labels) {
     const labelPath = join(labelFolder, label)
     await mkdir(dirname(labelPath), { recursive: true })
-    await writeFile(labelPath, makeEditableLafxTestFixture())
+    await writeFile(labelPath, makeEditableLafxTestFixture(embeddedHistoryNumber))
   }
 
   const workbook = new ExcelJS.Workbook()

@@ -9,6 +9,7 @@ import {
   removeSessionFixture,
   type SessionFixture,
 } from "../../../tests/session-test-support.ts"
+import { listDesktopLabelFiles } from "../electron/label-list-adapter.ts"
 import {
   createDesktopMeatWatchGateway,
   runDesktopValidation,
@@ -32,6 +33,7 @@ describe("runDesktopValidation", () => {
     const sourceHashesBefore = await fixture.sourceHashes()
     const meatWatch = createFixtureGateway({
       "915047900063": "2025-02-14",
+      "951089200145": "2025-02-14",
     }).gateway
 
     const result = await runDesktopValidation(
@@ -43,7 +45,12 @@ describe("runDesktopValidation", () => {
         openAtLogin: false,
         outputDirectory: fixture.outputDirectory,
       },
-      { mode: "bulk" },
+      {
+        excludedLabelPaths: [],
+        listedLabelFolder: fixture.labelFolder,
+        listedLabelPaths: ["항정살(구이용)500g.lafx", "항정살(수육용)500g.lafx"],
+        mode: "bulk",
+      },
       {
         manufacturingDate: Temporal.PlainDate.from("2026-07-30"),
         meatWatch,
@@ -78,6 +85,7 @@ describe("runDesktopValidation", () => {
     )
     const meatWatch = createFixtureGateway({
       "915047900063": "2025-02-14",
+      "951089200145": "2025-02-14",
     }).gateway
 
     const result = await runDesktopValidation(
@@ -89,7 +97,12 @@ describe("runDesktopValidation", () => {
         openAtLogin: false,
         outputDirectory: fixture.outputDirectory,
       },
-      { mode: "bulk" },
+      {
+        excludedLabelPaths: [],
+        listedLabelFolder: fixture.labelFolder,
+        listedLabelPaths: ["가브리살500g(구이용).lafx", "항정살500g.lafx"],
+        mode: "bulk",
+      },
       {
         manufacturingDate: Temporal.PlainDate.from("2026-07-30"),
         meatWatch,
@@ -133,7 +146,12 @@ describe("runDesktopValidation", () => {
         openAtLogin: false,
         outputDirectory: fixture.outputDirectory,
       },
-      { mode: "bulk" },
+      {
+        excludedLabelPaths: [],
+        listedLabelFolder: fixture.labelFolder,
+        listedLabelPaths: ["항정살500g.lafx"],
+        mode: "bulk",
+      },
       {
         manufacturingDate: Temporal.PlainDate.from("2026-07-30"),
         meatWatch,
@@ -148,6 +166,59 @@ describe("runDesktopValidation", () => {
       modifiedFiles: [],
       outputPath: null,
     })
+  })
+
+  it("blocks_when_the_list_was_loaded_from_a_different_source_folder", async () => {
+    fixture = await createSessionFixture([], ["냉장/꽃등심500g.lafx"])
+    const settings = {
+      archiveDirectory: join(fixture.root, "archive"),
+      inventoryWorkbook: fixture.inventoryWorkbook,
+      labelFolder: fixture.labelFolder,
+      meatWatchSystemId: "qa-local",
+      openAtLogin: false,
+      outputDirectory: fixture.outputDirectory,
+    }
+
+    const result = await runDesktopValidation(
+      settings,
+      {
+        excludedLabelPaths: [],
+        listedLabelFolder: join(fixture.root, "other-labels"),
+        listedLabelPaths: ["냉장/꽃등심500g.lafx"],
+        mode: "bulk",
+      },
+      {
+        manufacturingDate: Temporal.PlainDate.from("2026-07-30"),
+        meatWatch: createFixtureGateway({ "951089200145": "2025-02-14" }).gateway,
+        sessionId: "desktop-folder-binding",
+      },
+    )
+
+    expect(result).toEqual({
+      kind: "blocked",
+      message: "원본 라벨 폴더가 바뀌었습니다. 파일 목록을 다시 확인하세요.",
+      reason: "label_folder_changed",
+    })
+  })
+})
+
+describe("listDesktopLabelFiles", () => {
+  it("returns_sorted_relative_paths_from_the_saved_source_folder", async () => {
+    const listedFixture = await createSessionFixture(
+      [],
+      ["돼지고기/항정살500g.lafx", "냉장/꽃등심500g.lafx"],
+    )
+    try {
+      const result = await listDesktopLabelFiles(listedFixture.labelFolder)
+
+      expect(result).toEqual({
+        kind: "loaded",
+        labelFolder: listedFixture.labelFolder,
+        relativePaths: ["냉장/꽃등심500g.lafx", "돼지고기/항정살500g.lafx"],
+      })
+    } finally {
+      await removeSessionFixture(listedFixture)
+    }
   })
 })
 

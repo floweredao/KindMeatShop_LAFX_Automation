@@ -19,8 +19,21 @@ export type DesktopSnapshot = {
   readonly settings: DesktopSettings
 }
 
+export type DesktopLabelListResult =
+  | {
+      readonly kind: "loaded"
+      readonly labelFolder: string
+      readonly relativePaths: readonly string[]
+    }
+  | { readonly kind: "unavailable"; readonly message: string }
+
 export type DesktopValidationRequest =
-  | { readonly mode: "bulk" }
+  | {
+      readonly excludedLabelPaths: readonly string[]
+      readonly listedLabelFolder: string
+      readonly listedLabelPaths: readonly string[]
+      readonly mode: "bulk"
+    }
   | { readonly labelPath: string; readonly mode: "individual" }
 
 export type DesktopNotice = {
@@ -86,6 +99,7 @@ export type KindMeatDesktopApi = {
   readonly chooseLabelFolder: () => Promise<string | null>
   readonly chooseOutputDirectory: () => Promise<string | null>
   readonly getSnapshot: () => Promise<DesktopSnapshot>
+  readonly listLabelFiles: () => Promise<DesktopLabelListResult>
   readonly runValidation: (request: DesktopValidationRequest) => Promise<DesktopValidationResult>
   readonly saveSettings: (settings: DesktopSettings) => Promise<DesktopSnapshot>
 }

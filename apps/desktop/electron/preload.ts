@@ -8,6 +8,7 @@ const desktopApi: KindMeatDesktopApi = {
   chooseLabelFolder: () => ipcRenderer.invoke("kindmeat:choose-label-folder"),
   chooseOutputDirectory: () => ipcRenderer.invoke("kindmeat:choose-output-directory"),
   getSnapshot: () => ipcRenderer.invoke("kindmeat:get-snapshot"),
+  listLabelFiles: () => ipcRenderer.invoke("kindmeat:list-label-files"),
   runValidation: (request) => ipcRenderer.invoke("kindmeat:run-validation", request),
   saveSettings: (settings) => ipcRenderer.invoke("kindmeat:save-settings", settings),
 }

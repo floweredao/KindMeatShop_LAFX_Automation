@@ -19,7 +19,19 @@ import { resolveRendererRoute } from "../src/routing.ts"
 
 describe("Electron security boundaries", () => {
   test("validation IPC accepts only exact bulk or non-empty individual requests", () => {
-    expect(parseDesktopValidationRequest({ mode: "bulk" })).toEqual({ mode: "bulk" })
+    expect(
+      parseDesktopValidationRequest({
+        excludedLabelPaths: ["냉장/등심.lafx"],
+        listedLabelFolder: "C:\\KindMeat\\Labels",
+        listedLabelPaths: ["냉장/등심.lafx", "냉장/안심.lafx"],
+        mode: "bulk",
+      }),
+    ).toEqual({
+      excludedLabelPaths: ["냉장/등심.lafx"],
+      listedLabelFolder: "C:\\KindMeat\\Labels",
+      listedLabelPaths: ["냉장/등심.lafx", "냉장/안심.lafx"],
+      mode: "bulk",
+    })
     expect(
       parseDesktopValidationRequest({
         labelPath: " C:\\Labels\\냉장\\등심.lafx ",
@@ -27,7 +39,53 @@ describe("Electron security boundaries", () => {
       }),
     ).toEqual({ labelPath: "C:\\Labels\\냉장\\등심.lafx", mode: "individual" })
     expect(parseDesktopValidationRequest({ labelPath: "", mode: "individual" })).toBeNull()
-    expect(parseDesktopValidationRequest({ mode: "bulk", extra: true })).toBeNull()
+    expect(
+      parseDesktopValidationRequest({
+        excludedLabelPaths: [],
+        listedLabelFolder: "C:\\KindMeat\\Labels",
+        listedLabelPaths: [],
+        mode: "bulk",
+      }),
+    ).toEqual({
+      excludedLabelPaths: [],
+      listedLabelFolder: "C:\\KindMeat\\Labels",
+      listedLabelPaths: [],
+      mode: "bulk",
+    })
+    expect(
+      parseDesktopValidationRequest({
+        excludedLabelPaths: ["../outside.lafx"],
+        listedLabelFolder: "C:\\KindMeat\\Labels",
+        listedLabelPaths: ["../outside.lafx"],
+        mode: "bulk",
+      }),
+    ).toBeNull()
+    expect(
+      parseDesktopValidationRequest({
+        excludedLabelPaths: ["냉장/등심.lafx", "냉장/등심.lafx"],
+        listedLabelFolder: "C:\\KindMeat\\Labels",
+        listedLabelPaths: ["냉장/등심.lafx"],
+        mode: "bulk",
+      }),
+    ).toBeNull()
+    expect(
+      parseDesktopValidationRequest({
+        excludedLabelPaths: ["냉장/등심.lafx"],
+        listedLabelFolder: "C:\\KindMeat\\Labels",
+        listedLabelPaths: ["냉장/안심.lafx"],
+        mode: "bulk",
+      }),
+    ).toBeNull()
+    expect(parseDesktopValidationRequest({ mode: "bulk" })).toBeNull()
+    expect(
+      parseDesktopValidationRequest({
+        excludedLabelPaths: [],
+        extra: true,
+        listedLabelFolder: "C:\\KindMeat\\Labels",
+        listedLabelPaths: [],
+        mode: "bulk",
+      }),
+    ).toBeNull()
     expect(parseDesktopValidationRequest(null)).toBeNull()
   })
 

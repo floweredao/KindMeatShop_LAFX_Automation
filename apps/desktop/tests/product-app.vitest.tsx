@@ -38,6 +38,11 @@ function createDesktopApi(snapshot: DesktopSnapshot): KindMeatDesktopApi {
     chooseLabelFolder: vi.fn(async () => "C:\\KindMeat\\Labels"),
     chooseOutputDirectory: vi.fn(async () => "C:\\KindMeat\\Output"),
     getSnapshot: vi.fn(async () => snapshot),
+    listLabelFiles: vi.fn(async () => ({
+      kind: "loaded" as const,
+      labelFolder: snapshot.settings.labelFolder,
+      relativePaths: ["냉장/등심500g.lafx", "돼지고기/갈비살500g.lafx", "돼지고기/항정살500g.lafx"],
+    })),
     runValidation: vi.fn(async () => completedResult),
     saveSettings: vi.fn(async (settings) => ({ ...snapshot, settings })),
   }
@@ -250,19 +255,30 @@ describe("ProductApp", () => {
 
     await screen.findByRole("heading", { level: 1, name: "라벨 검증" })
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
-    await waitFor(() => expect(api.runValidation).toHaveBeenCalledWith({ mode: "bulk" }))
+    await waitFor(() =>
+      expect(api.runValidation).toHaveBeenCalledWith({
+        excludedLabelPaths: [],
+        listedLabelFolder: "C:\\KindMeat\\Labels",
+        listedLabelPaths: [
+          "냉장/등심500g.lafx",
+          "돼지고기/갈비살500g.lafx",
+          "돼지고기/항정살500g.lafx",
+        ],
+        mode: "bulk",
+      }),
+    )
     expect(screen.getByText("수정 완료 3")).toBeVisible()
   })
 
-  test("selects one cold label and runs it without XLSX or MeatWatch", async () => {
+  test("selects one cold label and requires MeatWatch without XLSX", async () => {
     const user = userEvent.setup()
     const api = createDesktopApi({
-      connection: { kind: "blocked", reason: "unconfigured" },
+      connection: { kind: "connected" },
       settings: {
         archiveDirectory: "C:\\KindMeat\\Archive",
         inventoryWorkbook: "",
         labelFolder: "C:\\KindMeat\\Labels",
-        meatWatchSystemId: "",
+        meatWatchSystemId: "shop2000",
         openAtLogin: false,
         outputDirectory: "C:\\KindMeat\\Output",
       },
@@ -274,7 +290,7 @@ describe("ProductApp", () => {
     await user.click(screen.getByRole("tab", { name: /개별 라벨 수정/ }))
     await user.click(screen.getByRole("button", { name: "개별 라벨 선택" }))
     expect(screen.getByText("냉장 라벨은 XLSX를 사용하지 않습니다")).toBeVisible()
-    expect(screen.getByText("냉장 라벨은 이력번호를 조회하지 않습니다")).toBeVisible()
+    expect(screen.getByText("라벨에 적힌 이력번호를 승인된 API로 확인합니다")).toBeVisible()
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
 
     await waitFor(() =>
@@ -283,6 +299,167 @@ describe("ProductApp", () => {
         mode: "individual",
       }),
     )
+  })
+
+  test("registers_bulk_exceptions_from_the_source_folder_list", async () => {
+    const user = userEvent.setup()
+    const api = createDesktopApi({
+      connection: { kind: "connected" },
+      settings: {
+        archiveDirectory: "C:\\KindMeat\\Archive",
+        inventoryWorkbook: "C:\\KindMeat\\inventory.xlsx",
+        labelFolder: "C:\\KindMeat\\Labels",
+        meatWatchSystemId: "shop2000",
+        openAtLogin: false,
+        outputDirectory: "C:\\KindMeat\\Output",
+      },
+    })
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+
+    expect(await screen.findByRole("heading", { name: "예외 파일 등록" })).toBeVisible()
+    await user.click(await screen.findByRole("checkbox", { name: "냉장/등심500g.lafx 제외" }))
+    expect(screen.getByText("수정에서 제외할 파일 1개")).toBeVisible()
+    await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
+
+    await waitFor(() =>
+      expect(api.runValidation).toHaveBeenCalledWith({
+        excludedLabelPaths: ["냉장/등심500g.lafx"],
+        listedLabelFolder: "C:\\KindMeat\\Labels",
+        listedLabelPaths: [
+          "냉장/등심500g.lafx",
+          "돼지고기/갈비살500g.lafx",
+          "돼지고기/항정살500g.lafx",
+        ],
+        mode: "bulk",
+      }),
+    )
+  })
+
+  test("locks_scope_controls_while_validation_is_running", async () => {
+    const user = userEvent.setup()
+    const baseApi = createDesktopApi({
+      connection: { kind: "connected" },
+      settings: {
+        archiveDirectory: "C:\\KindMeat\\Archive",
+        inventoryWorkbook: "C:\\KindMeat\\inventory.xlsx",
+        labelFolder: "C:\\KindMeat\\Labels",
+        meatWatchSystemId: "shop2000",
+        openAtLogin: false,
+        outputDirectory: "C:\\KindMeat\\Output",
+      },
+    })
+    let finishValidation: ((result: DesktopValidationResult) => void) | undefined
+    const api: KindMeatDesktopApi = {
+      ...baseApi,
+      runValidation: vi.fn(
+        async () =>
+          new Promise<DesktopValidationResult>((resolve) => {
+            finishValidation = resolve
+          }),
+      ),
+    }
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+
+    const excludedCheckbox = await screen.findByRole("checkbox", {
+      name: "냉장/등심500g.lafx 제외",
+    })
+    await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
+
+    expect(excludedCheckbox).toBeDisabled()
+    expect(screen.getByRole("tab", { name: /개별 라벨 수정/ })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "목록 새로고침" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "설정" })).toBeDisabled()
+    expect(api.runValidation).toHaveBeenCalledTimes(1)
+
+    finishValidation?.(completedResult)
+    await waitFor(() => expect(screen.getByText("수정 완료 3")).toBeVisible())
+    expect(excludedCheckbox).toBeEnabled()
+  })
+
+  test("locks_validation_navigation_while_settings_are_saving", async () => {
+    const user = userEvent.setup()
+    const configuredSnapshot: DesktopSnapshot = {
+      connection: { kind: "connected" },
+      settings: {
+        archiveDirectory: "C:\\KindMeat\\Archive",
+        inventoryWorkbook: "C:\\KindMeat\\inventory.xlsx",
+        labelFolder: "C:\\KindMeat\\Labels",
+        meatWatchSystemId: "shop2000",
+        openAtLogin: false,
+        outputDirectory: "C:\\KindMeat\\Output",
+      },
+    }
+    const baseApi = createDesktopApi(configuredSnapshot)
+    let finishSave: ((snapshot: DesktopSnapshot) => void) | undefined
+    const api: KindMeatDesktopApi = {
+      ...baseApi,
+      saveSettings: vi.fn(
+        async () =>
+          new Promise<DesktopSnapshot>((resolve) => {
+            finishSave = resolve
+          }),
+      ),
+    }
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+
+    await screen.findByRole("heading", { name: "라벨 검증" })
+    await user.click(screen.getByRole("button", { name: "설정" }))
+    await user.click(screen.getByRole("checkbox", { name: "Windows 시작 시 자동 실행" }))
+    await user.click(screen.getByRole("button", { name: "설정 저장" }))
+
+    expect(screen.getByRole("button", { name: "검증" })).toBeDisabled()
+    expect(api.runValidation).not.toHaveBeenCalled()
+
+    finishSave?.(configuredSnapshot)
+    await waitFor(() => expect(screen.getByRole("button", { name: "검증" })).toBeEnabled())
+  })
+
+  test("reloads_the_source_list_after_inventory_drift_is_reported", async () => {
+    const user = userEvent.setup()
+    const configuredSnapshot: DesktopSnapshot = {
+      connection: { kind: "connected" },
+      settings: {
+        archiveDirectory: "C:\\KindMeat\\Archive",
+        inventoryWorkbook: "C:\\KindMeat\\inventory.xlsx",
+        labelFolder: "C:\\KindMeat\\Labels",
+        meatWatchSystemId: "shop2000",
+        openAtLogin: false,
+        outputDirectory: "C:\\KindMeat\\Output",
+      },
+    }
+    const baseApi = createDesktopApi(configuredSnapshot)
+    const listLabelFiles = vi
+      .fn<KindMeatDesktopApi["listLabelFiles"]>()
+      .mockResolvedValueOnce({
+        kind: "loaded",
+        labelFolder: configuredSnapshot.settings.labelFolder,
+        relativePaths: ["냉장/등심500g.lafx"],
+      })
+      .mockResolvedValueOnce({
+        kind: "loaded",
+        labelFolder: configuredSnapshot.settings.labelFolder,
+        relativePaths: ["냉장/등심500g.lafx", "냉장/새라벨500g.lafx"],
+      })
+    const api: KindMeatDesktopApi = {
+      ...baseApi,
+      listLabelFiles,
+      runValidation: vi.fn(async () => ({
+        kind: "blocked" as const,
+        message: "원본 라벨 폴더의 파일 목록이 바뀌었습니다.",
+        reason: "label_inventory_changed",
+      })),
+    }
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+
+    await screen.findByRole("checkbox", { name: "냉장/등심500g.lafx 제외" })
+    await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
+
+    expect(await screen.findByRole("checkbox", { name: "냉장/새라벨500g.lafx 제외" })).toBeVisible()
+    expect(listLabelFiles).toHaveBeenCalledTimes(2)
   })
 
   test("starts_a_new_app_session_without_the_previous_individual_label", async () => {
@@ -314,7 +491,7 @@ describe("ProductApp", () => {
     expect(screen.queryByText("C:\\KindMeat\\Labels\\냉장\\등심500g.lafx")).toBeNull()
   })
 
-  test("allows_a_non_cold_individual_label_to_check_xlsx_without_preconnecting_meatwatch", async () => {
+  test("requires_meatwatch_before_running_a_non_cold_individual_label", async () => {
     const user = userEvent.setup()
     const baseApi = createDesktopApi({
       connection: { kind: "blocked", reason: "unconfigured" },
@@ -337,15 +514,10 @@ describe("ProductApp", () => {
     await screen.findByRole("heading", { level: 1, name: "라벨 검증" })
     await user.click(screen.getByRole("tab", { name: /개별 라벨 수정/ }))
     await user.click(screen.getByRole("button", { name: "개별 라벨 선택" }))
-    expect(screen.getByText("필요 시 조회")).toBeVisible()
-    expect(screen.getByRole("button", { name: "라벨 검증 및 수정" })).toBeEnabled()
-    await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
-
-    await waitFor(() =>
-      expect(api.runValidation).toHaveBeenCalledWith({
-        labelPath: "C:\\KindMeat\\Labels\\국내산\\등심500g.lafx",
-        mode: "individual",
-      }),
-    )
+    expect(
+      screen.getByText("모든 수정 대상 라벨의 이력번호 확인에 API 연결이 필요합니다"),
+    ).toBeVisible()
+    expect(screen.getByRole("button", { name: "라벨 검증 및 수정" })).toBeDisabled()
+    expect(api.runValidation).not.toHaveBeenCalled()
   })
 })

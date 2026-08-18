@@ -1,3 +1,4 @@
+import { resolve } from "node:path"
 import { Temporal } from "@js-temporal/polyfill"
 import {
   createMeatWatchRestGateway,
@@ -79,10 +80,16 @@ function errorMessage(error: ValidationSessionError): string {
       }
     case "label_matching_failed":
       return `라벨과 XLSX 상품명이 여러 행에 겹칩니다: ${error.cause.relativePath}`
+    case "excluded_label_not_in_folder":
+      return "예외 파일 목록이 현재 원본 라벨 폴더와 다릅니다. 목록을 다시 확인하세요."
+    case "label_inventory_changed":
+      return "원본 라벨 폴더의 파일 목록이 바뀌었습니다. 새 목록을 확인한 뒤 다시 실행하세요."
     case "individual_label_not_in_folder":
       return "개별 라벨은 설정된 라벨 폴더 안의 .lafx 파일만 선택할 수 있습니다."
+    case "date_only_history_number_invalid":
+      return `날짜만 수정할 라벨의 이력번호를 읽을 수 없습니다: ${error.relativePath}`
     case "meatwatch_blocked":
-      return "승인된 MeatWatch API 설정이 필요합니다. 냉장 라벨은 API 없이 날짜만 수정할 수 있습니다."
+      return "모든 수정 대상 라벨의 이력번호 확인에 승인된 MeatWatch API 설정이 필요합니다."
     case "meatwatch_lookup_failed":
       return `MeatWatch에서 이력번호 ${error.historyNumber} 정보를 확인하지 못했습니다.`
     case "source_changed":
@@ -122,6 +129,16 @@ export async function runDesktopValidation(
   request: DesktopValidationRequest,
   dependencies: DesktopValidationDependencies = productionDependencies(settings),
 ): Promise<DesktopValidationResult> {
+  if (
+    request.mode === "bulk" &&
+    resolve(settings.labelFolder) !== resolve(request.listedLabelFolder)
+  ) {
+    return {
+      kind: "blocked",
+      message: "원본 라벨 폴더가 바뀌었습니다. 파일 목록을 다시 확인하세요.",
+      reason: "label_folder_changed",
+    }
+  }
   const result = await runValidationSession(
     {
       archiveDirectory: settings.archiveDirectory,
@@ -131,7 +148,11 @@ export async function runDesktopValidation(
       outputDirectory: settings.outputDirectory,
       selection:
         request.mode === "bulk"
-          ? { kind: "bulk" }
+          ? {
+              excludedRelativePaths: request.excludedLabelPaths,
+              kind: "bulk",
+              listedRelativePaths: request.listedLabelPaths,
+            }
           : { kind: "individual", labelPath: request.labelPath },
       sessionId: dependencies.sessionId,
     },

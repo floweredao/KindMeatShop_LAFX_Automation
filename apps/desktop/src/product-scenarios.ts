@@ -79,6 +79,7 @@ export const browserDesktopApi: KindMeatDesktopApi = {
   chooseLabelFolder: async () => null,
   chooseOutputDirectory: async () => null,
   getSnapshot: async () => browserSnapshot,
+  listLabelFiles: async () => ({ kind: "loaded", labelFolder: "", relativePaths: [] }),
   runValidation: async () => ({
     kind: "blocked",
     message: "승인된 MeatWatch API 설정이 필요합니다.",
@@ -90,5 +91,42 @@ export const browserDesktopApi: KindMeatDesktopApi = {
 export const noticeScenarioApi: KindMeatDesktopApi = {
   ...browserDesktopApi,
   getSnapshot: async () => noticeScenarioSnapshot,
+  listLabelFiles: async () => ({
+    kind: "loaded",
+    labelFolder: noticeScenarioSnapshot.settings.labelFolder,
+    relativePaths: [
+      "냉장/한우등심500g.lafx",
+      "돼지고기/가브리살500g(구이용).lafx",
+      "돼지고기/수입삼겹살500g(구이용).lafx",
+    ],
+  }),
+  runValidation: async (request) => {
+    const excludedPaths = new Set(request.mode === "bulk" ? request.excludedLabelPaths : [])
+    const excludedHistoryNumbers = new Set(
+      [...excludedPaths].flatMap((relativePath) => {
+        if (relativePath === "냉장/한우등심500g.lafx") return ["803003009023"]
+        if (relativePath === "돼지고기/수입삼겹살500g(구이용).lafx") return ["803009603682"]
+        return []
+      }),
+    )
+    const modifiedFiles = noticeScenarioResult.modifiedFiles.filter(
+      (relativePath) => !excludedPaths.has(relativePath),
+    )
+    return {
+      ...noticeScenarioResult,
+      archivedCount: modifiedFiles.length > 0 ? noticeScenarioResult.archivedCount : 0,
+      dateOnlyLabels: noticeScenarioResult.dateOnlyLabels.filter(
+        (label) => !excludedPaths.has(label.relativePath),
+      ),
+      editedCount: modifiedFiles.length,
+      failedFiles: noticeScenarioResult.failedFiles.filter(
+        (file) => !excludedPaths.has(file.relativePath),
+      ),
+      modifiedFiles,
+      replacementList: noticeScenarioResult.replacementList.filter(
+        (item) => !excludedHistoryNumbers.has(item.historyNumber),
+      ),
+    }
+  },
   saveSettings: async (settings) => ({ ...noticeScenarioSnapshot, settings }),
 }
