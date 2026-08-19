@@ -270,6 +270,27 @@ describe("ProductApp", () => {
     expect(screen.getByText("수정 완료 3")).toBeVisible()
   })
 
+  test("requires XLSX when bulk targets include non-cold labels", async () => {
+    const api = createDesktopApi({
+      connection: { kind: "blocked", reason: "unconfigured" },
+      settings: {
+        archiveDirectory: "C:\\KindMeat\\Archive",
+        inventoryWorkbook: "",
+        labelFolder: "C:\\KindMeat\\Labels",
+        meatWatchSystemId: "",
+        openAtLogin: false,
+        outputDirectory: "C:\\KindMeat\\Output",
+      },
+    })
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+
+    await screen.findByText("돼지고기/갈비살500g.lafx")
+    expect(screen.getByText("냉장 외 라벨은 XLSX가 필요합니다")).toBeVisible()
+    expect(screen.getByRole("button", { name: "라벨 검증 및 수정" })).toBeDisabled()
+    expect(api.runValidation).not.toHaveBeenCalled()
+  })
+
   test("selects one cold label and requires MeatWatch without XLSX", async () => {
     const user = userEvent.setup()
     const api = createDesktopApi({
@@ -491,7 +512,7 @@ describe("ProductApp", () => {
     expect(screen.queryByText("C:\\KindMeat\\Labels\\냉장\\등심500g.lafx")).toBeNull()
   })
 
-  test("requires_meatwatch_before_running_a_non_cold_individual_label", async () => {
+  test("allows_validation_attempt_when_connection_preflight_is_blocked", async () => {
     const user = userEvent.setup()
     const baseApi = createDesktopApi({
       connection: { kind: "blocked", reason: "unconfigured" },
@@ -507,6 +528,11 @@ describe("ProductApp", () => {
     const api: KindMeatDesktopApi = {
       ...baseApi,
       chooseIndividualLabel: vi.fn(async () => "C:\\KindMeat\\Labels\\국내산\\등심500g.lafx"),
+      runValidation: vi.fn(async () => ({
+        kind: "blocked" as const,
+        message: "모든 수정 대상 라벨의 이력번호 확인에 승인된 API 설정이 필요합니다.",
+        reason: "meatwatch_blocked",
+      })),
     }
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
@@ -514,10 +540,19 @@ describe("ProductApp", () => {
     await screen.findByRole("heading", { level: 1, name: "라벨 검증" })
     await user.click(screen.getByRole("tab", { name: /개별 라벨 수정/ }))
     await user.click(screen.getByRole("button", { name: "개별 라벨 선택" }))
+    expect(screen.getByText("실행할 때 API 연결과 이력번호를 다시 확인합니다")).toBeVisible()
+    const runButton = screen.getByRole("button", { name: "라벨 검증 및 수정" })
+    expect(runButton).toBeEnabled()
+    await user.click(runButton)
+
+    await waitFor(() => {
+      expect(api.runValidation).toHaveBeenCalledWith({
+        labelPath: "C:\\KindMeat\\Labels\\국내산\\등심500g.lafx",
+        mode: "individual",
+      })
+    })
     expect(
-      screen.getByText("모든 수정 대상 라벨의 이력번호 확인에 API 연결이 필요합니다"),
+      screen.getByText("모든 수정 대상 라벨의 이력번호 확인에 승인된 API 설정이 필요합니다."),
     ).toBeVisible()
-    expect(screen.getByRole("button", { name: "라벨 검증 및 수정" })).toBeDisabled()
-    expect(api.runValidation).not.toHaveBeenCalled()
   })
 })

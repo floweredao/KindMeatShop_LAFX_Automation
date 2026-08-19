@@ -67,20 +67,20 @@ export function ValidationView({
     settings.labelFolder.trim() !== "" &&
     settings.outputDirectory.trim() !== ""
   const individualReady = mode === "bulk" || individualLabelPath.trim() !== ""
-  const standardSourcesReady =
-    individualCold || mode === "bulk" || settings.inventoryWorkbook.trim() !== ""
+  const bulkWorkbookOptional =
+    mode === "bulk" &&
+    labelList.kind === "loaded" &&
+    labelList.relativePaths
+      .filter((relativePath) => !excludedLabelPaths.includes(relativePath))
+      .every(isColdLabelPath)
+  const workbookOptional = individualCold || bulkWorkbookOptional
+  const standardSourcesReady = workbookOptional || settings.inventoryWorkbook.trim() !== ""
   const listReady = mode === "individual" || labelList.kind === "loaded"
   const validationRunning = actionState === "loading"
   const actionDisabled =
-    loadingSnapshot ||
-    !connected ||
-    !coreReady ||
-    !individualReady ||
-    !standardSourcesReady ||
-    !listReady
+    loadingSnapshot || !coreReady || !individualReady || !standardSourcesReady || !listReady
   const completed = result?.kind === "completed" ? result : null
   const pathState = completed === null ? "selected" : "ready"
-  const workbookOptional = individualCold
 
   return (
     <section className="product-page">
@@ -175,11 +175,11 @@ export function ValidationView({
               detail={
                 connected
                   ? "라벨에 적힌 이력번호를 승인된 API로 확인합니다"
-                  : "모든 수정 대상 라벨의 이력번호 확인에 API 연결이 필요합니다"
+                  : "실행할 때 API 연결과 이력번호를 다시 확인합니다"
               }
               kind="api"
               label="MeatWatch API"
-              state={connected ? "ready" : "required"}
+              state={connected ? "ready" : "invalid"}
             />
           </ReadinessGroup>
 
@@ -188,9 +188,11 @@ export function ValidationView({
             <p className="action-guidance">
               {actionDisabled
                 ? "라벨 폴더, 출력 폴더, 아카이브 폴더와 수정 범위에 필요한 항목을 준비하세요."
-                : mode === "individual"
-                  ? "선택한 라벨 하나만 새 파일로 만듭니다."
-                  : "폴더를 확인한 뒤 수정 가능한 라벨을 모두 새 파일로 만듭니다."}
+                : connected
+                  ? mode === "individual"
+                    ? "선택한 라벨 하나만 새 파일로 만듭니다."
+                    : "폴더를 확인한 뒤 수정 가능한 라벨을 모두 새 파일로 만듭니다."
+                  : "API 연결은 실행할 때 다시 확인합니다. 확인되지 않으면 원본을 바꾸지 않고 중단합니다."}
             </p>
           </div>
 

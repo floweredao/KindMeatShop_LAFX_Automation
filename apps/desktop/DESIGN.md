@@ -146,6 +146,10 @@ on the label must be verified before dates are changed. Labels missing from XLSX
 XLSX history number follow the same printed-history verification rule. Bulk mode lists every LAFX
 file from the saved source folder and lets the operator mark session-only exclusions without opening
 another file dialog. Exclusions reset when the source folder changes and are never copied or edited.
+The connection snapshot is advisory and never disables the primary action by itself. Starting a
+validation retries the API lookup through the privileged fail-closed workflow; if verification still
+fails, publication stops before any source or output file is changed and the operator receives the
+specific recovery message.
 The scope controls are locked for the full validation request. If the privileged rescan no longer
 matches the list shown to the operator, publication is blocked and the renderer reloads the list
 for explicit review. Settings navigation is also locked while settings are being saved, and the

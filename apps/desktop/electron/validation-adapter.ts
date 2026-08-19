@@ -87,7 +87,7 @@ function errorMessage(error: ValidationSessionError): string {
     case "individual_label_not_in_folder":
       return "개별 라벨은 설정된 라벨 폴더 안의 .lafx 파일만 선택할 수 있습니다."
     case "date_only_history_number_invalid":
-      return `날짜만 수정할 라벨의 이력번호를 읽을 수 없습니다: ${error.relativePath}`
+      return `날짜만 수정할 라벨의 이력번호를 읽을 수 없습니다: ${error.relativePath}. 라벨의 이력번호 제목과 숫자 값을 확인한 뒤 다시 시도하세요.`
     case "meatwatch_blocked":
       return "모든 수정 대상 라벨의 이력번호 확인에 승인된 MeatWatch API 설정이 필요합니다."
     case "meatwatch_lookup_failed":
