@@ -12,11 +12,13 @@ import {
   INDIVIDUAL_PATCHED_LABEL_DIRECTORY_NAME,
   PATCHED_LABEL_DIRECTORY_NAME,
 } from "../../../src/patched-label-output.ts"
+import { makeEditableLafxWithHistoryHeadingFixture } from "../../../tests/lafx-test-fixture.ts"
 import { createSessionFixture, removeSessionFixture } from "../../../tests/session-test-support.ts"
 
 const executeFile = promisify(execFile)
 const evidenceDirectory =
   process.argv[2] ?? ".omo/evidence/kindmeat/product-ui/real-session-happy-path"
+const refrigeratedEvidenceDirectory = ".omo/evidence/refrigerated-history"
 const bridgePath = path.resolve(process.argv[3] ?? ".omo/qa/happy-path-bridge.mjs")
 const historyNumber = "915047900063"
 const manufacturingDate = Temporal.PlainDate.from("2026-07-30")
@@ -79,9 +81,14 @@ async function runBulkScenario(window, writeScenario, resultFile, scenario) {
 }
 
 await mkdir(evidenceDirectory, { recursive: true })
+await mkdir(refrigeratedEvidenceDirectory, { recursive: true })
 const fixture = await createSessionFixture(
   [["돼지고기", "항정살", "국내산", historyNumber]],
   labelNames,
+)
+await writeFile(
+  path.join(fixture.labelFolder, ...coldLabel.split("/")),
+  makeEditableLafxWithHistoryHeadingFixture("이력번호(묶음번호)", historyNumber),
 )
 const userDataDirectory = await mkdtemp(path.join(tmpdir(), "kindmeat-happy-path-electron-"))
 const configFile = path.join(fixture.root, "qa-config.json")
@@ -187,6 +194,11 @@ try {
       individualResult.modifiedFiles[0] === coldLabel,
     "Individual cold session did not modify exactly the chosen label",
   )
+  await window.screenshot({
+    path: path.join(refrigeratedEvidenceDirectory, "desktop-green.png"),
+    fullPage: true,
+    timeout: 60_000,
+  })
 
   const outputDateSuffix = "26.07.30"
   const bulkOutput = path.join(
@@ -271,6 +283,7 @@ try {
         individualResult,
         normalResult,
         provenance,
+        refrigeratedHistoryNumberAccepted: true,
         runtime,
         sourceHashesPreserved: true,
         warningResult,

@@ -4,6 +4,8 @@ import type { LafxBounds, LafxStringRecord } from "./lafx-binary.ts"
 import { readLafxBounds, readLafxStringAt, readLafxStrings, readLafxUInt32 } from "./lafx-binary.ts"
 
 const MAXIMUM_STRING_RECORDS = 10_000
+const HISTORY_NUMBER_HEADING_PATTERN = /^이력번호(?:\(묶음번호\))?\s*:/u
+const HISTORY_NUMBER_PATTERN = /^이력번호(?:\(묶음번호\))?\s*:\s*([A-Za-z0-9-]+)\s*$/u
 const PRACTICAL_EXPIRY_HEADINGS = new Set([
   "소비기한",
   "소비년,월,일",
@@ -115,12 +117,12 @@ export function locateLafxHistoryNumber(bytes: Buffer): HistoryNumber | null {
     return null
   }
   const historyEntity = uniqueEntity(entities, (entity) =>
-    /^이력번호\s*:/u.test(entity.content.value),
+    HISTORY_NUMBER_HEADING_PATTERN.test(entity.content.value),
   )
   if (historyEntity === null) {
     return null
   }
-  const match = historyEntity.content.value.match(/^이력번호\s*:\s*([A-Za-z0-9-]+)\s*$/u)
+  const match = historyEntity.content.value.match(HISTORY_NUMBER_PATTERN)
   return parseHistoryNumber(match?.[1] ?? null)
 }
 
@@ -131,7 +133,7 @@ export function locateLafxEditableFields(bytes: Buffer): LafxEditableFields | nu
   }
   const dateFields = locateDateFields(entities)
   const historyNumber = uniqueEntity(entities, (entity) =>
-    /^이력번호\s*:/u.test(entity.content.value),
+    HISTORY_NUMBER_HEADING_PATTERN.test(entity.content.value),
   )
   return dateFields === null || historyNumber === null ? null : { ...dateFields, historyNumber }
 }

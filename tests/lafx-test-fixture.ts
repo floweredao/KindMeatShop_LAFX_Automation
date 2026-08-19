@@ -110,6 +110,17 @@ export function makeEditableLafxTestFixture(historyNumber = "951089200145"): Buf
   return makeLafxDocument(editableEntities("2026.07.06", "소비 기한", historyNumber))
 }
 
+export function makeEditableLafxWithHistoryHeadingFixture(
+  heading: string,
+  historyNumber = "951089200145",
+): Buffer {
+  return makeLafxDocument(
+    editableEntities("2026.07.06", "소비 기한", historyNumber).map((entity) =>
+      entity.name === "text07" ? { ...entity, content: `${heading}:${historyNumber}` } : entity,
+    ),
+  )
+}
+
 export function makeDateOnlyEditableLafxTestFixture(): Buffer {
   return makeLafxDocument(
     editableEntities("2026.07.06").filter((entity) => !entity.content.startsWith("이력번호:")),

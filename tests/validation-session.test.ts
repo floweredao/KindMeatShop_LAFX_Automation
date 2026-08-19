@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { readFile } from "node:fs/promises"
+import { readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { Temporal } from "@js-temporal/polyfill"
 import { locateLafxEditableFields } from "../src/lafx-editable-fields.ts"
@@ -8,6 +8,7 @@ import {
   PATCHED_LABEL_DIRECTORY_NAME,
 } from "../src/patched-label-output.ts"
 import { runValidationSession } from "../src/validation-session.ts"
+import { makeEditableLafxWithHistoryHeadingFixture } from "./lafx-test-fixture.ts"
 import {
   createFixtureGateway,
   createSessionFixture,
@@ -288,6 +289,48 @@ test("cold_only_session_validates_the_embedded_history_without_xlsx", async () =
       expect(result.replacementList).toEqual([])
       expect(lookups).toEqual(["951089200145"])
     }
+  } finally {
+    await removeSessionFixture(fixture)
+  }
+})
+
+test("accepts a valid refrigerated label history number", async () => {
+  const relativePath = "돼지고기/냉장/돈갈비1kg(구이용).lafx"
+  const historyNumber = "951089200145"
+  const fixture = await createSessionFixture([], [relativePath])
+  const { gateway, lookups } = createFixtureGateway({ [historyNumber]: "2025-05-01" })
+
+  try {
+    await writeFile(
+      join(fixture.labelFolder, relativePath),
+      makeEditableLafxWithHistoryHeadingFixture("이력번호(묶음번호)", historyNumber),
+    )
+
+    const result = await runValidationSession(
+      {
+        inventoryWorkbook: join(fixture.root, "missing.xlsx"),
+        labelFolder: fixture.labelFolder,
+        manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
+        outputDirectory: fixture.outputDirectory,
+        sessionId: "session-cold-legacy-history-heading",
+      },
+      { meatWatch: gateway },
+    )
+
+    if (!result.ok) {
+      throw new Error(
+        `Expected refrigerated label success, received ${JSON.stringify(result.error)}`,
+      )
+    }
+    expect(result.modifiedFiles).toEqual([relativePath])
+    expect(result.dateOnlyLabels).toEqual([
+      {
+        kind: "cold_storage",
+        partName: "돈갈비",
+        relativePath,
+      },
+    ])
+    expect(lookups).toEqual([historyNumber])
   } finally {
     await removeSessionFixture(fixture)
   }
