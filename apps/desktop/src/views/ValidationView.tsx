@@ -1,13 +1,11 @@
+import { Columns2 } from "lucide-react"
 import type {
   DesktopConnection,
   DesktopSettings,
   DesktopValidationResult,
 } from "../../electron/contracts.ts"
 import { type ActionState, PrimaryActionButton } from "../components/ActionButton.tsx"
-import {
-  ExclusionLabelList,
-  type ExclusionLabelListState,
-} from "../components/ExclusionLabelList.tsx"
+import type { ExclusionLabelListState } from "../components/ExclusionLabelList.tsx"
 import { InlineAlert, ProgressSteps } from "../components/Feedback.tsx"
 import { FileResultList } from "../components/FileResultList.tsx"
 import { IndividualLabelPicker } from "../components/IndividualLabelPicker.tsx"
@@ -19,18 +17,23 @@ import { type ValidationMode, ValidationModeTabs } from "../components/Validatio
 type ValidationViewProps = {
   readonly actionState: ActionState
   readonly connection: DesktopConnection
+  readonly excludedLabelCount: number
   readonly excludedLabelPaths: readonly string[]
   readonly individualLabelPath: string
   readonly labelList: ExclusionLabelListState
   readonly loadingSnapshot: boolean
   readonly mode: ValidationMode
   readonly onChooseIndividualLabel: () => void
-  readonly onExcludedLabelToggle: (relativePath: string) => void
-  readonly onLabelListReload: () => void
   readonly onModeChange: (mode: ValidationMode) => void
+  readonly onOpenSplitLabelFolders: () => void
   readonly onRun: () => void
   readonly result: DesktopValidationResult | null
   readonly settings: DesktopSettings
+  readonly splitFolderFeedback: {
+    readonly message: string
+    readonly tone: "error" | "success"
+  } | null
+  readonly splitFoldersOpening: boolean
 }
 
 function connectionMode(connection: DesktopConnection) {
@@ -47,18 +50,20 @@ function isColdLabelPath(path: string): boolean {
 export function ValidationView({
   actionState,
   connection,
+  excludedLabelCount,
   excludedLabelPaths,
   individualLabelPath,
   labelList,
   loadingSnapshot,
   mode,
   onChooseIndividualLabel,
-  onExcludedLabelToggle,
-  onLabelListReload,
   onModeChange,
+  onOpenSplitLabelFolders,
   onRun,
   result,
   settings,
+  splitFolderFeedback,
+  splitFoldersOpening,
 }: ValidationViewProps) {
   const connected = connection.kind === "connected"
   const individualCold = mode === "individual" && isColdLabelPath(individualLabelPath)
@@ -94,7 +99,7 @@ export function ValidationView({
 
       <section className="work-summary" aria-labelledby="work-summary-title" role="status">
         <header>
-          <h2 id="work-summary-title">이번 파일 작업 내역</h2>
+          <h2 id="work-summary-title">이번 작업 요약</h2>
           {completed === null ? (
             <p>
               {actionState === "loading"
@@ -110,7 +115,6 @@ export function ValidationView({
             <li>수정 완료 {completed.modifiedFiles.length}</li>
             <li>수정 제외 {completed.failedFiles.length}</li>
             <li>날짜만 수정 {completed.dateOnlyLabels.length}</li>
-            <li>아카이브 {completed.archivedCount}</li>
           </ul>
         ) : null}
       </section>
@@ -123,18 +127,42 @@ export function ValidationView({
           onChoose={onChooseIndividualLabel}
           path={individualLabelPath}
         />
-      ) : (
-        <ExclusionLabelList
-          disabled={validationRunning}
-          excludedRelativePaths={excludedLabelPaths}
-          onReload={onLabelListReload}
-          onToggle={onExcludedLabelToggle}
-          state={labelList}
-        />
-      )}
+      ) : excludedLabelCount > 0 ? (
+        <InlineAlert tone="info">
+          설정에서 제외한 라벨 {excludedLabelCount}개는 이번 작업에서 건너뜁니다.
+        </InlineAlert>
+      ) : null}
+
+      <div className="split-folder-action">
+        <button
+          className="secondary-button split-folder-button"
+          disabled={validationRunning || splitFoldersOpening}
+          onClick={onOpenSplitLabelFolders}
+          type="button"
+        >
+          <Columns2 aria-hidden="true" />
+          {splitFoldersOpening ? "폴더 여는 중" : "소고기·돼지고기 폴더 나란히 열기"}
+        </button>
+        <small>원본 라벨을 비교할 수 있도록 두 폴더를 한 화면에 엽니다.</small>
+        {splitFolderFeedback ? (
+          <InlineAlert tone={splitFolderFeedback.tone}>{splitFolderFeedback.message}</InlineAlert>
+        ) : null}
+      </div>
 
       <div className="validation-layout">
         <div className="validation-command">
+          <div className="primary-action-block">
+            <PrimaryActionButton disabled={actionDisabled} onClick={onRun} state={actionState} />
+            <p className="action-guidance">
+              {actionDisabled
+                ? "설정에서 필수 폴더와 수정 범위에 필요한 항목을 준비하세요."
+                : connected
+                  ? mode === "individual"
+                    ? "선택한 라벨 하나만 새 파일로 만듭니다."
+                    : "폴더를 확인한 뒤 수정 가능한 라벨을 모두 새 파일로 만듭니다."
+                  : "API 연결은 실행할 때 다시 확인합니다. 확인되지 않으면 원본을 바꾸지 않고 중단합니다."}
+            </p>
+          </div>
           {connected ? (
             <ConnectionBanner mode={connectionMode(connection)} />
           ) : (
@@ -166,12 +194,6 @@ export function ValidationView({
               state={settings.outputDirectory ? pathState : "required"}
             />
             <ReadinessStep
-              detail={settings.archiveDirectory || "설정에서 아카이브 폴더를 선택하세요"}
-              kind="folder"
-              label="아카이브 폴더"
-              state={settings.archiveDirectory ? pathState : "required"}
-            />
-            <ReadinessStep
               detail={
                 connected
                   ? "라벨에 적힌 이력번호를 승인된 API로 확인합니다"
@@ -182,19 +204,6 @@ export function ValidationView({
               state={connected ? "ready" : "invalid"}
             />
           </ReadinessGroup>
-
-          <div className="primary-action-block">
-            <PrimaryActionButton disabled={actionDisabled} onClick={onRun} state={actionState} />
-            <p className="action-guidance">
-              {actionDisabled
-                ? "라벨 폴더, 출력 폴더, 아카이브 폴더와 수정 범위에 필요한 항목을 준비하세요."
-                : connected
-                  ? mode === "individual"
-                    ? "선택한 라벨 하나만 새 파일로 만듭니다."
-                    : "폴더를 확인한 뒤 수정 가능한 라벨을 모두 새 파일로 만듭니다."
-                  : "API 연결은 실행할 때 다시 확인합니다. 확인되지 않으면 원본을 바꾸지 않고 중단합니다."}
-            </p>
-          </div>
 
           {actionState === "loading" ? (
             <ProgressSteps

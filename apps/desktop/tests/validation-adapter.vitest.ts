@@ -12,6 +12,7 @@ import {
 import { listDesktopLabelFiles } from "../electron/label-list-adapter.ts"
 import {
   createDesktopMeatWatchGateway,
+  errorMessage,
   runDesktopValidation,
 } from "../electron/validation-adapter.ts"
 
@@ -25,7 +26,7 @@ describe("runDesktopValidation", () => {
     }
   })
 
-  it("runs the real copy-only session with explicitly injected QA dependencies", async () => {
+  it("uses the safe default archive when the saved archive setting is empty", async () => {
     fixture = await createSessionFixture(
       [["돼지고기", "항정살", "국내산", "915047900063"]],
       ["항정살(구이용)500g.lafx", "항정살(수육용)500g.lafx"],
@@ -38,7 +39,7 @@ describe("runDesktopValidation", () => {
 
     const result = await runDesktopValidation(
       {
-        archiveDirectory: join(fixture.root, "archive"),
+        archiveDirectory: "   ",
         inventoryWorkbook: fixture.inventoryWorkbook,
         labelFolder: fixture.labelFolder,
         meatWatchSystemId: "qa-local",
@@ -200,6 +201,21 @@ describe("runDesktopValidation", () => {
       reason: "label_folder_changed",
     })
   })
+})
+
+it("redacts the Windows user path from recovery failure messages", () => {
+  const message = errorMessage({
+    cause: {
+      kind: "recovery_failed",
+      recoveryPath: "C:\\Users\\minsu\\Desktop\\Output\\.생성 라벨.previous.session",
+    },
+    kind: "output_failed",
+  })
+
+  expect(message).toBe(
+    "이전 출력 복구에 실패했습니다. 출력 폴더 안의 .생성 라벨.previous.session 폴더를 보존했습니다.",
+  )
+  expect(message).not.toContain("C:\\Users")
 })
 
 describe("listDesktopLabelFiles", () => {

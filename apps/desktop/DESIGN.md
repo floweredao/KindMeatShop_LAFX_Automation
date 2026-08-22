@@ -16,7 +16,10 @@
 - Sentry: retained as an alert and empty-state reference.
 - Airtable: rejected as the primary direction because a spreadsheet-like density would make the safety decision harder to scan.
 
-The selected direction is a light Windows operational console, not a dark developer tool. Linear contributes precision, while Windows conventions and Korean legibility override its dark palette and compact type.
+The selected direction is a warm-cream Windows operational console, not a dark developer tool.
+The supplied 친절정육점 BI establishes the official orange `#FE5000` and the complete
+`친절정육점 / kindness butcher shop / smile curve` wordmark as the restrained brand reference.
+Windows conventions and Korean legibility remain the interaction baseline.
 
 ### UI/UX database result
 
@@ -50,13 +53,20 @@ Generated concepts are reference images only. The implementation uses real compo
 
 Atmosphere: **calm safety console**. The screen should feel like a dependable Windows utility used before physical label printing.
 
-Signature: a narrow vertical **safety rail** beside the dashboard content. Its red, amber, and neutral segments align with forbidden, warning, and ready regions. It appears once per screen and never replaces text status.
+Signature: the official `#FE5000` **친절정육점 wordmark and smile curve** appears unchanged
+inside one white square field in the stable navigation rail. The active navigation indicator
+repeats the accent as one thin vertical line; production content does not add a second decorative
+safety rail.
+
+The square renders at `72×72px`, keeping the BI artwork itself above its documented
+`58×16px` minimum while preserving the required 10%-of-logo-width clear space.
 
 Anti-references:
 
 - dark developer dashboards;
 - glassmorphism and glow;
 - playful food imagery;
+- gradients and layered transparency;
 - chart-heavy admin templates;
 - cards nested inside larger cards;
 - emoji or color-only warnings.
@@ -65,22 +75,22 @@ Anti-references:
 
 | Role | Light | Dark | Usage |
 |---|---|---|---|
-| `canvas` | `#F6F7F5` | `#111615` | App background |
-| `surface` | `#FFFFFF` | `#18201E` | Primary surfaces |
-| `surface-muted` | `#EEF1EF` | `#202A27` | Readiness rows, hover |
-| `text` | `#14221F` | `#F2F6F4` | Primary copy |
-| `text-muted` | `#586561` | `#AAB8B3` | Supporting copy |
-| `border` | `#D7DEDA` | `#35423E` | Hairlines |
-| `primary` | `#087F78` | `#53C7BE` | Main action, selected nav |
-| `primary-hover` | `#066A65` | `#75D8D0` | Hover |
-| `primary-soft` | `#E9F4F3` | `#203B38` | Selected scope background |
+| `canvas` | `#F7F1E8` | `#211A16` | Warm app background |
+| `surface` | `#FFFAF3` | `#2C231E` | Primary surfaces |
+| `surface-muted` | `#F1E5D6` | `#3A2E27` | Readiness rows, hover |
+| `text` | `#2B211B` | `#FFF8EF` | Primary copy |
+| `text-muted` | `#6D5D52` | `#CBB9AA` | Supporting copy |
+| `border` | `#DDCBBB` | `#5A473B` | Hairlines |
+| `primary` | `#C23A00` | `#FF6A2B` | AA-safe action text and selected nav; logo keeps official `#FE5000` |
+| `primary-hover` | `#A93200` | `#FF8754` | Hover |
+| `primary-soft` | `#FFEADF` | `#4B2A1D` | Selected scope background |
 | `forbidden` | `#B4232C` | `#FF8D94` | Expired status |
 | `forbidden-soft` | `#FCEBED` | `#3B2023` | Expired background |
-| `warning` | `#A35D00` | `#FFBE63` | Near-expiry status |
-| `warning-soft` | `#FFF3DF` | `#382A18` | Warning background |
-| `success` | `#157347` | `#65CE95` | Ready/completed status |
-| `focus` | `#005FB8` | `#75B8FF` | 3px keyboard ring |
-| `scrim` | `rgba(9,18,16,.52)` | `rgba(0,0,0,.68)` | Modal isolation |
+| `warning` | `#9A5A00` | `#FFBE63` | Near-expiry status |
+| `warning-soft` | `#FFF0D5` | `#382A18` | Warning background |
+| `success` | `#23704A` | `#65CE95` | Ready/completed status |
+| `focus` | `#7A2D00` | `#FFB28F` | 3px keyboard ring |
+| `scrim` | `rgba(43,33,27,.56)` | `rgba(0,0,0,.68)` | Modal isolation |
 
 Semantic pairs are verified independently in each theme. Components consume semantic variables only; raw colors stay in the token layer.
 
@@ -108,6 +118,9 @@ Korean body text never drops below 14px. Long part names and messages wrap; hist
 - Mid: 80px icon-and-label navigation strip; notice sections stack.
 - Narrow: top navigation replaces the rail; all regions become one column.
 - The app owns one vertical scroll region: `main`. Navigation and title bar do not create nested scroll areas.
+- Explicit user-requested exception: the settings-screen `예외 파일 등록` checklist owns a
+  clearly bounded `320px` maximum-height scroll region with `overflow-y: auto`. This prevents
+  a large source folder from pushing the remaining settings out of reach.
 - At 200% zoom, content stacks without horizontal scrolling and primary controls remain reachable.
 
 ## 5. Component primitives
@@ -154,6 +167,8 @@ The scope controls are locked for the full validation request. If the privileged
 matches the list shown to the operator, publication is blocked and the renderer reloads the list
 for explicit review. Settings navigation is also locked while settings are being saved, and the
 bulk request binds the displayed list to the canonical source-folder path that produced it.
+Bulk exclusions are configured only on the settings screen and remain session-only renderer state.
+The validation screen reports the exclusion count but does not repeat the checklist.
 
 ## 6. Motion
 
@@ -171,7 +186,7 @@ Motion explains a state change. There is no decorative entrance choreography.
 ## 7. Depth
 
 - Primary separation uses tonal shifts and 1px borders.
-- One restrained app-shell shadow is allowed: `0 12px 32px rgba(20,34,31,.10)`.
+- The app shell and operational controls use no decorative shadow, glow, or glass effect.
 - Controls do not stack shadows.
 - Modal depth uses the scrim plus a single shadow.
 - The notice lists remain open rows, not cards inside cards.

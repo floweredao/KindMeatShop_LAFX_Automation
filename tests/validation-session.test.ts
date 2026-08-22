@@ -8,7 +8,10 @@ import {
   PATCHED_LABEL_DIRECTORY_NAME,
 } from "../src/patched-label-output.ts"
 import { runValidationSession } from "../src/validation-session.ts"
-import { makeEditableLafxWithHistoryHeadingFixture } from "./lafx-test-fixture.ts"
+import {
+  makeEditableLafxTestFixture,
+  makeEditableLafxWithHistoryHeadingFixture,
+} from "./lafx-test-fixture.ts"
 import {
   createFixtureGateway,
   createSessionFixture,
@@ -331,6 +334,48 @@ test("accepts a valid refrigerated label history number", async () => {
       },
     ])
     expect(lookups).toEqual([historyNumber])
+  } finally {
+    await removeSessionFixture(fixture)
+  }
+})
+
+test("date_only_session_publishes_valid_labels_and_reports_an_invalid_embedded_history", async () => {
+  const validLabel = "냉장/꽃등심500g.lafx"
+  const invalidLabel = "냉장/안심500g.lafx"
+  const fixture = await createSessionFixture([], [validLabel, invalidLabel])
+  await Bun.write(
+    join(fixture.labelFolder, invalidLabel),
+    makeEditableLafxTestFixture("invalid history"),
+  )
+  const { gateway, lookups } = createFixtureGateway({ "951089200145": "2025-05-01" })
+
+  try {
+    const result = await runValidationSession(
+      {
+        inventoryWorkbook: join(fixture.root, "missing.xlsx"),
+        labelFolder: fixture.labelFolder,
+        manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
+        outputDirectory: fixture.outputDirectory,
+        sessionId: "session-mixed-date-only-history",
+      },
+      { meatWatch: gateway },
+    )
+
+    expect(result.ok).toBe(true)
+    if (!result.ok || result.output === null || result.output.currentPath === null) {
+      throw new Error("Expected the valid label to be published")
+    }
+    expect(result.modifiedFiles).toEqual([validLabel])
+    expect(result.failedFiles).toEqual([
+      { reason: "invalid_history_number", relativePath: invalidLabel },
+    ])
+    expect(
+      await readFile(join(result.output.currentPath, invalidLabel)).then(
+        () => true,
+        () => false,
+      ),
+    ).toBe(false)
+    expect(lookups).toEqual(["951089200145"])
   } finally {
     await removeSessionFixture(fixture)
   }

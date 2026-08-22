@@ -1,4 +1,8 @@
 import type { DesktopConnection, DesktopSettings } from "../../electron/contracts.ts"
+import {
+  ExclusionLabelList,
+  type ExclusionLabelListState,
+} from "../components/ExclusionLabelList.tsx"
 import { InlineAlert } from "../components/Feedback.tsx"
 import { FileSettingField } from "../components/FileSettingField.tsx"
 import { ConnectionBanner } from "../components/Status.tsx"
@@ -7,8 +11,12 @@ type PathSettingKey = "archiveDirectory" | "inventoryWorkbook" | "labelFolder" |
 
 type SettingsViewProps = {
   readonly connection: DesktopConnection
+  readonly excludedLabelPaths: readonly string[]
   readonly feedback: { readonly message: string; readonly tone: "error" | "success" } | null
+  readonly labelList: ExclusionLabelListState
   readonly onChoose: (key: PathSettingKey) => void
+  readonly onExcludedLabelToggle: (relativePath: string) => void
+  readonly onLabelListReload: () => void
   readonly onRefreshConnection: () => void
   readonly onSave: () => void
   readonly onOpenAtLoginChange: (value: boolean) => void
@@ -31,8 +39,12 @@ function fieldState(value: string, savedValue: string) {
 
 export function SettingsView({
   connection,
+  excludedLabelPaths,
   feedback,
+  labelList,
   onChoose,
+  onExcludedLabelToggle,
+  onLabelListReload,
   onRefreshConnection,
   onSave,
   onOpenAtLoginChange,
@@ -83,6 +95,7 @@ export function SettingsView({
             />
             <FileSettingField
               fieldId="output-directory"
+              hint="수정한 새 라벨 파일을 만드는 위치입니다."
               kind="folder"
               label="출력 폴더"
               onChoose={() => onChoose("outputDirectory")}
@@ -169,6 +182,14 @@ export function SettingsView({
           </button>
         </section>
       </div>
+
+      <ExclusionLabelList
+        disabled={saving}
+        excludedRelativePaths={excludedLabelPaths}
+        onReload={onLabelListReload}
+        onToggle={onExcludedLabelToggle}
+        state={labelList}
+      />
     </section>
   )
 }

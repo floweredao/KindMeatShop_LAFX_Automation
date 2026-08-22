@@ -80,6 +80,10 @@ export const browserDesktopApi: KindMeatDesktopApi = {
   chooseOutputDirectory: async () => null,
   getSnapshot: async () => browserSnapshot,
   listLabelFiles: async () => ({ kind: "loaded", labelFolder: "", relativePaths: [] }),
+  openSplitLabelFolders: async () => ({
+    kind: "unavailable",
+    message: "데스크톱 앱에서만 라벨 폴더를 열 수 있습니다.",
+  }),
   runValidation: async () => ({
     kind: "blocked",
     message: "승인된 MeatWatch API 설정이 필요합니다.",
@@ -96,8 +100,16 @@ export const noticeScenarioApi: KindMeatDesktopApi = {
     labelFolder: noticeScenarioSnapshot.settings.labelFolder,
     relativePaths: [
       "냉장/한우등심500g.lafx",
+      "소고기/갈비살500g.lafx",
+      "소고기/국거리500g.lafx",
+      "소고기/불고기500g.lafx",
+      "소고기/안심500g.lafx",
+      "소고기/채끝500g.lafx",
       "돼지고기/가브리살500g(구이용).lafx",
+      "돼지고기/목살500g.lafx",
       "돼지고기/수입삼겹살500g(구이용).lafx",
+      "돼지고기/앞다리500g.lafx",
+      "돼지고기/항정살500g.lafx",
     ],
   }),
   runValidation: async (request) => {

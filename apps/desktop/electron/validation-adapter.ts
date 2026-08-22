@@ -1,4 +1,4 @@
-import { resolve } from "node:path"
+import { resolve, win32 } from "node:path"
 import { Temporal } from "@js-temporal/polyfill"
 import {
   createMeatWatchRestGateway,
@@ -53,7 +53,7 @@ function serializeNotice(notice: {
   }
 }
 
-function errorMessage(error: ValidationSessionError): string {
+export function errorMessage(error: ValidationSessionError): string {
   switch (error.kind) {
     case "inventory_workbook_failed":
       return "이력번호 XLSX를 읽을 수 없습니다. 파일과 열 이름을 확인하세요."
@@ -86,8 +86,6 @@ function errorMessage(error: ValidationSessionError): string {
       return "원본 라벨 폴더의 파일 목록이 바뀌었습니다. 새 목록을 확인한 뒤 다시 실행하세요."
     case "individual_label_not_in_folder":
       return "개별 라벨은 설정된 라벨 폴더 안의 .lafx 파일만 선택할 수 있습니다."
-    case "date_only_history_number_invalid":
-      return `날짜만 수정할 라벨의 이력번호를 읽을 수 없습니다: ${error.relativePath}. 라벨의 이력번호 제목과 숫자 값을 확인한 뒤 다시 시도하세요.`
     case "meatwatch_blocked":
       return "모든 수정 대상 라벨의 이력번호 확인에 승인된 MeatWatch API 설정이 필요합니다."
     case "meatwatch_lookup_failed":
@@ -105,7 +103,7 @@ function errorMessage(error: ValidationSessionError): string {
           return `라벨 "${error.cause.relativePath}"을 안전하게 처리할 수 없습니다. 출력은 만들지 않았습니다.`
         case "recovery_failed":
         case "rollback_failed":
-          return `이전 출력 복구에 실패했습니다. 복구 폴더를 보존했습니다: ${error.cause.recoveryPath}`
+          return `이전 출력 복구에 실패했습니다. 출력 폴더 안의 ${win32.basename(error.cause.recoveryPath)} 폴더를 보존했습니다.`
         case "invalid_output_path":
           return "출력 폴더가 라벨 원본 안에 있거나 안전하지 않습니다. 다른 폴더를 선택하세요."
         case "invalid_session_id":
@@ -139,9 +137,10 @@ export async function runDesktopValidation(
       reason: "label_folder_changed",
     }
   }
+  const archiveDirectory = settings.archiveDirectory.trim()
   const result = await runValidationSession(
     {
-      archiveDirectory: settings.archiveDirectory,
+      ...(archiveDirectory === "" ? {} : { archiveDirectory }),
       inventoryWorkbook: settings.inventoryWorkbook,
       labelFolder: settings.labelFolder,
       manufacturingDate: dependencies.manufacturingDate,

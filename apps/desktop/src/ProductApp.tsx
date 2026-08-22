@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import type { DesktopSettings, DesktopSnapshot, KindMeatDesktopApi } from "../electron/contracts.ts"
 import { AppShell } from "./components/AppShell.tsx"
@@ -31,6 +31,12 @@ function connectedDesktopApi(): KindMeatDesktopApi | undefined {
 }
 
 export function ProductApp({ scenario }: ProductAppProps) {
+  const splitFoldersOpeningRef = useRef(false)
+  const [splitFoldersOpening, setSplitFoldersOpening] = useState(false)
+  const [splitFolderFeedback, setSplitFolderFeedback] = useState<{
+    readonly message: string
+    readonly tone: "error" | "success"
+  } | null>(null)
   const [view, setView] = useState<"settings" | "validation">("validation")
   const [settingsUi, setSettingsUi] = useState<SettingsUiState>({
     draftSettings: emptySettings,
@@ -175,6 +181,32 @@ export function ProductApp({ scenario }: ProductAppProps) {
     }
   }
 
+  async function openSplitLabelFolders() {
+    if (splitFoldersOpeningRef.current) return
+    splitFoldersOpeningRef.current = true
+    setSplitFoldersOpening(true)
+    setSplitFolderFeedback(null)
+    try {
+      const response = await api.openSplitLabelFolders()
+      setSplitFolderFeedback(
+        response.kind === "opened"
+          ? {
+              message: "소고기·돼지고기 폴더를 나란히 열었습니다.",
+              tone: "success",
+            }
+          : { message: response.message, tone: "error" },
+      )
+    } catch {
+      setSplitFolderFeedback({
+        message: "라벨 폴더를 열지 못했습니다. 폴더 위치를 확인하세요.",
+        tone: "error",
+      })
+    } finally {
+      splitFoldersOpeningRef.current = false
+      setSplitFoldersOpening(false)
+    }
+  }
+
   function navigate(nextView: "settings" | "validation") {
     if (validationRunning && nextView !== view) return
     if (saving && nextView === "validation") return
@@ -199,24 +231,30 @@ export function ProductApp({ scenario }: ProductAppProps) {
         <ValidationView
           actionState={actionState}
           connection={snapshot.connection}
+          excludedLabelCount={excludedLabelPaths.length}
           excludedLabelPaths={excludedLabelPaths}
           individualLabelPath={individualLabelPath}
           labelList={labelList}
           loadingSnapshot={loadingSnapshot}
           mode={validationMode}
           onChooseIndividualLabel={chooseIndividualLabel}
-          onExcludedLabelToggle={toggleExcludedLabel}
-          onLabelListReload={reloadLabelList}
           onModeChange={changeValidationMode}
+          onOpenSplitLabelFolders={openSplitLabelFolders}
           onRun={runValidation}
           result={result}
           settings={snapshot.settings}
+          splitFolderFeedback={splitFolderFeedback}
+          splitFoldersOpening={splitFoldersOpening}
         />
       ) : (
         <SettingsView
           connection={snapshot.connection}
+          excludedLabelPaths={excludedLabelPaths}
           feedback={settingsFeedback}
+          labelList={labelList}
           onChoose={choosePath}
+          onExcludedLabelToggle={toggleExcludedLabel}
+          onLabelListReload={reloadLabelList}
           onRefreshConnection={refreshConnection}
           onSave={saveSettings}
           onSystemIdChange={(meatWatchSystemId) => {

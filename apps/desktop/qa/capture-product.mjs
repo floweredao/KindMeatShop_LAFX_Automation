@@ -29,7 +29,7 @@ async function openProductPage(page, url, heading) {
 }
 
 try {
-  for (const width of [375, 768, 1280]) {
+  for (const width of [375, 768, 1280, 1600]) {
     const validationPage = await browser.newPage({ viewport: { height: 800, width } })
     await openProductPage(validationPage, targetUrl, "라벨 검증")
     await validationPage.getByRole("heading", { name: "이번 파일 작업 내역" }).waitFor()

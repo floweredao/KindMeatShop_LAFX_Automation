@@ -25,6 +25,7 @@ const manufacturingDate = Temporal.PlainDate.from("2026-07-30")
 const standardLabels = ["항정살(구이용)500g.lafx", "항정살(수육용)500g.lafx"]
 const coldLabel = "냉장/한우등심500g.lafx"
 const labelNames = [...standardLabels, coldLabel]
+const captureMetrics = []
 
 function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex")
@@ -51,20 +52,39 @@ function allowedByteDiff(source, output, edits) {
 }
 
 async function captureState(window, name) {
-  for (const width of [1280, 960]) {
-    await window.setViewportSize({ height: 800, width })
+  for (const viewport of [
+    { height: 800, width: 1280 },
+    { height: 900, width: 1600 },
+    { height: 800, width: 960 },
+  ]) {
+    await window.setViewportSize(viewport)
+    await window.mouse.move(viewport.width - 8, 8)
     await window.locator(".main-content").evaluate((element) => {
       element.scrollTop = 0
     })
+    captureMetrics.push(
+      await window.evaluate(
+        ({ height, name, width }) => ({
+          bodyWidth: document.body.scrollWidth,
+          clientWidth: document.documentElement.clientWidth,
+          height,
+          name,
+          scrollWidth: document.documentElement.scrollWidth,
+          width,
+        }),
+        { ...viewport, name },
+      ),
+    )
     await window.screenshot({
-      path: path.join(evidenceDirectory, `${name}-${width}-top.png`),
+      path: path.join(evidenceDirectory, `${name}-${viewport.width}-top.png`),
       timeout: 60_000,
     })
     await window.locator(".main-content").evaluate((element) => {
       element.scrollTop = element.scrollHeight
     })
+    await window.mouse.move(viewport.width - 8, 8)
     await window.screenshot({
-      path: path.join(evidenceDirectory, `${name}-${width}-bottom.png`),
+      path: path.join(evidenceDirectory, `${name}-${viewport.width}-bottom.png`),
       timeout: 60_000,
     })
   }
@@ -85,6 +105,7 @@ await mkdir(refrigeratedEvidenceDirectory, { recursive: true })
 const fixture = await createSessionFixture(
   [["돼지고기", "항정살", "국내산", historyNumber]],
   labelNames,
+  historyNumber,
 )
 await writeFile(
   path.join(fixture.labelFolder, ...coldLabel.split("/")),
@@ -136,6 +157,7 @@ try {
     },
   })
   const window = await desktopApp.firstWindow()
+  await window.emulateMedia({ reducedMotion: "reduce" })
   await window.getByRole("heading", { level: 1, name: "라벨 검증" }).waitFor()
   await window.getByRole("button", { name: "설정" }).click()
   const fields = window.locator(".file-setting-field")
@@ -144,6 +166,10 @@ try {
   await window.getByRole("button", { name: "설정 저장" }).click()
   await window.getByText("설정을 저장했습니다.").waitFor()
   await window.getByRole("button", { name: "검증" }).click()
+  await window.getByRole("button", { name: "소고기·돼지고기 폴더 나란히 열기" }).click()
+  const splitFolderFeedback =
+    "소고기와 돼지고기 라벨 폴더를 좌우로 열 수 없습니다. Windows에서 라벨 폴더 안에 두 폴더가 있는지 확인하세요."
+  await window.getByText(splitFolderFeedback).waitFor()
 
   const expiredResult = await runBulkScenario(window, writeScenario, resultFile, {
     sessionId: "expired",
@@ -154,7 +180,7 @@ try {
       expiredResult.editedCount === 1 &&
       expiredResult.replacementList[0]?.severity === "expired" &&
       expiredResult.failedFiles.length === 2,
-    "Expired standard labels were not red, excluded, and reported while cold output continued",
+    `Expired standard labels were not red, excluded, and reported while cold output continued: ${JSON.stringify(expiredResult)}`,
   )
 
   const warningResult = await runBulkScenario(window, writeScenario, resultFile, {
@@ -278,6 +304,7 @@ try {
     `${JSON.stringify(
       {
         archiveNames,
+        captureMetrics,
         comparisons,
         expiredResult,
         individualResult,
@@ -286,6 +313,7 @@ try {
         refrigeratedHistoryNumberAccepted: true,
         runtime,
         sourceHashesPreserved: true,
+        splitFolderFeedback,
         warningResult,
       },
       null,

@@ -3,7 +3,8 @@ import type { DesktopDateOnlyLabel, DesktopFileFailure } from "../../electron/co
 
 const failureReasonLabels: Readonly<Record<DesktopFileFailure["reason"], string>> = {
   editable_fields_not_unique: "수정할 날짜·이력번호 위치를 하나씩 확인할 수 없습니다",
-  invalid_history_number: "이력번호를 안전하게 기록할 수 없습니다",
+  history_number_not_registered: "MeatWatch에 등록되지 않은 이력번호입니다",
+  invalid_history_number: "라벨의 이력번호 제목과 숫자 값을 확인하세요",
   invalid_source: "지원되는 LAFX 구조로 확인할 수 없습니다",
   maximum_expiry_too_close: "최대 소비기한 7일 전의 미래 날짜를 만들 수 없습니다",
   post_edit_validation_failed: "수정 후 안전 검사를 통과하지 못했습니다",

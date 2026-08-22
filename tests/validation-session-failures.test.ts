@@ -50,7 +50,7 @@ test("session_blocks_before_output_when_meatwatch_is_unconfigured", async () => 
   }
 })
 
-test("date_only_session_blocks_when_embedded_history_is_not_registered", async () => {
+test("date_only_session_reports_an_unregistered_embedded_history", async () => {
   const fixture = await createSessionFixture([], ["냉장/꽃등심500g.lafx"], "900000000999")
   const { gateway, lookups } = createFixtureGateway({})
 
@@ -66,13 +66,17 @@ test("date_only_session_blocks_when_embedded_history_is_not_registered", async (
       { meatWatch: gateway },
     )
 
-    expect(result).toEqual({
-      ok: false,
-      error: {
-        cause: { kind: "unknown_record" },
-        historyNumber: "900000000999",
-        kind: "meatwatch_lookup_failed",
-      },
+    expect(result).toMatchObject({
+      dateOnlyLabels: [],
+      failedFiles: [
+        {
+          reason: "history_number_not_registered",
+          relativePath: "냉장/꽃등심500g.lafx",
+        },
+      ],
+      modifiedFiles: [],
+      ok: true,
+      output: null,
     })
     expect(lookups).toEqual(["900000000999"])
     expect(await outputExists(fixture.outputDirectory)).toBe(false)
@@ -81,7 +85,7 @@ test("date_only_session_blocks_when_embedded_history_is_not_registered", async (
   }
 })
 
-test("date_only_session_blocks_when_embedded_history_is_not_safe", async () => {
+test("date_only_session_reports_an_invalid_embedded_history", async () => {
   const fixture = await createSessionFixture([], ["냉장/꽃등심500g.lafx"], "invalid history")
   const { gateway, lookups } = createFixtureGateway({})
 
@@ -97,12 +101,17 @@ test("date_only_session_blocks_when_embedded_history_is_not_safe", async () => {
       { meatWatch: gateway },
     )
 
-    expect(result).toEqual({
-      ok: false,
-      error: {
-        kind: "date_only_history_number_invalid",
-        relativePath: "냉장/꽃등심500g.lafx",
-      },
+    expect(result).toMatchObject({
+      dateOnlyLabels: [],
+      failedFiles: [
+        {
+          reason: "invalid_history_number",
+          relativePath: "냉장/꽃등심500g.lafx",
+        },
+      ],
+      modifiedFiles: [],
+      ok: true,
+      output: null,
     })
     expect(lookups).toEqual([])
     expect(await outputExists(fixture.outputDirectory)).toBe(false)
@@ -113,7 +122,6 @@ test("date_only_session_blocks_when_embedded_history_is_not_safe", async () => {
 
 describe("session lookup failures", () => {
   const errors = [
-    { kind: "unknown_record" },
     { kind: "malformed_response" },
     { kind: "timeout" },
     { kind: "network_failure" },

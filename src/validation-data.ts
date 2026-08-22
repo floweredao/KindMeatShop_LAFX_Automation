@@ -52,7 +52,11 @@ export async function readStandardLabelData(
 }
 
 export type SlaughterPeriodLookupResult =
-  | { readonly ok: true; readonly periods: ReadonlyMap<string, SlaughterPeriod> }
+  | {
+      readonly ok: true
+      readonly periods: ReadonlyMap<string, SlaughterPeriod>
+      readonly unknownHistoryNumbers: ReadonlySet<string>
+    }
   | {
       readonly error:
         | { readonly kind: "meatwatch_blocked"; readonly reason: MeatWatchBlockedReason }
@@ -69,7 +73,7 @@ export async function lookupSlaughterPeriods(
   meatWatch: MeatWatchGateway,
 ): Promise<SlaughterPeriodLookupResult> {
   if (historyNumbers.length === 0) {
-    return { ok: true, periods: new Map() }
+    return { ok: true, periods: new Map(), unknownHistoryNumbers: new Set() }
   }
   const connection = await meatWatch.checkConnection()
   if (connection.kind === "blocked") {
@@ -80,9 +84,14 @@ export async function lookupSlaughterPeriods(
     uniqueHistoryNumbers.set(String(historyNumber), historyNumber)
   }
   const periods = new Map<string, SlaughterPeriod>()
+  const unknownHistoryNumbers = new Set<string>()
   for (const [historyNumberText, historyNumber] of uniqueHistoryNumbers) {
     const lookup = await meatWatch.lookupSlaughterPeriod(historyNumber)
     if (!lookup.ok) {
+      if (lookup.error.kind === "unknown_record") {
+        unknownHistoryNumbers.add(historyNumberText)
+        continue
+      }
       return {
         ok: false,
         error: {
@@ -94,5 +103,5 @@ export async function lookupSlaughterPeriods(
     }
     periods.set(historyNumberText, lookup.slaughterPeriod)
   }
-  return { ok: true, periods }
+  return { ok: true, periods, unknownHistoryNumbers }
 }

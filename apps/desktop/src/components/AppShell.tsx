@@ -1,4 +1,4 @@
-import { ClipboardCheck, Settings, ShieldCheck } from "lucide-react"
+import { ClipboardCheck, Settings } from "lucide-react"
 import type { ReactNode } from "react"
 
 type AppShellProps = {
@@ -28,8 +28,8 @@ export function AppShell({
     <div className="app-shell">
       <aside className="nav-rail" aria-label="주요 메뉴">
         <div className="brand-lockup">
-          <span className="brand-mark" aria-hidden="true">
-            <ShieldCheck />
+          <span className="brand-mark">
+            <img alt="친절정육점 로고" src="./brand/kind-meat-shop-original-square.png" />
           </span>
           <span>
             <strong>친절정육점</strong>

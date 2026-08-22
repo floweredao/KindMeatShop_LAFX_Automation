@@ -11,6 +11,7 @@ import {
   resolveDevelopmentRendererUrl,
 } from "./security-policy.ts"
 import { readDesktopSettings, writeDesktopSettings } from "./settings-store.ts"
+import { openSplitLabelFolders, runWindowsPowerShell } from "./split-label-folders.ts"
 import { applyWindowsStartupRegistration } from "./startup-registration.ts"
 import { createDesktopMeatWatchGateway, runDesktopValidation } from "./validation-adapter.ts"
 
@@ -39,6 +40,13 @@ function registerHandlers() {
   ipcMain.handle("kindmeat:list-label-files", async () => {
     const settings = await readDesktopSettings(settingsPath())
     return listDesktopLabelFiles(settings.labelFolder)
+  })
+  ipcMain.handle("kindmeat:open-split-label-folders", async () => {
+    const settings = await readDesktopSettings(settingsPath())
+    return openSplitLabelFolders(settings.labelFolder, {
+      platform: process.platform,
+      runPowerShell: runWindowsPowerShell,
+    })
   })
   ipcMain.handle("kindmeat:choose-archive-directory", () =>
     choosePath(["openDirectory", "createDirectory"]),
@@ -106,7 +114,7 @@ async function createWindow() {
   )
   const window = new BrowserWindow({
     autoHideMenuBar: true,
-    backgroundColor: "#F6F7F5",
+    backgroundColor: "#F7F1E8",
     height: 800,
     minHeight: 680,
     minWidth: 960,

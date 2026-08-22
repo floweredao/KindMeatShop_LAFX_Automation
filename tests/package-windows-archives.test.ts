@@ -51,3 +51,15 @@ test("release_archives_include_english_program_name_and_version", async () => {
     await rm(fixtureRoot, { force: true, recursive: true })
   }
 })
+
+test("windows_package_uses_the_square_brand_icon", async () => {
+  const packageJson = JSON.parse(await readFile("package.json", "utf8")) as {
+    readonly build?: { readonly win?: { readonly icon?: unknown } }
+  }
+  const icon = await readFile("build/icon.png")
+
+  expect(packageJson.build?.win?.icon).toBe("build/icon.png")
+  expect(icon.subarray(1, 4).toString("ascii")).toBe("PNG")
+  expect(icon.readUInt32BE(16)).toBe(1024)
+  expect(icon.readUInt32BE(20)).toBe(1024)
+})

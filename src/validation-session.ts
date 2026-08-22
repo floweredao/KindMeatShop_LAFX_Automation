@@ -61,7 +61,6 @@ export type ValidationSessionError =
   | { readonly kind: "excluded_label_not_in_folder" }
   | { readonly kind: "individual_label_not_in_folder" }
   | { readonly kind: "label_inventory_changed" }
-  | { readonly kind: "date_only_history_number_invalid"; readonly relativePath: string }
   | {
       readonly cause: MeatWatchLookupError
       readonly historyNumber: string
@@ -130,9 +129,12 @@ export async function runValidationSession(
   }
 
   const patches: LabelPatch[] = []
+  const dateOnlyPatchCandidates: LabelPatch[] = []
   const dateOnlyLabels: DateOnlyLabel[] = []
   for (const label of coldLabels) {
-    patches.push(createDateOnlyPatch(label, input.manufacturingDate, LABEL_DATE_POLICY.cold))
+    dateOnlyPatchCandidates.push(
+      createDateOnlyPatch(label, input.manufacturingDate, LABEL_DATE_POLICY.cold),
+    )
     dateOnlyLabels.push({
       kind: "cold_storage",
       partName: label.partName,
@@ -143,12 +145,16 @@ export async function runValidationSession(
   for (const skipped of matching.skippedLabels) {
     const label = selectedByPath.get(skipped.relativePath)
     if (label !== undefined) {
-      patches.push(createDateOnlyPatch(label, input.manufacturingDate, LABEL_DATE_POLICY.standard))
+      dateOnlyPatchCandidates.push(
+        createDateOnlyPatch(label, input.manufacturingDate, LABEL_DATE_POLICY.standard),
+      )
       dateOnlyLabels.push(skipped)
     }
   }
   for (const label of matching.unmatchedLabels) {
-    patches.push(createDateOnlyPatch(label, input.manufacturingDate, LABEL_DATE_POLICY.standard))
+    dateOnlyPatchCandidates.push(
+      createDateOnlyPatch(label, input.manufacturingDate, LABEL_DATE_POLICY.standard),
+    )
     dateOnlyLabels.push({
       kind: "not_in_inventory",
       partName: label.partName,
@@ -162,20 +168,15 @@ export async function runValidationSession(
   })
   const dateOnlyHistory = await validateDateOnlyHistoryNumbers(dateOnlyLabelFiles)
   if (!dateOnlyHistory.ok) {
-    return dateOnlyHistory.error.kind === "source_changed"
-      ? { ok: false, error: { kind: "source_changed", source: "labels" } }
-      : {
-          ok: false,
-          error: {
-            kind: "date_only_history_number_invalid",
-            relativePath: dateOnlyHistory.error.relativePath,
-          },
-        }
+    return { ok: false, error: { kind: "source_changed", source: "labels" } }
   }
+  const failedFiles: ValidationFileFailure[] = dateOnlyHistory.invalidRelativePaths.map(
+    (relativePath) => ({ reason: "invalid_history_number", relativePath }),
+  )
   const lookup = await lookupSlaughterPeriods(
     [
       ...matching.matches.map((match) => match.inventory.historyNumber),
-      ...dateOnlyHistory.historyNumbers,
+      ...dateOnlyHistory.histories.map((history) => history.historyNumber),
     ],
     dependencies.meatWatch,
   )
@@ -183,11 +184,41 @@ export async function runValidationSession(
     return { ok: false, error: lookup.error }
   }
 
-  const failedFiles: ValidationFileFailure[] = []
+  const rejectedDateOnlyPaths = new Set(dateOnlyHistory.invalidRelativePaths)
+  for (const history of dateOnlyHistory.histories) {
+    if (lookup.unknownHistoryNumbers.has(String(history.historyNumber))) {
+      rejectedDateOnlyPaths.add(history.relativePath)
+      failedFiles.push({
+        reason: "history_number_not_registered",
+        relativePath: history.relativePath,
+      })
+    }
+  }
+  patches.push(
+    ...dateOnlyPatchCandidates.filter(
+      (patch) => !rejectedDateOnlyPaths.has(patch.label.relativePath),
+    ),
+  )
+  const acceptedDateOnlyLabels = dateOnlyLabels.filter(
+    (label) => !rejectedDateOnlyPaths.has(label.relativePath),
+  )
+
   const replacementList: ValidationNotice[] = []
   let normalCount = 0
   for (const representative of uniqueMatchesBySourceRow(matching.matches)) {
     const historyNumber = String(representative.inventory.historyNumber)
+    const relatedMatches = matching.matches.filter(
+      (match) => match.inventory.sourceRow === representative.inventory.sourceRow,
+    )
+    if (lookup.unknownHistoryNumbers.has(historyNumber)) {
+      for (const match of relatedMatches) {
+        failedFiles.push({
+          reason: "history_number_not_registered",
+          relativePath: match.label.relativePath,
+        })
+      }
+      continue
+    }
     const slaughterPeriod = lookup.periods.get(historyNumber)
     if (slaughterPeriod === undefined) {
       return {
@@ -209,9 +240,6 @@ export async function runValidationSession(
     } else {
       replacementList.push(notice)
     }
-    const relatedMatches = matching.matches.filter(
-      (match) => match.inventory.sourceRow === representative.inventory.sourceRow,
-    )
     for (const match of relatedMatches) {
       if (!decision.writable) {
         failedFiles.push({
@@ -251,7 +279,7 @@ export async function runValidationSession(
 
   if (patches.length === 0) {
     return {
-      dateOnlyLabels,
+      dateOnlyLabels: acceptedDateOnlyLabels,
       failedFiles,
       modifiedFiles: [],
       normalCount,
@@ -277,7 +305,7 @@ export async function runValidationSession(
     return { ok: false, error: { cause: output.error, kind: "output_failed" } }
   }
   return {
-    dateOnlyLabels,
+    dateOnlyLabels: acceptedDateOnlyLabels,
     failedFiles: [...failedFiles, ...output.failedFiles],
     modifiedFiles: output.modifiedFiles,
     normalCount,

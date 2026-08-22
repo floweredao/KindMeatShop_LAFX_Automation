@@ -1,4 +1,5 @@
 import { FileSpreadsheet, FolderOpen, RotateCcw, TriangleAlert } from "lucide-react"
+import { formatDisplayPath } from "../display-path.ts"
 
 type FileSettingFieldProps = {
   readonly fieldId?: string
@@ -34,7 +35,7 @@ export function FileSettingField({
             <strong>{label}</strong>
             {required ? <em>필수</em> : null}
           </span>
-          <small>{path || "아직 선택하지 않았습니다"}</small>
+          <small>{path ? formatDisplayPath(path) : "아직 선택하지 않았습니다"}</small>
         </span>
       </div>
       <button type="button" onClick={onChoose} aria-describedby={`${resolvedFieldId}-hint`}>

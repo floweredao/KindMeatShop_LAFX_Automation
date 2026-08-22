@@ -5,7 +5,7 @@
 
   .brand-lockup {
     justify-content: center;
-    padding: var(--space-5) var(--space-3);
+    padding: var(--space-5) var(--space-1);
   }
 
   .brand-lockup > span:last-child,
@@ -59,21 +59,21 @@
     z-index: 10;
     top: 0;
     display: grid;
-    grid-template-columns: 52px minmax(0, 1fr);
+    grid-template-columns: 80px minmax(0, 1fr);
     border-right: 0;
     border-bottom: 1px solid var(--border);
   }
 
   .brand-lockup {
-    min-height: 64px;
-    padding: var(--space-2);
+    min-height: 80px;
+    padding: var(--space-1);
     border-bottom: 0;
   }
 
   .brand-mark {
-    width: 40px;
-    height: var(--control-min);
-    flex-basis: var(--control-min);
+    width: var(--brand-mark-size);
+    height: var(--brand-mark-size);
+    flex-basis: var(--brand-mark-size);
   }
 
   .nav-items {

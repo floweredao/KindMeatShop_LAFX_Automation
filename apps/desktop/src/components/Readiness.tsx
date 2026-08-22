@@ -1,5 +1,6 @@
 import { CheckCircle2, Circle, CircleAlert, FileSpreadsheet, FolderOpen, Radio } from "lucide-react"
 import type { ReactNode } from "react"
+import { formatDisplayPath } from "../display-path.ts"
 
 type ReadinessStepProps = {
   readonly detail: string
@@ -45,7 +46,7 @@ export function ReadinessStep({ detail, kind, label, state }: ReadinessStepProps
       </span>
       <span className="readiness-copy">
         <strong>{label}</strong>
-        <small>{detail}</small>
+        <small>{formatDisplayPath(detail)}</small>
       </span>
       <span className="readiness-state">
         <StateIcon aria-hidden="true" />

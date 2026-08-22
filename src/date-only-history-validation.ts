@@ -5,18 +5,27 @@ import type { LabelFile } from "./label-inventory.ts"
 import { locateLafxHistoryNumber } from "./lafx-editable-fields.ts"
 
 export type DateOnlyHistoryValidationResult =
-  | { readonly historyNumbers: readonly HistoryNumber[]; readonly ok: true }
   | {
-      readonly error:
-        | { readonly kind: "invalid_history_number"; readonly relativePath: string }
-        | { readonly kind: "source_changed" }
+      readonly histories: readonly {
+        readonly historyNumber: HistoryNumber
+        readonly relativePath: string
+      }[]
+      readonly invalidRelativePaths: readonly string[]
+      readonly ok: true
+    }
+  | {
+      readonly error: { readonly kind: "source_changed" }
       readonly ok: false
     }
 
 export async function validateDateOnlyHistoryNumbers(
   labels: readonly LabelFile[],
 ): Promise<DateOnlyHistoryValidationResult> {
-  const historyNumbers: HistoryNumber[] = []
+  const histories: {
+    historyNumber: HistoryNumber
+    relativePath: string
+  }[] = []
+  const invalidRelativePaths: string[] = []
   for (const label of labels) {
     let bytes: Buffer
     try {
@@ -32,12 +41,10 @@ export async function validateDateOnlyHistoryNumbers(
     }
     const historyNumber = locateLafxHistoryNumber(bytes)
     if (historyNumber === null) {
-      return {
-        ok: false,
-        error: { kind: "invalid_history_number", relativePath: label.relativePath },
-      }
+      invalidRelativePaths.push(label.relativePath)
+      continue
     }
-    historyNumbers.push(historyNumber)
+    histories.push({ historyNumber, relativePath: label.relativePath })
   }
-  return { historyNumbers, ok: true }
+  return { histories, invalidRelativePaths, ok: true }
 }

@@ -43,7 +43,7 @@
   padding: 0;
   margin: 0;
   border-top: 1px solid var(--border);
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   list-style: none;
 }
 
@@ -76,6 +76,22 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-surface);
   background: var(--surface);
+}
+
+.split-folder-action {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+}
+
+.split-folder-action > small {
+  color: var(--text-muted);
+  font-size: var(--font-caption);
+  line-height: var(--line-caption);
 }
 
 .primary-action-block {
@@ -289,14 +305,20 @@
 
 .secondary-button {
   justify-self: start;
-  border: 1px solid var(--border);
-  background: var(--surface);
+  border: 1px solid var(--text-muted);
+  background: var(--surface-muted);
   color: var(--text);
 }
 
 .secondary-button:hover {
   border-color: var(--primary);
   color: var(--primary);
+}
+
+.split-folder-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .connection-panel {
@@ -359,6 +381,9 @@
 }
 
 .startup-setting label {
+  min-height: var(--control-min);
+  display: flex;
+  align-items: center;
   font-weight: var(--weight-strong);
 }
 
@@ -381,9 +406,9 @@
 .system-id-field input {
   min-height: var(--control-min);
   padding: 0 var(--space-3);
-  border: 1px solid var(--border);
+  border: 1px solid var(--text-muted);
   border-radius: var(--radius-control);
-  background: var(--surface);
+  background: var(--surface-muted);
   color: var(--text);
   font: inherit;
 }

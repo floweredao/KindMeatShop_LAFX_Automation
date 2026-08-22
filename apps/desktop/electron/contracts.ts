@@ -27,6 +27,10 @@ export type DesktopLabelListResult =
     }
   | { readonly kind: "unavailable"; readonly message: string }
 
+export type DesktopSplitLabelFolderResult =
+  | { readonly kind: "opened" }
+  | { readonly kind: "unavailable"; readonly message: string }
+
 export type DesktopValidationRequest =
   | {
       readonly excludedLabelPaths: readonly string[]
@@ -67,6 +71,7 @@ export type DesktopDateOnlyLabel =
 export type DesktopFileFailure = {
   readonly reason:
     | "editable_fields_not_unique"
+    | "history_number_not_registered"
     | "invalid_history_number"
     | "invalid_source"
     | "maximum_expiry_too_close"
@@ -100,6 +105,7 @@ export type KindMeatDesktopApi = {
   readonly chooseOutputDirectory: () => Promise<string | null>
   readonly getSnapshot: () => Promise<DesktopSnapshot>
   readonly listLabelFiles: () => Promise<DesktopLabelListResult>
+  readonly openSplitLabelFolders: () => Promise<DesktopSplitLabelFolderResult>
   readonly runValidation: (request: DesktopValidationRequest) => Promise<DesktopValidationResult>
   readonly saveSettings: (settings: DesktopSettings) => Promise<DesktopSnapshot>
 }

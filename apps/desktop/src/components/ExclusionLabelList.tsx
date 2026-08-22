@@ -59,7 +59,7 @@ export function ExclusionLabelList({
         <p className="exclusion-list-message">선택 가능한 라벨 파일이 없습니다.</p>
       ) : null}
       {state.kind === "loaded" && state.relativePaths.length > 0 ? (
-        <ul>
+        <ul aria-label="예외 파일 목록" data-scroll-owner="bounded-exception-list">
           {state.relativePaths.map((relativePath) => {
             const checked = excludedPaths.has(relativePath)
             return (

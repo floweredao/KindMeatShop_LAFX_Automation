@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test, vi } from "vitest"
 import type {
   DesktopSettings,
   DesktopSnapshot,
+  DesktopSplitLabelFolderResult,
   DesktopValidationResult,
   KindMeatDesktopApi,
 } from "../electron/contracts.ts"
@@ -38,6 +39,7 @@ function createDesktopApi(snapshot: DesktopSnapshot): KindMeatDesktopApi {
     chooseLabelFolder: vi.fn(async () => "C:\\KindMeat\\Labels"),
     chooseOutputDirectory: vi.fn(async () => "C:\\KindMeat\\Output"),
     getSnapshot: vi.fn(async () => snapshot),
+    openSplitLabelFolders: vi.fn(async () => ({ kind: "opened" as const })),
     listLabelFiles: vi.fn(async () => ({
       kind: "loaded" as const,
       labelFolder: snapshot.settings.labelFolder,
@@ -62,11 +64,19 @@ describe("ProductApp", () => {
     render(<ProductApp />)
 
     expect(await screen.findByRole("heading", { level: 1, name: "라벨 검증" })).toBeVisible()
+    expect(screen.getByRole("img", { name: "친절정육점 로고" })).toHaveAttribute(
+      "src",
+      "./brand/kind-meat-shop-original-square.png",
+    )
     expect(screen.getByRole("button", { name: "라벨 검증 및 수정" })).toBeDisabled()
     expect(
-      screen.getByText(
-        "라벨 폴더, 출력 폴더, 아카이브 폴더와 수정 범위에 필요한 항목을 준비하세요.",
-      ),
+      screen
+        .getByRole("button", { name: "라벨 검증 및 수정" })
+        .compareDocumentPosition(screen.getByRole("heading", { name: "데이터 소스 준비 상태" })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).not.toBe(0)
+    expect(
+      screen.getByText("설정에서 필수 폴더와 수정 범위에 필요한 항목을 준비하세요."),
     ).toBeVisible()
   })
 
@@ -175,13 +185,13 @@ describe("ProductApp", () => {
     ).toBeVisible()
     expect(screen.getByText("기한 지남")).toBeVisible()
     expect(screen.getByText("교체 예정")).toBeVisible()
-    const summary = screen.getByRole("heading", { name: "이번 파일 작업 내역" }).closest("section")
+    const summary = screen.getByRole("heading", { name: "이번 작업 요약" }).closest("section")
     if (summary === null) {
       throw new Error("Expected the work summary")
     }
     expect(within(summary).getByText("수정 완료 3")).toBeVisible()
     expect(within(summary).getByText("수정 제외 1")).toBeVisible()
-    expect(within(summary).getByText("아카이브 1")).toBeVisible()
+    expect(within(summary).queryByText(/아카이브/)).toBeNull()
     const ledger = screen.getByRole("heading", { name: "이번 작업 파일 내역" }).closest("section")
     if (ledger === null) {
       throw new Error("Expected the detailed file ledger")
@@ -196,7 +206,7 @@ describe("ProductApp", () => {
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp scenario="notices" />)
 
-    const summaryHeading = await screen.findByRole("heading", { name: "이번 파일 작업 내역" })
+    const summaryHeading = await screen.findByRole("heading", { name: "이번 작업 요약" })
     const summary = summaryHeading.closest("section")
     const ledgerHeading = screen.getByRole("heading", { name: "이번 작업 파일 내역" })
     const ledger = ledgerHeading.closest("section")
@@ -232,7 +242,7 @@ describe("ProductApp", () => {
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
 
-    const summary = await screen.findByRole("heading", { name: "이번 파일 작업 내역" })
+    const summary = await screen.findByRole("heading", { name: "이번 작업 요약" })
     expect(summary).toBeVisible()
     expect(screen.getByText("아직 실행한 작업이 없습니다.")).toBeVisible()
   })
@@ -271,6 +281,7 @@ describe("ProductApp", () => {
   })
 
   test("requires XLSX when bulk targets include non-cold labels", async () => {
+    const user = userEvent.setup()
     const api = createDesktopApi({
       connection: { kind: "blocked", reason: "unconfigured" },
       settings: {
@@ -285,8 +296,9 @@ describe("ProductApp", () => {
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
 
+    await user.click(await screen.findByRole("button", { name: "설정" }))
     await screen.findByText("돼지고기/갈비살500g.lafx")
-    expect(screen.getByText("냉장 외 라벨은 XLSX가 필요합니다")).toBeVisible()
+    await user.click(screen.getByRole("button", { name: "검증" }))
     expect(screen.getByRole("button", { name: "라벨 검증 및 수정" })).toBeDisabled()
     expect(api.runValidation).not.toHaveBeenCalled()
   })
@@ -322,7 +334,7 @@ describe("ProductApp", () => {
     )
   })
 
-  test("registers_bulk_exceptions_from_the_source_folder_list", async () => {
+  test("registers bulk exceptions only in settings and keeps them wired to validation", async () => {
     const user = userEvent.setup()
     const api = createDesktopApi({
       connection: { kind: "connected" },
@@ -338,9 +350,21 @@ describe("ProductApp", () => {
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
 
+    await screen.findByRole("heading", { name: "라벨 검증" })
+    expect(screen.queryByRole("heading", { name: "예외 파일 등록" })).toBeNull()
+    expect(screen.queryByText("아카이브 폴더")).toBeNull()
+
+    await user.click(screen.getByRole("button", { name: "설정" }))
     expect(await screen.findByRole("heading", { name: "예외 파일 등록" })).toBeVisible()
+    const exceptionList = await screen.findByRole("list", { name: "예외 파일 목록" })
+    expect(exceptionList).toHaveAttribute("data-scroll-owner", "bounded-exception-list")
+
     await user.click(await screen.findByRole("checkbox", { name: "냉장/등심500g.lafx 제외" }))
     expect(screen.getByText("수정에서 제외할 파일 1개")).toBeVisible()
+
+    await user.click(screen.getByRole("button", { name: "검증" }))
+    expect(screen.queryByRole("heading", { name: "예외 파일 등록" })).toBeNull()
+    expect(screen.getByText("설정에서 제외한 라벨 1개는 이번 작업에서 건너뜁니다.")).toBeVisible()
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
 
     await waitFor(() =>
@@ -383,20 +407,22 @@ describe("ProductApp", () => {
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
 
+    await screen.findByRole("heading", { name: "라벨 검증" })
+    await user.click(screen.getByRole("button", { name: "설정" }))
     const excludedCheckbox = await screen.findByRole("checkbox", {
       name: "냉장/등심500g.lafx 제외",
     })
+    await user.click(excludedCheckbox)
+    await user.click(screen.getByRole("button", { name: "검증" }))
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
 
-    expect(excludedCheckbox).toBeDisabled()
     expect(screen.getByRole("tab", { name: /개별 라벨 수정/ })).toBeDisabled()
-    expect(screen.getByRole("button", { name: "목록 새로고침" })).toBeDisabled()
     expect(screen.getByRole("button", { name: "설정" })).toBeDisabled()
     expect(api.runValidation).toHaveBeenCalledTimes(1)
 
     finishValidation?.(completedResult)
     await waitFor(() => expect(screen.getByText("수정 완료 3")).toBeVisible())
-    expect(excludedCheckbox).toBeEnabled()
+    expect(screen.getByRole("button", { name: "설정" })).toBeEnabled()
   })
 
   test("locks_validation_navigation_while_settings_are_saving", async () => {
@@ -476,9 +502,13 @@ describe("ProductApp", () => {
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
 
+    await screen.findByRole("heading", { name: "라벨 검증" })
+    await user.click(screen.getByRole("button", { name: "설정" }))
     await screen.findByRole("checkbox", { name: "냉장/등심500g.lafx 제외" })
+    await user.click(screen.getByRole("button", { name: "검증" }))
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
 
+    await user.click(screen.getByRole("button", { name: "설정" }))
     expect(await screen.findByRole("checkbox", { name: "냉장/새라벨500g.lafx 제외" })).toBeVisible()
     expect(listLabelFiles).toHaveBeenCalledTimes(2)
   })
@@ -502,14 +532,14 @@ describe("ProductApp", () => {
     await screen.findByRole("heading", { level: 1, name: "라벨 검증" })
     await user.click(screen.getByRole("tab", { name: /개별 라벨 수정/ }))
     await user.click(screen.getByRole("button", { name: "개별 라벨 선택" }))
-    expect(screen.getByText("C:\\KindMeat\\Labels\\냉장\\등심500g.lafx")).toBeVisible()
+    expect(screen.getByText("Labels › 냉장 › 등심500g.lafx")).toBeVisible()
     firstSession.unmount()
 
     render(<ProductApp />)
     await screen.findByRole("heading", { level: 1, name: "라벨 검증" })
     await user.click(screen.getByRole("tab", { name: /개별 라벨 수정/ }))
     expect(screen.getByRole("button", { name: "개별 라벨 선택" })).toBeVisible()
-    expect(screen.queryByText("C:\\KindMeat\\Labels\\냉장\\등심500g.lafx")).toBeNull()
+    expect(screen.queryByText("Labels › 냉장 › 등심500g.lafx")).toBeNull()
   })
 
   test("allows_validation_attempt_when_connection_preflight_is_blocked", async () => {
@@ -554,5 +584,105 @@ describe("ProductApp", () => {
     expect(
       screen.getByText("모든 수정 대상 라벨의 이력번호 확인에 승인된 API 설정이 필요합니다."),
     ).toBeVisible()
+  })
+
+  test("localizes absolute paths and hides the Windows user directory", async () => {
+    const user = userEvent.setup()
+    const api = createDesktopApi({
+      connection: { kind: "connected" },
+      settings: {
+        archiveDirectory: "C:\\Users\\minsu\\Documents\\Archive",
+        inventoryWorkbook: "C:\\Users\\minsu\\Documents\\inventory.xlsx",
+        labelFolder: "C:\\Users\\minsu\\Desktop\\Shop\\Labels",
+        meatWatchSystemId: "shop2000",
+        openAtLogin: false,
+        outputDirectory: "C:\\Users\\minsu\\Downloads\\Output",
+      },
+    })
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+
+    await screen.findByRole("heading", { name: "라벨 검증" })
+    expect(screen.getByText("바탕 화면 › Shop › Labels")).toBeVisible()
+    expect(screen.getByText("문서 › inventory.xlsx")).toBeVisible()
+    expect(screen.getByText("다운로드 › Output")).toBeVisible()
+    expect(document.body).not.toHaveTextContent("C:\\Users")
+
+    await user.click(screen.getByRole("button", { name: "설정" }))
+    expect(screen.getByText("문서 › Archive")).toBeVisible()
+    expect(screen.getByText("수정한 새 라벨 파일을 만드는 위치입니다.")).toBeVisible()
+    expect(document.body).not.toHaveTextContent("C:\\Users")
+  })
+
+  test("opens split beef and pork folders and reports success inline", async () => {
+    const user = userEvent.setup()
+    const api = createDesktopApi({
+      connection: { kind: "connected" },
+      settings: emptySettings,
+    })
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+
+    await screen.findByRole("heading", { name: "라벨 검증" })
+    await user.click(screen.getByRole("button", { name: "소고기·돼지고기 폴더 나란히 열기" }))
+
+    expect(api.openSplitLabelFolders).toHaveBeenCalledTimes(1)
+    expect(screen.getByText("소고기·돼지고기 폴더를 나란히 열었습니다.")).toBeVisible()
+  })
+
+  test("prevents duplicate split-folder launches while PowerShell is pending", async () => {
+    const user = userEvent.setup()
+    let finishOpening: ((result: DesktopSplitLabelFolderResult) => void) | undefined
+    const api: KindMeatDesktopApi = {
+      ...createDesktopApi({
+        connection: { kind: "connected" },
+        settings: emptySettings,
+      }),
+      openSplitLabelFolders: vi.fn(
+        () =>
+          new Promise<DesktopSplitLabelFolderResult>((resolve) => {
+            finishOpening = resolve
+          }),
+      ),
+    }
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+
+    await screen.findByRole("heading", { name: "라벨 검증" })
+    const splitButton = screen.getByRole("button", {
+      name: "소고기·돼지고기 폴더 나란히 열기",
+    })
+    await user.click(splitButton)
+
+    expect(splitButton).toBeDisabled()
+    expect(splitButton).toHaveTextContent("폴더 여는 중")
+    await user.click(splitButton)
+    expect(api.openSplitLabelFolders).toHaveBeenCalledTimes(1)
+
+    finishOpening?.({ kind: "opened" })
+    await waitFor(() =>
+      expect(screen.getByText("소고기·돼지고기 폴더를 나란히 열었습니다.")).toBeVisible(),
+    )
+  })
+
+  test("shows split-folder API failures inline", async () => {
+    const user = userEvent.setup()
+    const api: KindMeatDesktopApi = {
+      ...createDesktopApi({
+        connection: { kind: "connected" },
+        settings: emptySettings,
+      }),
+      openSplitLabelFolders: vi.fn(async () => ({
+        kind: "unavailable" as const,
+        message: "소고기와 돼지고기 폴더를 모두 찾을 수 없습니다.",
+      })),
+    }
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+
+    await screen.findByRole("heading", { name: "라벨 검증" })
+    await user.click(screen.getByRole("button", { name: "소고기·돼지고기 폴더 나란히 열기" }))
+
+    expect(screen.getByText("소고기와 돼지고기 폴더를 모두 찾을 수 없습니다.")).toBeVisible()
   })
 })
