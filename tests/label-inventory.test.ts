@@ -185,4 +185,24 @@ describe("scanLabelFolder", () => {
     // Then
     expect(result).toEqual({ ok: false, error: { kind: "invalid_path" } })
   })
+
+  test("label_inventory_rejects_oversized_files_before_reading_them", async () => {
+    // Given
+    const root = await createTemporaryLabelFolder()
+    const labelPath = join(root, "대용량갈비살500g.lafx")
+    await writeFile(labelPath, Buffer.alloc(64 * 1024 * 1024 + 1))
+
+    try {
+      // When
+      const result = await scanLabelFolder(root)
+
+      // Then
+      expect(result).toEqual({
+        ok: false,
+        error: { kind: "label_file_too_large", relativePath: "대용량갈비살500g.lafx" },
+      })
+    } finally {
+      await rm(root, { force: true, recursive: true })
+    }
+  })
 })

@@ -8,6 +8,8 @@ const desktopApi: KindMeatDesktopApi = {
   chooseLabelFolder: () => ipcRenderer.invoke("kindmeat:choose-label-folder"),
   chooseOutputDirectory: () => ipcRenderer.invoke("kindmeat:choose-output-directory"),
   getSnapshot: () => ipcRenderer.invoke("kindmeat:get-snapshot"),
+  getConnection: (meatWatchSystemId) =>
+    ipcRenderer.invoke("kindmeat:get-connection", meatWatchSystemId),
   listLabelFiles: () => ipcRenderer.invoke("kindmeat:list-label-files"),
   openSplitLabelFolders: () => ipcRenderer.invoke("kindmeat:open-split-label-folders"),
   runValidation: (request) => ipcRenderer.invoke("kindmeat:run-validation", request),

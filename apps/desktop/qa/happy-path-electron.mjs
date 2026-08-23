@@ -17,8 +17,10 @@ import { createSessionFixture, removeSessionFixture } from "../../../tests/sessi
 
 const executeFile = promisify(execFile)
 const evidenceDirectory =
-  process.argv[2] ?? ".omo/evidence/kindmeat/product-ui/real-session-happy-path"
-const refrigeratedEvidenceDirectory = ".omo/evidence/refrigerated-history"
+  process.argv[2] ??
+  process.env.KINDMEAT_QA_EVIDENCE_DIRECTORY ??
+  ".omo/evidence/kindmeat/product-ui/real-session-happy-path"
+const refrigeratedEvidenceDirectory = path.join(evidenceDirectory, "refrigerated-history")
 const bridgePath = path.resolve(process.argv[3] ?? ".omo/qa/happy-path-bridge.mjs")
 const historyNumber = "915047900063"
 const manufacturingDate = Temporal.PlainDate.from("2026-07-30")
@@ -33,6 +35,32 @@ function sha256(bytes) {
 
 function assertCondition(condition, message) {
   if (!condition) throw new Error(message)
+}
+
+async function captureFailureDiagnostics(window) {
+  const state = await window.evaluate(() => ({
+    buttons: [...document.querySelectorAll("button")].map((button) => ({
+      disabled: button.disabled,
+      text: button.textContent?.trim() ?? "",
+    })),
+    headings: [...document.querySelectorAll("h1, h2, h3")].map(
+      (heading) => heading.textContent?.trim() ?? "",
+    ),
+    title: document.title,
+    url: location.href,
+  }))
+  await Promise.all([
+    window.screenshot({
+      path: path.join(evidenceDirectory, "failure-state.png"),
+      fullPage: true,
+      timeout: 60_000,
+    }),
+    writeFile(
+      path.join(evidenceDirectory, "failure-state.json"),
+      `${JSON.stringify(state, null, 2)}\n`,
+      "utf8",
+    ),
+  ])
 }
 
 function allowedByteDiff(source, output, edits) {
@@ -92,7 +120,10 @@ async function captureState(window, name) {
 
 async function runBulkScenario(window, writeScenario, resultFile, scenario) {
   await writeScenario(scenario)
-  await window.getByRole("tab", { name: /전체 라벨 수정/ }).click()
+  if (await window.locator('.primary-action[data-state="success"]').isVisible()) {
+    await window.getByRole("radio", { name: /개별 라벨 수정/ }).check()
+    await window.getByRole("radio", { name: /전체 라벨 수정/ }).check()
+  }
   await window.getByRole("button", { name: "라벨 검증 및 수정" }).click()
   await window.locator('.primary-action[data-state="success"]').waitFor()
   await window.locator(".work-summary").waitFor()
@@ -165,16 +196,17 @@ try {
   await window.getByLabel("MeatWatch 시스템 ID").fill(baseConfig.meatWatchSystemId)
   await window.getByRole("button", { name: "설정 저장" }).click()
   await window.getByText("설정을 저장했습니다.").waitFor()
-  await window.getByRole("button", { name: "검증" }).click()
-  await window.getByRole("button", { name: "소고기·돼지고기 폴더 나란히 열기" }).click()
-  const splitFolderFeedback =
-    "소고기와 돼지고기 라벨 폴더를 좌우로 열 수 없습니다. Windows에서 라벨 폴더 안에 두 폴더가 있는지 확인하세요."
-  await window.getByText(splitFolderFeedback).waitFor()
+  await window.getByRole("button", { exact: true, name: "검증" }).click()
+  await window.getByRole("heading", { level: 1, name: "라벨 검증" }).waitFor()
 
   const expiredResult = await runBulkScenario(window, writeScenario, resultFile, {
     sessionId: "expired",
     slaughterStartDate: "2024-07-29",
   })
+  await window.getByRole("button", { name: "소고기·돼지고기 폴더 나란히 열기" }).click()
+  const splitFolderFeedback =
+    "수정한 소고기와 돼지고기 폴더를 좌우로 열 수 없습니다. 검증 결과에 두 폴더가 있는지 확인하세요."
+  await window.getByText(splitFolderFeedback).waitFor()
   assertCondition(
     expiredResult.kind === "completed" &&
       expiredResult.editedCount === 1 &&
@@ -206,7 +238,7 @@ try {
     "Normal bulk session did not modify all standard and cold labels",
   )
 
-  await window.getByRole("tab", { name: /개별 라벨 수정/ }).click()
+  await window.getByRole("radio", { name: /개별 라벨 수정/ }).check()
   await window.getByRole("button", { name: "개별 라벨 선택" }).click()
   await window.getByText("냉장 라벨은 XLSX를 사용하지 않습니다").waitFor()
   await writeScenario({ sessionId: "individual-cold", slaughterStartDate: "2025-02-14" })
@@ -321,6 +353,12 @@ try {
     )}\n`,
     "utf8",
   )
+} catch (error) {
+  const failureWindow = desktopApp?.windows()[0]
+  if (failureWindow !== undefined) {
+    await captureFailureDiagnostics(failureWindow)
+  }
+  throw error
 } finally {
   await desktopApp?.close()
   await removeSessionFixture(fixture)

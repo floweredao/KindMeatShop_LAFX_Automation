@@ -22,6 +22,7 @@ import {
   PATCHED_LABEL_DIRECTORY_NAME,
   writePatchedLabelDirectory,
 } from "../src/patched-label-output.ts"
+import { preparePatchedLabels } from "../src/patched-label-preparation.ts"
 import { makeEditableLafxTestFixture, makeLafxTestFixture } from "./lafx-test-fixture.ts"
 
 type PatchedOutputFixture = {
@@ -89,6 +90,25 @@ async function createFixture(invalidFirstLabel = false): Promise<PatchedOutputFi
 }
 
 describe("writePatchedLabelDirectory", () => {
+  test("production_preparation_attaches_a_passing_byte_audit_to_each_edit", async () => {
+    const fixture = await createFixture()
+    try {
+      const result = await preparePatchedLabels({
+        labels: fixture.labels,
+        patches: fixture.patches,
+        sourceRootPath: fixture.labelRoot,
+      })
+
+      if (!result.ok) {
+        throw new Error(`Expected prepared labels, received ${JSON.stringify(result.error)}`)
+      }
+      expect(result.labels).toHaveLength(2)
+      expect(result.labels.every((label) => label.bytes.length > 0)).toBe(true)
+    } finally {
+      await rm(fixture.root, { force: true, recursive: true })
+    }
+  })
+
   test("rejects_an_output_directory_inside_the_source_tree", async () => {
     const fixture = await createFixture()
     const unsafeOutput = join(fixture.labelRoot, "generated")
@@ -154,6 +174,32 @@ describe("writePatchedLabelDirectory", () => {
     }
   })
 
+  test("rejects_archive_paths_that_overlap_managed_publication_paths", async () => {
+    const fixture = await createFixture()
+    const baseName = PATCHED_LABEL_DIRECTORY_NAME
+    const unsafeArchives = [
+      join(fixture.outputDirectory, baseName),
+      join(fixture.outputDirectory, `.${baseName}.session-001.tmp`),
+      join(fixture.outputDirectory, `.${baseName}.previous.session-001`),
+    ]
+    try {
+      for (const archiveDirectory of unsafeArchives) {
+        const result = await writePatchedLabelDirectory({
+          archiveDirectory,
+          labels: fixture.labels,
+          outputDirectory: fixture.outputDirectory,
+          patches: fixture.patches,
+          sessionId: "session-001",
+          sourceRootPath: fixture.labelRoot,
+        })
+
+        expect(result).toEqual({ ok: false, error: { kind: "invalid_output_path" } })
+      }
+    } finally {
+      await rm(fixture.root, { force: true, recursive: true })
+    }
+  })
+
   test("publishes_only_successfully_modified_label_copies", async () => {
     const fixture = await createFixture()
     const sourceBytes = await Promise.all(
@@ -168,24 +214,24 @@ describe("writePatchedLabelDirectory", () => {
         sourceRootPath: fixture.labelRoot,
       })
 
-      expect(result.ok).toBe(true)
-      if (result.ok && result.currentPath !== null) {
-        expect(result.archivedPath).toBeNull()
-        expect(result.copiedCount).toBe(0)
-        expect(result.editedCount).toBe(2)
-        expect(result.failedFiles).toEqual([])
-        expect(result.modifiedFiles).toEqual([
-          "돼지고기/수입삼겹살(구이용)500g.lafx",
-          "돼지고기/수입삼겹살(숯불용)500g.lafx",
-        ])
-        expect(await exists(join(result.currentPath, "돼지고기", "항정살500g.lafx"))).toBe(false)
-        for (const [index, label] of fixture.labels.entries()) {
-          const source = sourceBytes[index]
-          if (source === undefined) {
-            throw new Error(`Missing source snapshot for ${label.relativePath}`)
-          }
-          expect(await readFile(label.absolutePath)).toEqual(source)
+      if (!result.ok || result.currentPath === null) {
+        throw new Error("Expected safely published label copies")
+      }
+      expect(result.archivedPath).toBeNull()
+      expect(result.copiedCount).toBe(0)
+      expect(result.editedCount).toBe(2)
+      expect(result.failedFiles).toEqual([])
+      expect(result.modifiedFiles).toEqual([
+        "돼지고기/수입삼겹살(구이용)500g.lafx",
+        "돼지고기/수입삼겹살(숯불용)500g.lafx",
+      ])
+      expect(await exists(join(result.currentPath, "돼지고기", "항정살500g.lafx"))).toBe(false)
+      for (const [index, label] of fixture.labels.entries()) {
+        const source = sourceBytes[index]
+        if (source === undefined) {
+          throw new Error(`Missing source snapshot for ${label.relativePath}`)
         }
+        expect(await readFile(label.absolutePath)).toEqual(source)
       }
     } finally {
       await rm(fixture.root, { force: true, recursive: true })
@@ -203,16 +249,16 @@ describe("writePatchedLabelDirectory", () => {
         sourceRootPath: fixture.labelRoot,
       })
 
-      expect(result.ok).toBe(true)
-      if (result.ok) {
-        expect(result.editedCount).toBe(1)
-        expect(result.failedFiles).toEqual([
-          {
-            reason: "editable_fields_not_unique",
-            relativePath: "돼지고기/수입삼겹살(구이용)500g.lafx",
-          },
-        ])
+      if (!result.ok) {
+        throw new Error(`Expected partial publish, received ${JSON.stringify(result.error)}`)
       }
+      expect(result.editedCount).toBe(1)
+      expect(result.failedFiles).toEqual([
+        {
+          reason: "editable_fields_not_unique",
+          relativePath: "돼지고기/수입삼겹살(구이용)500g.lafx",
+        },
+      ])
     } finally {
       await rm(fixture.root, { force: true, recursive: true })
     }
@@ -246,12 +292,12 @@ describe("writePatchedLabelDirectory", () => {
         sourceRootPath: fixture.labelRoot,
       })
 
-      expect(result.ok).toBe(true)
-      if (result.ok) {
-        expect(result.currentPath).toBeNull()
-        expect(result.editedCount).toBe(0)
-        expect(result.failedFiles).toHaveLength(2)
+      if (!result.ok) {
+        throw new Error(`Expected no-output success, received ${JSON.stringify(result.error)}`)
       }
+      expect(result.currentPath).toBeNull()
+      expect(result.editedCount).toBe(0)
+      expect(result.failedFiles).toHaveLength(2)
       expect(await readFile(join(currentPath, "previous.lafx"), "utf8")).toBe("previous")
     } finally {
       await rm(fixture.root, { force: true, recursive: true })

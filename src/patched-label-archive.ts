@@ -18,6 +18,7 @@ export type PublishManagedLabelDirectoryResult =
       readonly ok: true
     }
   | { readonly error: { readonly kind: "output_failed" }; readonly ok: false }
+  | { readonly error: { readonly kind: "cross_volume_archive" }; readonly ok: false }
   | {
       readonly error: { readonly kind: "recovery_failed"; readonly recoveryPath: string }
       readonly ok: false
@@ -142,14 +143,18 @@ export async function publishManagedLabelDirectory(
         error: { kind: "rollback_failed", recoveryPath: input.recoveryPath },
       }
     }
+    if (isCrossVolumeError(error)) {
+      return { ok: false, error: { kind: "cross_volume_archive" } }
+    }
     if (error instanceof Error) {
-      return {
-        ok: false,
-        error: { kind: "recovery_failed", recoveryPath: input.recoveryPath },
-      }
+      return { ok: false, error: { kind: "output_failed" } }
     }
     throw error
   }
 
   return { archivedCount: names.length, archivedPath, ok: true }
+}
+
+function isCrossVolumeError(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "EXDEV"
 }

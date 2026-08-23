@@ -39,7 +39,7 @@ export function PrimaryActionButton({
     <button
       className="primary-action"
       type="button"
-      disabled={disabled || busy}
+      disabled={disabled || busy || state === "success"}
       aria-busy={busy}
       data-state={state}
       onClick={onClick}

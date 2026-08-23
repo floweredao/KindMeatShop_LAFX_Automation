@@ -127,6 +127,14 @@ export function makeDateOnlyEditableLafxTestFixture(): Buffer {
   )
 }
 
+export function makeHistoryOnlyLafxTestFixture(historyNumber = "951089200145"): Buffer {
+  return makeLafxDocument(
+    editableEntities("2026.07.06", "소비 기한", historyNumber).filter((entity) =>
+      entity.content.startsWith("이력번호:"),
+    ),
+  )
+}
+
 export function makeEditableLafxWithLegacyCommaExpiryFixture(): Buffer {
   return makeLafxDocument(editableEntities("2027,02.06"))
 }

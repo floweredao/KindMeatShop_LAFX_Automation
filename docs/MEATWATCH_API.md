@@ -43,7 +43,8 @@ GET https://www.meatwatch.go.kr/rest/selectDistbHistInfoWsrvDetail/{SYS_ID}/{DIS
 - 네트워크 또는 5xx: `network_failure`
 - JSON 손상, 성공코드 외 값, 요청·응답 이력번호 불일치, 잘못된 날짜, 시작일 이후의 종료일: `malformed_response`
 
-어느 실패든 검증 세션은 라벨 출력 전에 중단한다.
+`unknown_record`는 해당 라벨만 `MeatWatch 미등록`으로 결과 ledger에 기록하고 출력에서
+제외한다. 나머지 실패는 검증 세션 전체를 라벨 출력 전에 중단한다.
 
 ## 실제 공개 샘플 확인
 

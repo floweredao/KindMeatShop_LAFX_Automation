@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { createReadStream, createWriteStream } from "node:fs"
 import { readdir, readFile, rm } from "node:fs/promises"
 import { basename, join, relative, sep } from "node:path"
@@ -25,6 +26,7 @@ type WindowsReleaseArchiveOptions = {
 }
 
 type WindowsReleaseArchives = {
+  readonly checksumManifest: string
   readonly installerArchive: string
   readonly portableArchive: string
 }
@@ -58,6 +60,12 @@ async function writeZip(zip: JSZip, outputPath: string): Promise<void> {
   )
 }
 
+async function sha256(path: string): Promise<string> {
+  return createHash("sha256")
+    .update(await readFile(path))
+    .digest("hex")
+}
+
 export async function createWindowsReleaseArchives(
   options: WindowsReleaseArchiveOptions,
 ): Promise<WindowsReleaseArchives> {
@@ -78,7 +86,15 @@ export async function createWindowsReleaseArchives(
   }
   await writeZip(portableZip, portableArchive)
 
-  return { installerArchive, portableArchive }
+  const checksumManifest = join(options.releaseDirectory, `${releaseBaseName}-SHA256SUMS.txt`)
+  await Bun.write(
+    checksumManifest,
+    `${await sha256(installerArchive)}  ${basename(installerArchive)}\n${await sha256(
+      portableArchive,
+    )}  ${basename(portableArchive)}\n`,
+  )
+
+  return { checksumManifest, installerArchive, portableArchive }
 }
 
 async function main(): Promise<void> {
@@ -111,6 +127,7 @@ async function main(): Promise<void> {
 
   console.log(`Created ${basename(archives.installerArchive)}`)
   console.log(`Created ${basename(archives.portableArchive)}`)
+  console.log(`Created ${basename(archives.checksumManifest)}`)
 }
 
 if (import.meta.main) {

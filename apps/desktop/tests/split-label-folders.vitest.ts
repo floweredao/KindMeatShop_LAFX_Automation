@@ -2,8 +2,11 @@ import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { describe, expect, test } from "vitest"
-import type { SplitLabelFolderInvocation } from "../electron/split-label-folders.ts"
-import {
+
+type SplitLabelFolderInvocation =
+  import("../electron/split-label-folders.ts").SplitLabelFolderInvocation
+
+const {
   beefLabelFolderName,
   leftSplitFolderEnvironmentVariable,
   openSplitLabelFolders,
@@ -12,10 +15,9 @@ import {
   resolveWindowsPowerShellExecutable,
   rightSplitFolderEnvironmentVariable,
   splitLabelFolderScript,
-} from "../electron/split-label-folders.ts"
-
+} = await import("../electron/split-label-folders.ts")
 const unavailableMessage =
-  "소고기와 돼지고기 라벨 폴더를 좌우로 열 수 없습니다. Windows에서 라벨 폴더 안에 두 폴더가 있는지 확인하세요."
+  "수정한 소고기와 돼지고기 폴더를 좌우로 열 수 없습니다. 검증 결과에 두 폴더가 있는지 확인하세요."
 
 async function createLabelFolder(childNames: readonly string[]): Promise<string> {
   const labelFolder = await mkdtemp(path.join(tmpdir(), "kindmeat-split-"))

@@ -10,11 +10,17 @@ if (targetUrl === undefined || evidenceDirectory === undefined) {
 
 await mkdir(evidenceDirectory, { recursive: true })
 
-const browser = await chromium.launch({ channel: "chrome", headless: true })
+const browser = await chromium.launch({
+  ...(process.env.KINDMEAT_CAPTURE_BROWSER_CHANNEL === undefined
+    ? {}
+    : { channel: process.env.KINDMEAT_CAPTURE_BROWSER_CHANNEL }),
+  headless: true,
+})
 const metrics = []
 const screenshotTimeout = 60_000
 
 async function screenshotAround(page, locator, path) {
+  await locator.scrollIntoViewIfNeeded()
   const box = await locator.boundingBox()
   if (box === null) {
     throw new Error(`Could not capture ${path}: element has no bounding box`)
@@ -139,7 +145,9 @@ try {
     transitionAction,
     `${evidenceDirectory}/action-transition-loading.png`,
   )
-  await interactionPage.waitForTimeout(720)
+  await interactionPage
+    .locator('.transition-action-example .primary-action[data-state="success"]')
+    .waitFor()
   await screenshotAround(
     interactionPage,
     transitionAction,
@@ -147,7 +155,9 @@ try {
   )
   const firstTransitionOutcome = await transitionAction.getAttribute("data-state")
   await transitionAction.click()
-  await interactionPage.waitForTimeout(720)
+  await interactionPage
+    .locator('.transition-action-example .primary-action[data-state="error"]')
+    .waitFor()
   await screenshotAround(
     interactionPage,
     transitionAction,
@@ -179,12 +189,10 @@ try {
     outputFieldButton.locator(".."),
     `${evidenceDirectory}/file-field-focus.png`,
   )
-  const noticeRow = interactionPage.locator(".notice-list summary").first()
-  await focusWithKeyboard(interactionPage, noticeRow)
-  await screenshotAround(interactionPage, noticeRow, `${evidenceDirectory}/notice-row-focus.png`)
+  const noticeRow = interactionPage.locator(".notice-list li").first()
+  await screenshotAround(interactionPage, noticeRow, `${evidenceDirectory}/notice-row.png`)
   await interactionPage.getByRole("button", { name: "확인 대화상자 열기" }).click()
   await interactionPage.locator(".dialog-preview").waitFor({ state: "visible" })
-  await interactionPage.waitForTimeout(300)
   await interactionPage.screenshot({
     path: `${evidenceDirectory}/dialog-confirm.png`,
     timeout: screenshotTimeout,
@@ -200,7 +208,6 @@ try {
   })
   await interactionPage.getByRole("button", { name: "금지 경고 열기" }).click()
   await interactionPage.locator(".dialog-preview").waitFor({ state: "visible" })
-  await interactionPage.waitForTimeout(300)
   await interactionPage.screenshot({
     path: `${evidenceDirectory}/dialog-destructive.png`,
     timeout: screenshotTimeout,

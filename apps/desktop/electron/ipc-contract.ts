@@ -50,7 +50,14 @@ const DesktopValidationRequestSchema = z.discriminatedUnion("mode", [
   }),
 ])
 
+const MeatWatchSystemIdSchema = z.string().trim().max(11)
+
 export function parseDesktopValidationRequest(value: unknown): DesktopValidationRequest | null {
   const parsed = DesktopValidationRequestSchema.safeParse(value)
+  return parsed.success ? parsed.data : null
+}
+
+export function parseMeatWatchSystemId(value: unknown): string | null {
+  const parsed = MeatWatchSystemIdSchema.safeParse(value)
   return parsed.success ? parsed.data : null
 }

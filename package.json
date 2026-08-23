@@ -1,6 +1,6 @@
 {
   "name": "kind-meat-shop",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "type": "module",
   "main": "apps/desktop/dist-electron/main.mjs",
@@ -10,6 +10,7 @@
     "build:desktop": "bun run build:desktop:renderer && bun run build:desktop:electron",
     "build:desktop:electron": "bun build apps/desktop/electron/main.ts --target=node --packages=external --external electron --format=esm --outfile apps/desktop/dist-electron/main.mjs && bun build apps/desktop/electron/preload.ts --target=node --packages=external --external electron --format=cjs --outfile apps/desktop/dist-electron/preload.cjs",
     "build:desktop:renderer": "vite build --config apps/desktop/vite.config.ts",
+    "audit": "bun audit",
     "check": "bun run lint && bun run typecheck && bun run typecheck:desktop && bun test && bun run test:desktop",
     "desktop": "bun run build:desktop && electron .",
     "dev:desktop": "concurrently -k \"vite --config apps/desktop/vite.config.ts\" \"wait-on http://127.0.0.1:5173 && cross-env KINDMEAT_DESKTOP_DEV_URL=http://127.0.0.1:5173 electron .\"",

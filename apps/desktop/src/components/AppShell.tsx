@@ -40,6 +40,7 @@ export function AppShell({
           <button
             className="nav-item"
             data-active={activeView === "validation"}
+            aria-current={activeView === "validation" ? "page" : undefined}
             type="button"
             disabled={disabledViews.includes("validation")}
             onClick={() => onNavigate?.("validation")}
@@ -50,6 +51,7 @@ export function AppShell({
           <button
             className="nav-item"
             data-active={activeView === "settings"}
+            aria-current={activeView === "settings" ? "page" : undefined}
             type="button"
             disabled={disabledViews.includes("settings")}
             onClick={() => onNavigate?.("settings")}

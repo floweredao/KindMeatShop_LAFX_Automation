@@ -35,9 +35,9 @@ describe("PrimitiveShowcase", () => {
     expect(screen.getByText("아직 선택하지 않았습니다")).toBeVisible()
     expect(screen.getByText("저장되지 않은 변경 사항입니다.")).toBeVisible()
     expect(screen.getByText("경로를 읽을 수 없습니다. 다시 선택하세요.")).toBeVisible()
-    await user.click(screen.getByRole("button", { name: /^선택$/ }))
+    await user.click(screen.getByRole("button", { name: "라벨 폴더 선택" }))
     expect(screen.getByText("라벨 폴더 선택 요청을 확인했습니다.")).toBeVisible()
-    const outputFieldButton = screen.getAllByRole("button", { name: "다시 선택" }).at(-1)
+    const outputFieldButton = screen.getByRole("button", { name: "출력 폴더 다시 선택" })
     expect(outputFieldButton).toBeDefined()
     outputFieldButton?.focus()
     expect(outputFieldButton).toHaveFocus()
@@ -47,10 +47,7 @@ describe("PrimitiveShowcase", () => {
     expect(screen.getByText("XLSX 열 이름을 찾지 못했습니다.")).toBeVisible()
     expect(screen.getByText("검증된 라벨 데이터가 준비되었습니다.")).toBeVisible()
     expect(screen.getByRole("list", { name: "검증 진행 상태" })).toBeVisible()
-    expect(screen.getByRole("tab", { name: /전체 라벨 수정/ })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    )
+    expect(screen.getByRole("radio", { name: /전체 라벨 수정/ })).toBeChecked()
     expect(screen.getByRole("heading", { name: "이번 작업 파일 내역" })).toBeVisible()
     expect(screen.getAllByText("돼지고기/수입삼겹살500g(구이용).lafx")).toHaveLength(2)
 
@@ -60,10 +57,9 @@ describe("PrimitiveShowcase", () => {
           element?.tagName === "STRONG" &&
           element.textContent === "한우 등심 (1+등급)(L0287-240508-0012), 최대 소비기한 2일 지남",
       )
-      .closest("summary")
+      .closest(".notice-row")
     expect(firstNoticeRow).not.toBeNull()
-    firstNoticeRow?.focus()
-    expect(firstNoticeRow).toHaveFocus()
+    expect(firstNoticeRow?.closest("details")).toBeNull()
 
     await user.click(screen.getByRole("button", { name: "확인 대화상자 열기" }))
     const confirmDialog = screen.getByRole("dialog", { name: "검증을 시작할까요?" })

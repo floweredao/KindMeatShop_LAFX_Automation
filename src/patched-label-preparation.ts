@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises"
 import { isAbsolute, resolve } from "node:path"
 import type { LabelFile } from "./label-inventory.ts"
 import type { LabelPatch } from "./label-patch.ts"
+import { auditLafxBytes, type LafxByteAuditManifest } from "./lafx-byte-audit.ts"
 import { editLafxCopy, editLafxDates } from "./lafx-copy-editor.ts"
 
 export type PatchedLabelEditFailureReason =
@@ -27,6 +28,7 @@ export type PatchedLabelPreparationError =
   | { readonly kind: "source_changed"; readonly relativePath: string }
 
 export type PreparedPatchedLabel = {
+  readonly byteAudit: LafxByteAuditManifest
   readonly bytes: Buffer
   readonly relativePath: string
 }
@@ -95,7 +97,8 @@ export async function preparePatchedLabels(
     patchesByPath.set(relativePath, patch)
   }
 
-  const sources = new Map<string, Buffer>()
+  const failedFiles: PatchedLabelFileFailure[] = []
+  const prepared: PreparedPatchedLabel[] = []
   for (const label of input.labels) {
     const sourcePath = safeSourcePath(input.sourceRootPath, label)
     if (!sourcePath.ok) {
@@ -114,27 +117,50 @@ export async function preparePatchedLabels(
     if (source.byteLength !== label.size || sha256 !== label.sha256) {
       return { ok: false, error: { kind: "source_changed", relativePath: label.relativePath } }
     }
-    sources.set(label.relativePath, source)
-  }
-
-  const failedFiles: PatchedLabelFileFailure[] = []
-  const prepared: PreparedPatchedLabel[] = []
-  for (const [relativePath, patch] of [...patchesByPath.entries()].toSorted(([left], [right]) =>
-    left.localeCompare(right, "ko-KR"),
-  )) {
-    const source = sources.get(relativePath)
-    if (source === undefined) {
-      return { ok: false, error: { kind: "source_changed", relativePath } }
-    }
+    const patch = patchesByPath.get(label.relativePath)
+    if (patch === undefined) continue
     const edit =
       patch.values.kind === "dates"
         ? editLafxDates(source, patch.values)
         : editLafxCopy(source, patch.values)
     if (!edit.ok) {
-      failedFiles.push({ reason: edit.reason, relativePath })
+      failedFiles.push({ reason: edit.reason, relativePath: label.relativePath })
       continue
     }
-    prepared.push({ bytes: edit.bytes, relativePath })
+    let byteAudit: LafxByteAuditManifest
+    try {
+      byteAudit = auditLafxBytes(source, edit.bytes)
+    } catch (error) {
+      if (!(error instanceof Error)) {
+        throw error
+      }
+      failedFiles.push({
+        reason: "post_edit_validation_failed",
+        relativePath: label.relativePath,
+      })
+      continue
+    }
+    const patchesStayWithinEdits = byteAudit.patches.every(
+      (auditPatch) =>
+        auditPatch.field === "content" &&
+        edit.edits.some(
+          (editSpan) =>
+            auditPatch.source.start === editSpan.sourceStart &&
+            auditPatch.source.end === editSpan.sourceEnd &&
+            auditPatch.candidate.start === editSpan.outputStart &&
+            auditPatch.candidate.end === editSpan.outputEnd,
+        ),
+    )
+    if (!patchesStayWithinEdits) {
+      failedFiles.push({
+        reason: "post_edit_validation_failed",
+        relativePath: label.relativePath,
+      })
+      continue
+    }
+    prepared.push({ byteAudit, bytes: edit.bytes, relativePath: label.relativePath })
   }
+  prepared.sort((left, right) => left.relativePath.localeCompare(right.relativePath, "ko-KR"))
+  failedFiles.sort((left, right) => left.relativePath.localeCompare(right.relativePath, "ko-KR"))
   return { failedFiles, labels: prepared, ok: true }
 }

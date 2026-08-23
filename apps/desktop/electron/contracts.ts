@@ -9,9 +9,16 @@ export type DesktopSettings = {
 
 export type DesktopConnection =
   | { readonly kind: "connected" }
+  | { readonly kind: "checking" }
   | {
       readonly kind: "blocked"
-      readonly reason: "approval_pending" | "contract_unverified" | "unconfigured"
+      readonly reason:
+        | "approval_pending"
+        | "contract_unverified"
+        | "malformed_response"
+        | "network_failure"
+        | "timeout"
+        | "unconfigured"
     }
 
 export type DesktopSnapshot = {
@@ -104,6 +111,7 @@ export type KindMeatDesktopApi = {
   readonly chooseLabelFolder: () => Promise<string | null>
   readonly chooseOutputDirectory: () => Promise<string | null>
   readonly getSnapshot: () => Promise<DesktopSnapshot>
+  readonly getConnection: (meatWatchSystemId: string) => Promise<DesktopConnection>
   readonly listLabelFiles: () => Promise<DesktopLabelListResult>
   readonly openSplitLabelFolders: () => Promise<DesktopSplitLabelFolderResult>
   readonly runValidation: (request: DesktopValidationRequest) => Promise<DesktopValidationResult>

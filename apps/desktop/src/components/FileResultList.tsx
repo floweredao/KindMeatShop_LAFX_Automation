@@ -36,11 +36,11 @@ type FileResultListProps = {
   readonly modifiedFiles: readonly string[]
 }
 
-function dateOnlyReason(label: DesktopDateOnlyLabel): string {
-  return label.kind === "missing_history_number"
-    ? "이력번호 없음 · 날짜만 수정"
-    : "냉장 라벨 · 날짜만 수정"
-}
+const dateOnlyReasonLabels = {
+  cold_storage: "냉장 라벨 · 날짜만 수정",
+  missing_history_number: "이력번호 없음 · 날짜만 수정",
+  not_in_inventory: "이력번호 XLSX에 없음 · 날짜만 수정",
+} as const satisfies Readonly<Record<DesktopDateOnlyLabel["kind"], string>>
 
 export function FileResultList({
   dateOnlyLabels,
@@ -54,7 +54,10 @@ export function FileResultList({
     <section className="file-result-ledger" aria-labelledby="file-result-title">
       <header>
         <h2 id="file-result-title">이번 작업 파일 내역</h2>
-        <p>원본은 그대로 두고 아래 파일만 출력 폴더에 만들었습니다.</p>
+        <p>
+          수정 완료 및 날짜만 수정 파일은 출력 폴더에 만들었고,{" "}
+          <span className="semantic-nowrap">수정 제외</span> 파일은 만들지 않았습니다.
+        </p>
       </header>
       <div className="file-result-columns">
         <section data-tone="success">
@@ -84,7 +87,7 @@ export function FileResultList({
               {dateOnlyLabels.map((label) => (
                 <li key={label.relativePath}>
                   <span>{label.relativePath}</span>
-                  <small>{dateOnlyReason(label)}</small>
+                  <small>{dateOnlyReasonLabels[label.kind]}</small>
                 </li>
               ))}
             </ul>

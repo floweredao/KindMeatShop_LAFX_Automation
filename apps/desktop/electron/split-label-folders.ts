@@ -94,34 +94,34 @@ exit 1
 const unavailableResult: DesktopSplitLabelFolderResult = {
   kind: "unavailable",
   message:
-    "소고기와 돼지고기 라벨 폴더를 좌우로 열 수 없습니다. Windows에서 라벨 폴더 안에 두 폴더가 있는지 확인하세요.",
+    "수정한 소고기와 돼지고기 폴더를 좌우로 열 수 없습니다. 검증 결과에 두 폴더가 있는지 확인하세요.",
 }
 
 async function resolveRealChildDirectory(
-  labelFolder: string,
+  outputFolder: string,
   childName: string,
 ): Promise<string | null> {
-  const candidate = path.join(labelFolder, childName)
+  const candidate = path.join(outputFolder, childName)
   try {
     const entry = await lstat(candidate)
     if (!entry.isDirectory() || entry.isSymbolicLink()) {
       return null
     }
-    const [realLabelFolder, realCandidate] = await Promise.all([
-      realpath(labelFolder),
+    const [realOutputFolder, realCandidate] = await Promise.all([
+      realpath(outputFolder),
       realpath(candidate),
     ])
-    return realCandidate === path.join(realLabelFolder, childName) ? realCandidate : null
+    return realCandidate === path.join(realOutputFolder, childName) ? realCandidate : null
   } catch {
     return null
   }
 }
 
 export async function openSplitLabelFolders(
-  labelFolder: string,
+  outputFolder: string,
   dependencies: SplitLabelFolderDependencies,
 ): Promise<DesktopSplitLabelFolderResult> {
-  const configuredFolder = labelFolder.trim()
+  const configuredFolder = outputFolder.trim()
   if (dependencies.platform !== "win32" || configuredFolder === "") {
     return unavailableResult
   }

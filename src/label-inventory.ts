@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto"
-import { lstat, readdir, readFile } from "node:fs/promises"
+import { lstat, readdir, readFile, stat } from "node:fs/promises"
 import { basename, extname, join, relative, resolve, sep } from "node:path"
 import { z } from "zod"
 
 const LabelFolderPathSchema = z.string().trim().min(1).brand("LabelFolderPath")
 const LabelFileNameSchema = z.string().min(1)
+export const maximumLabelFileBytes = 64 * 1024 * 1024
 
 export type ParsedLabelFileName = {
   readonly fileName: string
@@ -34,6 +35,7 @@ export type LabelFolderError =
   | { readonly kind: "no_label_files" }
   | { readonly kind: "unsafe_symbolic_link"; readonly relativePath: string }
   | { readonly kind: "unsupported_entry"; readonly relativePath: string }
+  | { readonly kind: "label_file_too_large"; readonly relativePath: string }
   | { readonly fileName: string; readonly kind: "invalid_label_filename" }
 
 export type LabelFolderResult =
@@ -149,6 +151,16 @@ export async function scanLabelFolder(input: unknown): Promise<LabelFolderResult
       const parsedName = parseLabelFileName(basename(absolutePath))
       if (!parsedName.ok) {
         return { ok: false, error: parsedName.error }
+      }
+      const fileStat = await stat(absolutePath)
+      if (fileStat.size > maximumLabelFileBytes) {
+        return {
+          ok: false,
+          error: {
+            kind: "label_file_too_large",
+            relativePath: portableRelativePath(rootPath, absolutePath),
+          },
+        }
       }
       const bytes = await readFile(absolutePath)
       labels.push({

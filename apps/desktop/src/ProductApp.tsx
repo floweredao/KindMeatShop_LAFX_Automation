@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import type { DesktopSettings, DesktopSnapshot, KindMeatDesktopApi } from "../electron/contracts.ts"
 import { AppShell } from "./components/AppShell.tsx"
@@ -31,6 +31,8 @@ function connectedDesktopApi(): KindMeatDesktopApi | undefined {
 }
 
 export function ProductApp({ scenario }: ProductAppProps) {
+  const connectionCheckingRef = useRef(false)
+  const connectionRequestIdRef = useRef(0)
   const splitFoldersOpeningRef = useRef(false)
   const [splitFoldersOpening, setSplitFoldersOpening] = useState(false)
   const [splitFolderFeedback, setSplitFolderFeedback] = useState<{
@@ -45,7 +47,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
     settingsFeedback: null,
     snapshot: browserSnapshot,
   })
-  const { draftSettings, loadingSnapshot, saving, settingsFeedback, snapshot } = settingsUi
+  const { draftSettings, saving, settingsFeedback, snapshot } = settingsUi
   const api =
     connectedDesktopApi() ?? (scenario === "notices" ? noticeScenarioApi : browserDesktopApi)
   const {
@@ -80,6 +82,54 @@ export function ProductApp({ scenario }: ProductAppProps) {
         : "api_required"
 
   useEffect(() => {
+    if (result === null) {
+      setSplitFolderFeedback(null)
+    }
+  }, [result])
+
+  const checkConnection = useCallback(
+    async (meatWatchSystemId: string, reportFailure: boolean) => {
+      const requestId = connectionRequestIdRef.current + 1
+      connectionRequestIdRef.current = requestId
+      connectionCheckingRef.current = true
+      setSettingsUi((current) => ({
+        ...current,
+        snapshot: { ...current.snapshot, connection: { kind: "checking" } },
+      }))
+      try {
+        const connection = await api.getConnection(meatWatchSystemId)
+        if (connectionRequestIdRef.current === requestId) {
+          setSettingsUi((current) => ({
+            ...current,
+            snapshot: { ...current.snapshot, connection },
+          }))
+        }
+      } catch {
+        if (connectionRequestIdRef.current === requestId) {
+          setSettingsUi((current) => ({
+            ...current,
+            settingsFeedback: reportFailure
+              ? {
+                  message: "MeatWatch 연결 상태를 확인하지 못했습니다.",
+                  tone: "error",
+                }
+              : current.settingsFeedback,
+            snapshot: {
+              ...current.snapshot,
+              connection: { kind: "blocked", reason: "network_failure" },
+            },
+          }))
+        }
+      } finally {
+        if (connectionRequestIdRef.current === requestId) {
+          connectionCheckingRef.current = false
+        }
+      }
+    },
+    [api],
+  )
+
+  useEffect(() => {
     let active = true
     api
       .getSnapshot()
@@ -90,6 +140,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
             draftSettings: nextSnapshot.settings,
             snapshot: nextSnapshot,
           }))
+          void checkConnection(nextSnapshot.settings.meatWatchSystemId, false)
         }
       })
       .catch(() => {
@@ -108,8 +159,10 @@ export function ProductApp({ scenario }: ProductAppProps) {
       })
     return () => {
       active = false
+      connectionRequestIdRef.current += 1
+      connectionCheckingRef.current = false
     }
-  }, [api, setValidationFailure])
+  }, [api, checkConnection, setValidationFailure])
 
   async function choosePath(key: PathSettingKey) {
     const pickers: Record<PathSettingKey, () => Promise<string | null>> = {
@@ -148,6 +201,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
         settingsFeedback: { message: "설정을 저장했습니다.", tone: "success" },
         snapshot: nextSnapshot,
       }))
+      void checkConnection(nextSnapshot.settings.meatWatchSystemId, false)
       resetValidation()
     } catch {
       setSettingsUi((current) => ({
@@ -163,22 +217,9 @@ export function ProductApp({ scenario }: ProductAppProps) {
   }
 
   async function refreshConnection() {
-    try {
-      const nextSnapshot = await api.getSnapshot()
-      setSettingsUi((current) => ({
-        ...current,
-        settingsFeedback: null,
-        snapshot: { ...current.snapshot, connection: nextSnapshot.connection },
-      }))
-    } catch {
-      setSettingsUi((current) => ({
-        ...current,
-        settingsFeedback: {
-          message: "MeatWatch 연결 상태를 확인하지 못했습니다.",
-          tone: "error",
-        },
-      }))
-    }
+    if (connectionCheckingRef.current || saving) return
+    setSettingsUi((current) => ({ ...current, settingsFeedback: null }))
+    await checkConnection(draftSettings.meatWatchSystemId, true)
   }
 
   async function openSplitLabelFolders() {
@@ -191,14 +232,14 @@ export function ProductApp({ scenario }: ProductAppProps) {
       setSplitFolderFeedback(
         response.kind === "opened"
           ? {
-              message: "소고기·돼지고기 폴더를 나란히 열었습니다.",
+              message: "수정한 소고기·돼지고기 폴더를 나란히 열었습니다.",
               tone: "success",
             }
           : { message: response.message, tone: "error" },
       )
     } catch {
       setSplitFolderFeedback({
-        message: "라벨 폴더를 열지 못했습니다. 폴더 위치를 확인하세요.",
+        message: "수정한 라벨 폴더를 열지 못했습니다. 검증 결과를 확인하세요.",
         tone: "error",
       })
     } finally {
@@ -211,12 +252,15 @@ export function ProductApp({ scenario }: ProductAppProps) {
     if (validationRunning && nextView !== view) return
     if (saving && nextView === "validation") return
     if (nextView !== view) flushSync(() => setView(nextView))
-    const mainContent = document.getElementById("main-content")
-    if (mainContent !== null) {
+    const pageHeading = document.querySelector<HTMLElement>(".page-heading h1")
+    if (pageHeading !== null) {
       document.documentElement.scrollTop = 0
       document.body.scrollTop = 0
-      mainContent.scrollTop = 0
-      mainContent.focus({ preventScroll: true })
+      const mainContent = document.getElementById("main-content")
+      if (mainContent !== null) {
+        mainContent.scrollTop = 0
+      }
+      pageHeading.focus({ preventScroll: true })
     }
   }
 
@@ -235,7 +279,6 @@ export function ProductApp({ scenario }: ProductAppProps) {
           excludedLabelPaths={excludedLabelPaths}
           individualLabelPath={individualLabelPath}
           labelList={labelList}
-          loadingSnapshot={loadingSnapshot}
           mode={validationMode}
           onChooseIndividualLabel={chooseIndividualLabel}
           onModeChange={changeValidationMode}

@@ -32,6 +32,9 @@ type ConnectionBannerProps = {
     | "checking"
     | "connected"
     | "contract_unverified"
+    | "malformed_response"
+    | "network_failure"
+    | "timeout"
     | "unconfigured"
 }
 
@@ -40,6 +43,9 @@ const connectionCopy: Record<ConnectionBannerProps["mode"], string> = {
   checking: "MeatWatch API 연결을 확인하고\u00a0있습니다",
   connected: "MeatWatch API가 연결되었습니다",
   contract_unverified: "승인된 MeatWatch API 계약 확인이\u00a0필요합니다",
+  malformed_response: "MeatWatch API 응답을 확인할 수\u00a0없습니다",
+  network_failure: "MeatWatch API 네트워크 연결을 확인하세요",
+  timeout: "MeatWatch API 응답 시간이 초과되었습니다",
   unconfigured: "승인된 MeatWatch API 설정이\u00a0필요합니다",
 }
 

@@ -27,7 +27,7 @@ type SettingsViewProps = {
 }
 
 function connectionMode(connection: DesktopConnection) {
-  return connection.kind === "connected" ? "connected" : connection.reason
+  return connection.kind === "blocked" ? connection.reason : connection.kind
 }
 
 function fieldState(value: string, savedValue: string) {
@@ -63,7 +63,7 @@ export function SettingsView({
     <section className="product-page">
       <header className="page-heading product-heading">
         <p className="eyebrow">SETTINGS</p>
-        <h1>설정</h1>
+        <h1 tabIndex={-1}>설정</h1>
         <p className="page-description">
           매장에서 사용하는 원본 위치와 검증 데이터 출력 위치를 한 번만 지정합니다.
         </p>
@@ -77,6 +77,7 @@ export function SettingsView({
           </header>
           <div className="settings-fields">
             <FileSettingField
+              disabled={saving}
               fieldId="inventory-workbook"
               kind="workbook"
               label="이력번호 XLSX"
@@ -85,6 +86,7 @@ export function SettingsView({
               state={fieldState(settings.inventoryWorkbook, savedSettings.inventoryWorkbook)}
             />
             <FileSettingField
+              disabled={saving}
               fieldId="label-folder"
               kind="folder"
               label="라벨 폴더"
@@ -94,6 +96,7 @@ export function SettingsView({
               state={fieldState(settings.labelFolder, savedSettings.labelFolder)}
             />
             <FileSettingField
+              disabled={saving}
               fieldId="output-directory"
               hint="수정한 새 라벨 파일을 만드는 위치입니다."
               kind="folder"
@@ -104,6 +107,7 @@ export function SettingsView({
               state={fieldState(settings.outputDirectory, savedSettings.outputDirectory)}
             />
             <FileSettingField
+              disabled={saving}
               fieldId="archive-directory"
               hint="이전 작업 폴더를 이 위치로 옮겨 보관합니다."
               kind="folder"
@@ -122,6 +126,7 @@ export function SettingsView({
             <input
               aria-describedby="open-at-login-hint"
               checked={settings.openAtLogin}
+              disabled={saving}
               id="open-at-login"
               onChange={(event) => onOpenAtLoginChange(event.target.checked)}
               type="checkbox"
@@ -166,6 +171,7 @@ export function SettingsView({
             <label htmlFor="meatwatch-system-id">MeatWatch 시스템 ID</label>
             <input
               autoComplete="off"
+              disabled={saving}
               id="meatwatch-system-id"
               maxLength={11}
               onChange={(event) => onSystemIdChange(event.target.value)}
@@ -177,8 +183,14 @@ export function SettingsView({
             <small>MeatWatch 오픈서비스 신청 화면에서 등록한 시스템 ID를 입력하세요.</small>
           </div>
           <ConnectionBanner mode={connectionMode(connection)} />
-          <button className="secondary-button" type="button" onClick={onRefreshConnection}>
-            연결 상태 새로 확인
+          <button
+            aria-busy={connection.kind === "checking"}
+            className="secondary-button"
+            disabled={saving || connection.kind === "checking"}
+            onClick={onRefreshConnection}
+            type="button"
+          >
+            {connection.kind === "checking" ? "연결 확인 중" : "연결 상태 새로 확인"}
           </button>
         </section>
       </div>

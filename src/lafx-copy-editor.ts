@@ -118,10 +118,18 @@ function editLafxFields(
       record: dateFields.practicalExpiry.content,
     },
   ]
+  let renderedHistoryNumber: string | null = null
   if (historyNumber !== null && editableFields !== null) {
+    const historyHeading = editableFields.historyNumber.content.value.match(
+      /^(이력번호(?:\(묶음번호\))?\s*:\s*)/u,
+    )?.[1]
+    if (historyHeading === undefined) {
+      return { ok: false, reason: "editable_fields_not_unique" }
+    }
+    renderedHistoryNumber = `${historyHeading}${historyNumber.data}`
     pending.push({
       field: "historyNumber",
-      nextValue: `이력번호: ${historyNumber.data}`,
+      nextValue: renderedHistoryNumber,
       record: editableFields.historyNumber.content,
     })
   }
@@ -169,7 +177,7 @@ function editLafxFields(
     outputDateFields.practicalExpiry.content.value !== formatDate(values.practicalExpiry) ||
     (historyNumber !== null &&
       (outputEditableFields === null ||
-        outputEditableFields.historyNumber.content.value !== `이력번호: ${historyNumber.data}`))
+        outputEditableFields.historyNumber.content.value !== renderedHistoryNumber))
   ) {
     return { ok: false, reason: "post_edit_validation_failed" }
   }

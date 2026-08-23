@@ -79,10 +79,11 @@ export const browserDesktopApi: KindMeatDesktopApi = {
   chooseLabelFolder: async () => null,
   chooseOutputDirectory: async () => null,
   getSnapshot: async () => browserSnapshot,
+  getConnection: async () => browserSnapshot.connection,
   listLabelFiles: async () => ({ kind: "loaded", labelFolder: "", relativePaths: [] }),
   openSplitLabelFolders: async () => ({
     kind: "unavailable",
-    message: "데스크톱 앱에서만 라벨 폴더를 열 수 있습니다.",
+    message: "데스크톱 앱에서만 수정한 폴더를 열 수 있습니다.",
   }),
   runValidation: async () => ({
     kind: "blocked",

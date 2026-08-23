@@ -71,6 +71,8 @@ export function errorMessage(error: ValidationSessionError): string {
           return `라벨 폴더의 연결 파일을 안전하게 읽을 수 없습니다: ${error.cause.relativePath}`
         case "unsupported_entry":
           return `라벨 폴더에 지원하지 않는 항목이 있습니다: ${error.cause.relativePath}`
+        case "label_file_too_large":
+          return `라벨 파일이 허용 크기(64MB)를 초과합니다: ${error.cause.relativePath}`
         case "invalid_label_filename":
           return `라벨 파일 이름을 해석할 수 없습니다: ${error.cause.fileName}`
         default: {
@@ -110,6 +112,8 @@ export function errorMessage(error: ValidationSessionError): string {
         case "no_labels":
         case "output_failed":
           return "검증된 라벨 복제 폴더를 안전하게 저장하지 못했습니다."
+        case "cross_volume_archive":
+          return "아카이브 폴더가 출력 폴더와 다른 드라이브에 있습니다. 같은 드라이브를 선택하세요."
         default: {
           const unreachable: never = error.cause
           return unreachable

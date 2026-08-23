@@ -17,6 +17,10 @@ describe("isColdStorageLabelPath", () => {
     expect(isColdStorageLabelPath("C:\\라벨", "돼지고기/냉장삼겹살500g.lafx")).toBe(false)
     expect(isColdStorageLabelPath("C:\\라벨", "돼지고기/냉장고/삼겹살500g.lafx")).toBe(false)
   })
+
+  test("uses_the_source_root_as_part_of_the_cold_storage_boundary", () => {
+    expect(isColdStorageLabelPath("C:\\라벨\\냉장", "돼지고기/삼겹살500g.lafx")).toBe(true)
+  })
 })
 
 describe("calculateDateOnlyExpiry", () => {

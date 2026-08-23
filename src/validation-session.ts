@@ -304,8 +304,11 @@ export async function runValidationSession(
   if (!output.ok) {
     return { ok: false, error: { cause: output.error, kind: "output_failed" } }
   }
+  const outputFailedPaths = new Set(output.failedFiles.map((failure) => failure.relativePath))
   return {
-    dateOnlyLabels: acceptedDateOnlyLabels,
+    dateOnlyLabels: acceptedDateOnlyLabels.filter(
+      (label) => !outputFailedPaths.has(label.relativePath),
+    ),
     failedFiles: [...failedFiles, ...output.failedFiles],
     modifiedFiles: output.modifiedFiles,
     normalCount,

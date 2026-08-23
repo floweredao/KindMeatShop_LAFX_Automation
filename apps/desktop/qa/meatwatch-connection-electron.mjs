@@ -7,9 +7,11 @@ import { _electron as electron } from "@playwright/test"
 
 const executeFile = promisify(execFile)
 const evidenceDirectory =
-  process.argv[2] ?? ".omo/evidence/kindmeat/meatwatch-official-rest/electron"
+  process.argv[2] ??
+  process.env.KINDMEAT_QA_EVIDENCE_DIRECTORY ??
+  ".omo/evidence/kindmeat/meatwatch-official-rest/electron"
 
-async function runCase({ expectedText, name, systemId }) {
+async function runCase({ name, settingsExpectedText, systemId, validationExpectedText }) {
   const userDataDirectory = await mkdtemp(path.join(tmpdir(), `kindmeat-meatwatch-${name}-`))
   let desktopApp
   try {
@@ -37,21 +39,22 @@ async function runCase({ expectedText, name, systemId }) {
     })
     const window = await desktopApp.firstWindow()
     await window.getByRole("heading", { level: 1, name: "라벨 검증" }).waitFor()
-    await window.getByText(expectedText).waitFor()
+    await window.getByText(validationExpectedText).waitFor()
     await window.getByRole("button", { name: "설정" }).click()
     await window.getByRole("heading", { level: 1, name: "설정" }).waitFor()
-    await window.getByText(expectedText).waitFor()
+    await window.getByText(settingsExpectedText).waitFor()
     await window.screenshot({
       path: path.join(evidenceDirectory, `${name}.png`),
       timeout: 60_000,
     })
+    const connectionMode = await window.locator(".connection-banner").getAttribute("data-mode")
     const snapshot = await window.evaluate(() => window.kindMeatDesktop?.getSnapshot())
     const runtime = await window.evaluate(() => ({
       desktopBridge: typeof window.kindMeatDesktop,
       nodeRequire: typeof globalThis.require,
     }))
     return {
-      connection: snapshot?.connection,
+      connectionMode,
       runtime,
       systemIdConfigured: snapshot?.settings.meatWatchSystemId.length !== 0,
     }
@@ -67,19 +70,21 @@ const [commitResult, worktreeResult] = await Promise.all([
   executeFile("git", ["status", "--short"], { cwd: process.cwd() }),
 ])
 const connected = await runCase({
-  expectedText: /MeatWatch API가 연결되었습니다/u,
   name: "official-connected",
+  settingsExpectedText: /MeatWatch API가 연결되었습니다/u,
   systemId: "test2000",
+  validationExpectedText: /MeatWatch API가 연결되었습니다/u,
 })
 const rejected = await runCase({
-  expectedText: /MeatWatch API 사용 승인을 기다리고/u,
   name: "rejected-system-id",
+  settingsExpectedText: /MeatWatch API 사용 승인을 기다리고/u,
   systemId: "invalid0000",
+  validationExpectedText: /날짜만 수정하는 라벨도/u,
 })
-if (connected.connection?.kind !== "connected") {
+if (connected.connectionMode !== "connected") {
   throw new Error("Official MeatWatch Electron connection did not become connected")
 }
-if (rejected.connection?.kind !== "blocked" || rejected.connection.reason !== "approval_pending") {
+if (rejected.connectionMode !== "approval_pending") {
   throw new Error("Rejected MeatWatch system ID did not fail closed")
 }
 if (connected.runtime.desktopBridge !== "object" || connected.runtime.nodeRequire !== "undefined") {

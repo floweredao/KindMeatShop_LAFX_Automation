@@ -11,6 +11,7 @@ const MAX_ARCHIVE_ENTRIES = 512
 const MAX_ARCHIVE_ENTRY_BYTES = 16 * 1024 * 1024
 const MAX_ARCHIVE_TOTAL_BYTES = 64 * 1024 * 1024
 const MAX_WORKBOOK_BYTES = 20 * 1024 * 1024
+const MAX_WORKSHEET_CELLS = 100_000
 const ZIP_CENTRAL_DIRECTORY_SIGNATURE = 0x02014b50
 const ZIP_END_SIGNATURE = 0x06054b50
 
@@ -261,13 +262,27 @@ export async function readInventoryWorkbook(input: unknown): Promise<InventoryWo
     }
   }
 
+  if (
+    workbook.worksheets.some((sheet) => sheet.rowCount * sheet.columnCount > MAX_WORKSHEET_CELLS)
+  ) {
+    return { ok: false, error: { kind: "unreadable_workbook" } }
+  }
+
   const evaluations = workbook.worksheets.map((sheet): SheetEvaluation => {
-    const table = Array.from({ length: sheet.rowCount }, (_, rowIndex) =>
-      Array.from(
-        { length: sheet.columnCount },
-        (_, columnIndex) => sheet.getCell(rowIndex + 1, columnIndex + 1).text,
-      ),
-    )
+    const table: (string | null)[][] = []
+    sheet.eachRow({ includeEmpty: false }, (row) => {
+      while (table.length < row.number - 1) {
+        table.push([])
+      }
+      const values: (string | null)[] = []
+      row.eachCell({ includeEmpty: false }, (cell) => {
+        while (values.length < Number(cell.col) - 1) {
+          values.push(null)
+        }
+        values.push(cell.text)
+      })
+      table.push(values)
+    })
     const result = parseInventoryTable(table)
     if (result.ok) {
       return { kind: "match", rows: result.rows, sheetName: sheet.name }

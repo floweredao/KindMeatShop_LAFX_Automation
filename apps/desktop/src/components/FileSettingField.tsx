@@ -2,6 +2,7 @@ import { FileSpreadsheet, FolderOpen, RotateCcw, TriangleAlert } from "lucide-re
 import { formatDisplayPath } from "../display-path.ts"
 
 type FileSettingFieldProps = {
+  readonly disabled?: boolean
   readonly fieldId?: string
   readonly hint?: string
   readonly kind: "folder" | "workbook"
@@ -13,6 +14,7 @@ type FileSettingFieldProps = {
 }
 
 export function FileSettingField({
+  disabled = false,
   fieldId,
   hint = "원본 파일은 수정하지 않습니다.",
   kind,
@@ -38,7 +40,13 @@ export function FileSettingField({
           <small>{path ? formatDisplayPath(path) : "아직 선택하지 않았습니다"}</small>
         </span>
       </div>
-      <button type="button" onClick={onChoose} aria-describedby={`${resolvedFieldId}-hint`}>
+      <button
+        aria-describedby={`${resolvedFieldId}-hint`}
+        aria-label={`${label} ${path ? "다시 선택" : "선택"}`}
+        disabled={disabled}
+        onClick={onChoose}
+        type="button"
+      >
         {state === "changed" ? <RotateCcw aria-hidden="true" /> : null}
         {invalid ? <TriangleAlert aria-hidden="true" /> : null}
         {path ? "다시 선택" : "선택"}

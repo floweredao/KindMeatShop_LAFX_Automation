@@ -1,7 +1,13 @@
 import { Temporal } from "@js-temporal/polyfill"
 import type { HistoryNumber } from "./inventory-table.ts"
 
-export type MeatWatchBlockedReason = "approval_pending" | "contract_unverified" | "unconfigured"
+export type MeatWatchBlockedReason =
+  | "approval_pending"
+  | "contract_unverified"
+  | "malformed_response"
+  | "network_failure"
+  | "timeout"
+  | "unconfigured"
 
 const MEATWATCH_LOOKUP_BASE_URL = "https://www.meatwatch.go.kr/rest/selectDistbHistInfoWsrvDetail"
 const MEATWATCH_PUBLISHED_SAMPLE_HISTORY_NUMBER = "803003009023"
@@ -73,6 +79,13 @@ export function createMeatWatchRestGateway(options: MeatWatchRestGatewayOptions)
       }
       if (result.error.kind === "unavailable") {
         return { kind: "blocked", reason: result.error.reason }
+      }
+      if (
+        result.error.kind === "malformed_response" ||
+        result.error.kind === "network_failure" ||
+        result.error.kind === "timeout"
+      ) {
+        return { kind: "blocked", reason: result.error.kind }
       }
       return { kind: "blocked", reason: "contract_unverified" }
     },
@@ -176,5 +189,5 @@ function isUnknownRecord(value: unknown): value is Readonly<Record<string, unkno
 }
 
 function isAbortError(error: unknown): boolean {
-  return error instanceof Error && error.name === "AbortError"
+  return error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError")
 }

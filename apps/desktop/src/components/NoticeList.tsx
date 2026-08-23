@@ -56,20 +56,18 @@ export function NoticeList({ emptyMessage, items, loading = false, title }: Noti
             const Icon = item.severity === "expired" ? CircleAlert : Clock3
             return (
               <li data-severity={item.severity} key={`${item.partName}-${item.historyNumber}`}>
-                <details open>
-                  <summary>
-                    <Icon aria-hidden="true" />
-                    <span className="notice-identity">
-                      <strong>
-                        <NoticeMessage message={item.message} />
-                      </strong>
-                      <code>{item.historyNumber}</code>
-                    </span>
-                    <span className="notice-severity">
-                      {item.severity === "expired" ? "기한 지남" : "교체 예정"}
-                    </span>
-                  </summary>
-                </details>
+                <div className="notice-row">
+                  <Icon aria-hidden="true" />
+                  <span className="notice-identity">
+                    <strong>
+                      <NoticeMessage message={item.message} />
+                    </strong>
+                    <code>{item.historyNumber}</code>
+                  </span>
+                  <span className="notice-severity">
+                    {item.severity === "expired" ? "기한 지남" : "교체 예정"}
+                  </span>
+                </div>
               </li>
             )
           })}

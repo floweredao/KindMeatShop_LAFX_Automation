@@ -4,7 +4,11 @@ import { join } from "node:path"
 import { Temporal } from "@js-temporal/polyfill"
 import { createBlockedMeatWatchGateway } from "../src/meatwatch-gateway.ts"
 import { runValidationSession } from "../src/validation-session.ts"
-import { makeEditableLafxTestFixture, makeLafxTestFixture } from "./lafx-test-fixture.ts"
+import {
+  makeEditableLafxTestFixture,
+  makeHistoryOnlyLafxTestFixture,
+  makeLafxTestFixture,
+} from "./lafx-test-fixture.ts"
 import {
   createFailingGateway,
   createFixtureGateway,
@@ -115,6 +119,48 @@ test("date_only_session_reports_an_invalid_embedded_history", async () => {
     })
     expect(lookups).toEqual([])
     expect(await outputExists(fixture.outputDirectory)).toBe(false)
+  } finally {
+    await removeSessionFixture(fixture)
+  }
+})
+
+test("date_only_session_excludes_an_output_edit_failure_from_success_labels", async () => {
+  const fixture = await createSessionFixture([], ["냉장/실패500g.lafx", "냉장/성공500g.lafx"])
+  await writeFile(
+    join(fixture.labelFolder, "냉장", "실패500g.lafx"),
+    makeHistoryOnlyLafxTestFixture(),
+  )
+  const { gateway } = createFixtureGateway({ "951089200145": "2025-05-01" })
+
+  try {
+    const result = await runValidationSession(
+      {
+        inventoryWorkbook: join(fixture.root, "missing.xlsx"),
+        labelFolder: fixture.labelFolder,
+        manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
+        outputDirectory: fixture.outputDirectory,
+        sessionId: "session-date-only-partial-edit",
+      },
+      { meatWatch: gateway },
+    )
+
+    expect(result).toMatchObject({
+      dateOnlyLabels: [
+        {
+          kind: "cold_storage",
+          partName: "성공",
+          relativePath: "냉장/성공500g.lafx",
+        },
+      ],
+      failedFiles: [
+        {
+          reason: "editable_fields_not_unique",
+          relativePath: "냉장/실패500g.lafx",
+        },
+      ],
+      modifiedFiles: ["냉장/성공500g.lafx"],
+      ok: true,
+    })
   } finally {
     await removeSessionFixture(fixture)
   }

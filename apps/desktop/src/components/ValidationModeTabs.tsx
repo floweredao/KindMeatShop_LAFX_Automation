@@ -10,33 +10,38 @@ type ValidationModeTabsProps = {
 
 export function ValidationModeTabs({ disabled = false, mode, onChange }: ValidationModeTabsProps) {
   return (
-    <div className="validation-mode-tabs" role="tablist" aria-label="라벨 수정 범위">
-      <button
-        aria-selected={mode === "bulk"}
-        disabled={disabled}
-        onClick={() => onChange("bulk")}
-        role="tab"
-        type="button"
-      >
+    <fieldset className="validation-mode-tabs">
+      <legend className="sr-only">라벨 수정 범위</legend>
+      <label className="validation-mode-option">
+        <input
+          checked={mode === "bulk"}
+          disabled={disabled}
+          name="validation-mode"
+          onChange={() => onChange("bulk")}
+          type="radio"
+          value="bulk"
+        />
         <Files aria-hidden="true" />
         <span>
           <strong>전체 라벨 수정</strong>
           <small>폴더 안의 모든 라벨</small>
         </span>
-      </button>
-      <button
-        aria-selected={mode === "individual"}
-        disabled={disabled}
-        onClick={() => onChange("individual")}
-        role="tab"
-        type="button"
-      >
+      </label>
+      <label className="validation-mode-option">
+        <input
+          checked={mode === "individual"}
+          disabled={disabled}
+          name="validation-mode"
+          onChange={() => onChange("individual")}
+          type="radio"
+          value="individual"
+        />
         <FileText aria-hidden="true" />
         <span>
           <strong>개별 라벨 수정</strong>
           <small>선택한 라벨 하나만</small>
         </span>
-      </button>
-    </div>
+      </label>
+    </fieldset>
   )
 }

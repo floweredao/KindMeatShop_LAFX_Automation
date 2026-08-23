@@ -5,6 +5,7 @@ import { inspectLafx } from "../src/lafx-inspection.ts"
 import {
   makeDateOnlyEditableLafxTestFixture,
   makeEditableLafxTestFixture,
+  makeEditableLafxWithHistoryHeadingFixture,
   makeEditableLafxWithLegacyCommaExpiryFixture,
   makeEditableLafxWithPracticalHeadingFixture,
   makeEditableLafxWithVendorGeometryFixture,
@@ -118,6 +119,22 @@ describe("editLafxCopy", () => {
       })
 
       expect(result.ok).toBe(true)
+    }
+  })
+
+  test("preserves_the_legacy_history_heading_when_replacing_its_value", () => {
+    const result = editLafxCopy(makeEditableLafxWithHistoryHeadingFixture("이력번호(묶음번호)"), {
+      historyNumber: "915047900063",
+      manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
+      practicalExpiry: Temporal.PlainDate.from("2027-03-01"),
+    })
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.edits.find((edit) => edit.field === "historyNumber")).toMatchObject({
+        nextValue: "이력번호(묶음번호):915047900063",
+        previousValue: "이력번호(묶음번호):951089200145",
+      })
     }
   })
 

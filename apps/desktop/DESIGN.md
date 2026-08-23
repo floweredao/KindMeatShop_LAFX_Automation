@@ -92,7 +92,9 @@ Anti-references:
 | `focus` | `#7A2D00` | `#FFB28F` | 3px keyboard ring |
 | `scrim` | `rgba(43,33,27,.56)` | `rgba(0,0,0,.68)` | Modal isolation |
 
-Semantic pairs are verified independently in each theme. Components consume semantic variables only; raw colors stay in the token layer.
+0.3.2 제품은 운영체제 및 `?theme=dark`와 무관하게 밝은 흰색 화면만 제공합니다. 위 Dark
+열은 향후 테마 재도입을 위한 설계 참조이며 현재 런타임에서 선택하거나 검증하지 않습니다.
+Components consume semantic variables only; raw colors stay in the token layer.
 
 ## 3. Typography
 
@@ -115,7 +117,7 @@ Korean body text never drops below 14px. Long part names and messages wrap; hist
 - Minimum interactive size: 44×44px.
 - Narrow: 375px; mid: 768px; desktop: 1280px.
 - Desktop: 224px navigation rail, 32px content gutter, maximum readable content width 1280px.
-- Mid: 80px icon-and-label navigation strip; notice sections stack.
+- Mid: 192px icon-and-label navigation rail; notice sections stack.
 - Narrow: top navigation replaces the rail; all regions become one column.
 - The app owns one vertical scroll region: `main`. Navigation and title bar do not create nested scroll areas.
 - Explicit user-requested exception: the settings-screen `예외 파일 등록` checklist owns a
@@ -201,7 +203,7 @@ Motion explains a state change. There is no decorative entrance choreography.
 - Errors state the cause and exact recovery action in plain Korean.
 - Disabled primary action is paired with adjacent text explaining how to enable it.
 - Escape closes dialogs; Enter/Space activate buttons; no hover-only behavior.
-- High contrast, reduced motion, dark mode, keyboard-only input, 200% zoom, and long Korean strings are verification cases.
+- High contrast, reduced motion, keyboard-only input, 200% zoom, and long Korean strings are verification cases.
 
 Accepted implementation debt:
 

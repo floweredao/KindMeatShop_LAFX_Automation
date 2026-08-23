@@ -43,6 +43,29 @@ function forgeUncompressedSize(bytes: Uint8Array, entryName: string, value: numb
   return forged
 }
 
+async function forgeWorksheetDimension(
+  bytes: Uint8Array,
+  dimension: string,
+  terminalCell: { readonly column: string; readonly row: number },
+): Promise<Uint8Array> {
+  const archive = await JSZip.loadAsync(bytes)
+  const worksheet = archive.file("xl/worksheets/sheet1.xml")
+  if (worksheet === null) {
+    throw new Error("Expected worksheet XML")
+  }
+  const xml = await worksheet.async("string")
+  archive.file(
+    "xl/worksheets/sheet1.xml",
+    xml
+      .replace(/<dimension ref="[^"]+"\/>/u, `<dimension ref="${dimension}"/>`)
+      .replace(
+        "</sheetData>",
+        `<row r="${terminalCell.row}"><c r="${terminalCell.column}${terminalCell.row}" t="inlineStr"><is><t>x</t></is></c></row></sheetData>`,
+      ),
+  )
+  return archive.generateAsync({ type: "uint8array" })
+}
+
 test("xlsx_reader_rejects_input_larger_than_the_workbook_budget", async () => {
   await withWorkbook(new Uint8Array(20 * 1024 * 1024 + 1), async (path) => {
     expect(await readInventoryWorkbook(path)).toEqual({
@@ -89,6 +112,25 @@ test("xlsx_reader_enforces_the_limit_while_inflating_forged_metadata", async () 
   archive.file(oversizedEntry, "x".repeat(16 * 1024 * 1024 + 1))
   const bytes = await archive.generateAsync({ compression: "DEFLATE", type: "uint8array" })
   await withWorkbook(forgeUncompressedSize(bytes, oversizedEntry, 1), async (path) => {
+    expect(await readInventoryWorkbook(path)).toEqual({
+      ok: false,
+      error: { kind: "unreadable_workbook" },
+    })
+  })
+})
+
+test("xlsx_reader_rejects_a_sparse_sheet_whose_declared_cell_range_exceeds_the_budget", async () => {
+  const workbook = new ExcelJS.Workbook()
+  const sheet = workbook.addWorksheet("이력번호")
+  sheet.addRow(["품목", "상품명", "원산지", "이력번호"])
+  sheet.addRow(["수입 돼지고기", "항정살", "칠레산", 915047900063])
+  const bytes = await forgeWorksheetDimension(
+    new Uint8Array(await workbook.xlsx.writeBuffer()),
+    "A1:CW1001",
+    { column: "CW", row: 1001 },
+  )
+
+  await withWorkbook(bytes, async (path) => {
     expect(await readInventoryWorkbook(path)).toEqual({
       ok: false,
       error: { kind: "unreadable_workbook" },

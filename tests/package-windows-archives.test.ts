@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { createHash } from "node:crypto"
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { basename, join } from "node:path"
@@ -33,6 +34,19 @@ test("release_archives_include_english_program_name_and_version", async () => {
     )
     expect(basename(archives.portableArchive)).toBe(
       "KindMeatShop-LAFX-Automation-v0.1.4-Windows-x64-Portable.zip",
+    )
+    expect(basename(archives.checksumManifest)).toBe(
+      "KindMeatShop-LAFX-Automation-v0.1.4-Windows-x64-SHA256SUMS.txt",
+    )
+    expect(await readFile(archives.checksumManifest, "utf8")).toBe(
+      `${createHash("sha256")
+        .update(await readFile(archives.installerArchive))
+        .digest("hex")}  ` +
+        "KindMeatShop-LAFX-Automation-v0.1.4-Windows-x64-Installer.zip\n" +
+        `${createHash("sha256")
+          .update(await readFile(archives.portableArchive))
+          .digest("hex")}  ` +
+        "KindMeatShop-LAFX-Automation-v0.1.4-Windows-x64-Portable.zip\n",
     )
 
     const installerZip = await JSZip.loadAsync(await readFile(archives.installerArchive))

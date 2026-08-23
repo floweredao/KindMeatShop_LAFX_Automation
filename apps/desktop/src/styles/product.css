@@ -1,9 +1,9 @@
 .product-page {
   display: grid;
   max-width: 1280px;
-  gap: var(--space-8);
+  gap: var(--space-6);
   margin: 0 auto;
-  padding: var(--space-10) var(--space-12) var(--space-16);
+  padding: var(--space-8) var(--space-8) var(--space-12);
 }
 
 .product-heading {
@@ -14,10 +14,18 @@
 .work-summary {
   display: grid;
   gap: var(--space-3);
-  padding: var(--space-5);
+  padding: var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius-surface);
   background: var(--surface);
+}
+
+.work-summary-header {
+  display: grid;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .work-summary h2,
@@ -57,15 +65,42 @@
   border-left: 1px solid var(--border);
 }
 
-.validation-layout,
+.work-summary .result-output-path {
+  display: grid;
+  gap: var(--space-1);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.result-output-path strong {
+  color: var(--success);
+}
+
 .settings-layout {
   display: grid;
   gap: var(--space-6);
 }
 
-.validation-layout {
-  grid-template-columns: minmax(420px, 1.05fr) minmax(400px, 0.95fr);
-  align-items: start;
+.validation-workbench {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+}
+
+.validation-workbench-header {
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.validation-workbench-header h2 {
+  margin: 0;
+  font-size: var(--font-section);
+  line-height: var(--line-section);
 }
 
 .validation-command,
@@ -78,20 +113,44 @@
   background: var(--surface);
 }
 
-.split-folder-action {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-2);
-  padding: var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-surface);
-  background: var(--surface);
+.validation-workbench .validation-command {
+  gap: var(--space-4);
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
-.split-folder-action > small {
-  color: var(--text-muted);
-  font-size: var(--font-caption);
-  line-height: var(--line-caption);
+.validation-workbench .connection-banner {
+  min-height: calc(var(--control-min) + var(--space-3));
+}
+
+.validation-workbench .readiness-step {
+  min-height: calc(var(--control-min) + var(--space-5));
+}
+
+.validation-workbench .readiness-steps {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.validation-workbench .readiness-step + .readiness-step {
+  border-top: 0;
+}
+
+.validation-workbench .readiness-step:nth-child(2n) {
+  border-left: 1px solid var(--border);
+}
+
+.validation-workbench .readiness-step:nth-child(n + 3) {
+  border-top: 1px solid var(--border);
+}
+
+.validation-workbench .validation-mode-option {
+  min-height: calc(var(--control-min) + var(--space-4));
+}
+
+.split-folder-action {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .validation-action {
@@ -101,6 +160,14 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-surface);
   background: var(--surface);
+}
+
+.validation-workbench .validation-action {
+  padding: var(--space-4) 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
 }
 
 .validation-action .primary-action {
@@ -119,9 +186,6 @@
   min-width: 0;
   gap: var(--space-5);
   align-content: start;
-}
-
-.validation-layout > .notice-grid {
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -314,9 +378,14 @@
   color: var(--text);
 }
 
-.secondary-button:hover {
+.secondary-button:not(:disabled):hover {
   border-color: var(--primary);
   color: var(--primary);
+}
+
+.secondary-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
 }
 
 .split-folder-button {
@@ -433,13 +502,24 @@
 }
 
 @media (max-width: 1080px) {
-  .validation-layout,
   .settings-layout {
     grid-template-columns: 1fr;
   }
 
   .connection-panel {
     position: static;
+  }
+
+  .validation-workbench .readiness-steps {
+    grid-template-columns: 1fr;
+  }
+
+  .validation-workbench .readiness-step + .readiness-step {
+    border-top: 1px solid var(--border);
+  }
+
+  .validation-workbench .readiness-step:nth-child(2n) {
+    border-left: 0;
   }
 }
 
@@ -452,6 +532,19 @@
   .validation-command,
   .settings-panel {
     padding: var(--space-4);
+  }
+
+  .validation-workbench {
+    padding: var(--space-4);
+  }
+
+  .work-summary-header {
+    align-items: stretch;
+    grid-template-columns: 1fr;
+  }
+
+  .split-folder-action {
+    justify-content: stretch;
   }
 
   .settings-actions {

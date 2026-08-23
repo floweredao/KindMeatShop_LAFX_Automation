@@ -2,7 +2,7 @@ import { access, mkdir, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { describe, expect, test } from "vitest"
-import { parseDesktopValidationRequest } from "../electron/ipc-contract.ts"
+import { parseDesktopValidationRequest, parseMeatWatchSystemId } from "../electron/ipc-contract.ts"
 import {
   isAllowedRendererNavigation,
   isDevelopmentQaBridgeFileSafe,
@@ -18,6 +18,13 @@ import { applyWindowsStartupRegistration } from "../electron/startup-registratio
 import { resolveRendererRoute } from "../src/routing.ts"
 
 describe("Electron security boundaries", () => {
+  test("connection IPC accepts only a trimmed system ID within the UI limit", () => {
+    expect(parseMeatWatchSystemId(" draft2000 ")).toBe("draft2000")
+    expect(parseMeatWatchSystemId("")).toBe("")
+    expect(parseMeatWatchSystemId("123456789012")).toBeNull()
+    expect(parseMeatWatchSystemId({ meatWatchSystemId: "draft2000" })).toBeNull()
+  })
+
   test("validation IPC accepts only exact bulk or non-empty individual requests", () => {
     expect(
       parseDesktopValidationRequest({

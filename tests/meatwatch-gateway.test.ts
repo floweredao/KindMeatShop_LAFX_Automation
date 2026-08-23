@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test"
 import { parseInventoryTable } from "../src/inventory-table.ts"
-import type { MeatWatchBlockedReason, MeatWatchFetch } from "../src/meatwatch-gateway.ts"
+import type {
+  MeatWatchBlockedReason,
+  MeatWatchConnection,
+  MeatWatchFetch,
+} from "../src/meatwatch-gateway.ts"
 import {
   createBlockedMeatWatchGateway,
   createMeatWatchRestGateway,
@@ -168,6 +172,7 @@ describe("createMeatWatchRestGateway", () => {
     // Given
     const failures: unknown[] = [
       new DOMException("timed out", "AbortError"),
+      new DOMException("timed out", "TimeoutError"),
       new TypeError("network down"),
     ]
     const gateway = createMeatWatchRestGateway({
@@ -188,11 +193,42 @@ describe("createMeatWatchRestGateway", () => {
     })
     expect(await gateway.lookupSlaughterPeriod(historyNumber())).toEqual({
       ok: false,
+      error: { kind: "timeout" },
+    })
+    expect(await gateway.lookupSlaughterPeriod(historyNumber())).toEqual({
+      ok: false,
       error: { kind: "network_failure" },
     })
     expect(await gateway.lookupSlaughterPeriod(historyNumber())).toEqual({
       ok: false,
       error: { kind: "unavailable", reason: "approval_pending" },
     })
+  })
+
+  test("MW-REST-006 preserves preflight failure reasons", async () => {
+    const failures: readonly [MeatWatchFetch, MeatWatchConnection][] = [
+      [
+        async () => {
+          throw new DOMException("timed out", "TimeoutError")
+        },
+        { kind: "blocked", reason: "timeout" },
+      ],
+      [
+        async () => {
+          throw new TypeError("network down")
+        },
+        { kind: "blocked", reason: "network_failure" },
+      ],
+      [
+        async () => new Response("{", { headers: { "Content-Type": "application/json" } }),
+        { kind: "blocked", reason: "malformed_response" },
+      ],
+    ]
+
+    for (const [fetcher, expected] of failures) {
+      expect(
+        await createMeatWatchRestGateway({ fetcher, systemId: "shop2000" }).checkConnection(),
+      ).toEqual(expected)
+    }
   })
 })

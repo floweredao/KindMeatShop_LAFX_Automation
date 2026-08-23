@@ -2,7 +2,7 @@ import path from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { app, BrowserWindow, dialog, ipcMain } from "electron"
 import type { DesktopSettings, DesktopSnapshot } from "./contracts.ts"
-import { parseDesktopValidationRequest } from "./ipc-contract.ts"
+import { parseDesktopValidationRequest, parseMeatWatchSystemId } from "./ipc-contract.ts"
 import { listDesktopLabelFiles } from "./label-list-adapter.ts"
 import {
   isAllowedRendererNavigation,
@@ -17,6 +17,13 @@ import { createDesktopMeatWatchGateway, runDesktopValidation } from "./validatio
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url))
 const settingsFileName = "settings.json"
+const localRendererUrl = pathToFileURL(path.join(currentDirectory, "../dist/index.html")).toString()
+const developmentUrl = resolveDevelopmentRendererUrl(
+  process.env.KINDMEAT_DESKTOP_DEV_URL,
+  app.isPackaged,
+)
+let completedOutputPath: string | null = null
+let validationRunning = false
 
 function settingsPath() {
   return path.join(app.getPath("userData"), settingsFileName)
@@ -25,9 +32,18 @@ function settingsPath() {
 async function snapshot(): Promise<DesktopSnapshot> {
   const settings = await readDesktopSettings(settingsPath())
   return {
-    connection: await createDesktopMeatWatchGateway(settings).checkConnection(),
+    connection: { kind: "checking" },
     settings,
   }
+}
+
+async function connection(rawMeatWatchSystemId: unknown) {
+  const meatWatchSystemId = parseMeatWatchSystemId(rawMeatWatchSystemId)
+  if (meatWatchSystemId === null) {
+    throw new TypeError("Invalid MeatWatch system ID")
+  }
+  const settings = await readDesktopSettings(settingsPath())
+  return createDesktopMeatWatchGateway({ ...settings, meatWatchSystemId }).checkConnection()
 }
 
 async function choosePath(properties: NonNullable<Electron.OpenDialogOptions["properties"]>) {
@@ -36,41 +52,53 @@ async function choosePath(properties: NonNullable<Electron.OpenDialogOptions["pr
 }
 
 function registerHandlers() {
-  ipcMain.handle("kindmeat:get-snapshot", snapshot)
-  ipcMain.handle("kindmeat:list-label-files", async () => {
+  function handle<Argument>(channel: string, handler: (argument: Argument) => unknown) {
+    ipcMain.handle(channel, (event, argument: Argument) => {
+      const frameUrl = event.senderFrame?.url
+      if (
+        frameUrl === undefined ||
+        !isAllowedRendererNavigation(frameUrl, localRendererUrl, developmentUrl)
+      ) {
+        throw new Error("Rejected IPC request from an untrusted renderer")
+      }
+      return handler(argument)
+    })
+  }
+
+  handle("kindmeat:get-snapshot", snapshot)
+  handle("kindmeat:get-connection", connection)
+  handle("kindmeat:list-label-files", async () => {
     const settings = await readDesktopSettings(settingsPath())
     return listDesktopLabelFiles(settings.labelFolder)
   })
-  ipcMain.handle("kindmeat:open-split-label-folders", async () => {
-    const settings = await readDesktopSettings(settingsPath())
-    return openSplitLabelFolders(settings.labelFolder, {
+  handle("kindmeat:open-split-label-folders", async () => {
+    return openSplitLabelFolders(completedOutputPath ?? "", {
       platform: process.platform,
       runPowerShell: runWindowsPowerShell,
     })
   })
-  ipcMain.handle("kindmeat:choose-archive-directory", () =>
+  handle("kindmeat:choose-archive-directory", () =>
     choosePath(["openDirectory", "createDirectory"]),
   )
-  ipcMain.handle("kindmeat:choose-label-folder", () => choosePath(["openDirectory"]))
-  ipcMain.handle("kindmeat:choose-output-directory", () =>
-    choosePath(["openDirectory", "createDirectory"]),
-  )
-  ipcMain.handle("kindmeat:choose-inventory-workbook", async () => {
+  handle("kindmeat:choose-label-folder", () => choosePath(["openDirectory"]))
+  handle("kindmeat:choose-output-directory", () => choosePath(["openDirectory", "createDirectory"]))
+  handle("kindmeat:choose-inventory-workbook", async () => {
     const result = await dialog.showOpenDialog({
       filters: [{ extensions: ["xlsx"], name: "Excel 통합 문서" }],
       properties: ["openFile"],
     })
     return result.canceled ? null : (result.filePaths[0] ?? null)
   })
-  ipcMain.handle("kindmeat:choose-individual-label", async () => {
+  handle("kindmeat:choose-individual-label", async () => {
     const result = await dialog.showOpenDialog({
       filters: [{ extensions: ["lafx"], name: "Label Artist-II 라벨" }],
       properties: ["openFile"],
     })
     return result.canceled ? null : (result.filePaths[0] ?? null)
   })
-  ipcMain.handle("kindmeat:save-settings", async (_event, settings: DesktopSettings) => {
+  handle("kindmeat:save-settings", async (settings: DesktopSettings) => {
     const savedSettings = await writeDesktopSettings(settingsPath(), settings)
+    completedOutputPath = null
     applyWindowsStartupRegistration(
       process.platform,
       savedSettings.openAtLogin,
@@ -78,7 +106,8 @@ function registerHandlers() {
     )
     return snapshot()
   })
-  ipcMain.handle("kindmeat:run-validation", async (_event, rawRequest: unknown) => {
+  handle("kindmeat:run-validation", async (rawRequest: unknown) => {
+    completedOutputPath = null
     const request = parseDesktopValidationRequest(rawRequest)
     if (request === null) {
       return {
@@ -87,7 +116,21 @@ function registerHandlers() {
         reason: "invalid_request",
       }
     }
-    return runDesktopValidation(await readDesktopSettings(settingsPath()), request)
+    if (validationRunning) {
+      return {
+        kind: "blocked",
+        message: "다른 라벨 검증이 진행 중입니다. 완료된 뒤 다시 시도하세요.",
+        reason: "validation_in_progress",
+      }
+    }
+    validationRunning = true
+    try {
+      const result = await runDesktopValidation(await readDesktopSettings(settingsPath()), request)
+      completedOutputPath = result.kind === "completed" ? result.outputPath : null
+      return result
+    } finally {
+      validationRunning = false
+    }
   })
 }
 
@@ -107,11 +150,6 @@ async function loadDevelopmentQaBridge(): Promise<void> {
 
 async function createWindow() {
   const localRendererPath = path.join(currentDirectory, "../dist/index.html")
-  const localRendererUrl = pathToFileURL(localRendererPath).toString()
-  const developmentUrl = resolveDevelopmentRendererUrl(
-    process.env.KINDMEAT_DESKTOP_DEV_URL,
-    app.isPackaged,
-  )
   const window = new BrowserWindow({
     autoHideMenuBar: true,
     backgroundColor: "#F7F1E8",
@@ -149,16 +187,20 @@ async function createWindow() {
   }
 }
 
-app.whenReady().then(async () => {
-  registerHandlers()
-  await loadDevelopmentQaBridge()
-  await createWindow()
-  app.on("activate", async () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      await createWindow()
-    }
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  app.whenReady().then(async () => {
+    registerHandlers()
+    await loadDevelopmentQaBridge()
+    await createWindow()
+    app.on("activate", async () => {
+      if (BrowserWindow.getAllWindows().length === 0) {
+        await createWindow()
+      }
+    })
   })
-})
+}
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") {

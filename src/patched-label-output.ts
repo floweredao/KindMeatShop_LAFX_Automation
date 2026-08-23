@@ -48,6 +48,7 @@ export type PatchedLabelOutputError =
   | { readonly kind: "invalid_output_path" }
   | { readonly kind: "invalid_session_id" }
   | PatchedLabelPreparationError
+  | { readonly kind: "cross_volume_archive" }
   | { readonly kind: "output_failed" }
   | { readonly kind: "recovery_failed"; readonly recoveryPath: string }
   | { readonly kind: "rollback_failed"; readonly recoveryPath: string }
@@ -140,6 +141,7 @@ export async function writePatchedLabelDirectory(
   if (
     archiveRoot === outputRoot ||
     managedPaths.some((path) => pathsOverlap(sourceCanonical, path)) ||
+    [currentPath, temporaryPath, recoveryPath].some((path) => pathsOverlap(archiveRoot, path)) ||
     sourceUsesTransientName
   ) {
     return { ok: false, error: { kind: "invalid_output_path" } }

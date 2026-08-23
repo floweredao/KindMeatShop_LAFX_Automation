@@ -1,7 +1,7 @@
 # PROJECT KNOWLEDGE BASE
 
-**Generated:** 2026-08-17
-**Commit:** 00c99d7
+**Generated:** 2026-08-23
+**Commit:** 7e50582
 **Branch:** main
 
 ## OVERVIEW
@@ -95,6 +95,7 @@ components (20 named component exports).
 ```bash
 bun install --frozen-lockfile
 bun run check
+bun run audit
 bun test
 bun run test:desktop
 bun run typecheck
@@ -115,7 +116,8 @@ bun run package:windows
 
 ## NOTES
 
-- `bun run check` is the complete in-repository gate; no CI workflow is currently defined.
+- `bun run check` is the complete in-repository gate; `bun run audit` separately reports
+  dependency advisories and must be reviewed before release. No CI workflow is currently defined.
 - Windows x64 is the distribution target. macOS cannot verify the final Label Artist-II open/print handoff.
 - Renderer and Electron bundles land in ignored `apps/desktop/dist*`; installers land in `release/`.
 - `.omo/` is ignored and may contain local QA evidence; it is not product source.

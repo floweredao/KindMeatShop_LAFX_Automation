@@ -59,7 +59,7 @@ export function ReadinessStep({ detail, kind, label, state }: ReadinessStepProps
 export function ReadinessGroup({ children }: { readonly children: ReactNode }) {
   return (
     <section className="readiness-group" aria-labelledby="readiness-heading">
-      <h2 id="readiness-heading">데이터 소스 준비 상태</h2>
+      <h3 id="readiness-heading">데이터 소스 준비 상태</h3>
       <div className="readiness-steps">{children}</div>
     </section>
   )
