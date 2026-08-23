@@ -149,20 +149,21 @@ export function ValidationView({
         ) : null}
       </div>
 
+      <div className="validation-action">
+        <PrimaryActionButton disabled={actionDisabled} onClick={onRun} state={actionState} />
+        <p className="action-guidance">
+          {actionDisabled
+            ? "설정에서 필수 폴더와 수정 범위에 필요한 항목을 준비하세요."
+            : connected
+              ? mode === "individual"
+                ? "선택한 라벨 하나만 새 파일로 만듭니다."
+                : "폴더를 확인한 뒤 수정 가능한 라벨을 모두 새 파일로 만듭니다."
+              : "API 연결은 실행할 때 다시 확인합니다. 확인되지 않으면 원본을 바꾸지 않고 중단합니다."}
+        </p>
+      </div>
+
       <div className="validation-layout">
         <div className="validation-command">
-          <div className="primary-action-block">
-            <PrimaryActionButton disabled={actionDisabled} onClick={onRun} state={actionState} />
-            <p className="action-guidance">
-              {actionDisabled
-                ? "설정에서 필수 폴더와 수정 범위에 필요한 항목을 준비하세요."
-                : connected
-                  ? mode === "individual"
-                    ? "선택한 라벨 하나만 새 파일로 만듭니다."
-                    : "폴더를 확인한 뒤 수정 가능한 라벨을 모두 새 파일로 만듭니다."
-                  : "API 연결은 실행할 때 다시 확인합니다. 확인되지 않으면 원본을 바꾸지 않고 중단합니다."}
-            </p>
-          </div>
           {connected ? (
             <ConnectionBanner mode={connectionMode(connection)} />
           ) : (

@@ -80,6 +80,28 @@ describe("ProductApp", () => {
     ).toBeVisible()
   })
 
+  test("keeps_the_run_action_separate_from_the_readiness_panel", async () => {
+    const api = createDesktopApi({
+      connection: { kind: "blocked", reason: "unconfigured" },
+      settings: emptySettings,
+    })
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+
+    const runAction = await screen.findByRole("button", { name: "라벨 검증 및 수정" })
+    const readinessHeading = screen.getByRole("heading", { name: "데이터 소스 준비 상태" })
+    const actionBlock = runAction.closest(".validation-action")
+    const readinessPanel = readinessHeading.closest(".validation-command")
+
+    if (actionBlock === null || readinessPanel === null) {
+      throw new Error("Expected separate action and readiness containers")
+    }
+    expect(readinessPanel).not.toContainElement(runAction)
+    expect(
+      actionBlock.compareDocumentPosition(readinessPanel) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).not.toBe(0)
+  })
+
   test("navigates to settings, chooses all paths, and persists them", async () => {
     const user = userEvent.setup()
     const snapshot: DesktopSnapshot = {

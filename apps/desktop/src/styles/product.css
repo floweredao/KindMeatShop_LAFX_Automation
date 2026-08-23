@@ -94,12 +94,16 @@
   line-height: var(--line-caption);
 }
 
-.primary-action-block {
+.validation-action {
   display: grid;
   gap: var(--space-2);
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
 }
 
-.primary-action-block .primary-action {
+.validation-action .primary-action {
   width: 100%;
 }
 
