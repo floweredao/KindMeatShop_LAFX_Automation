@@ -6,6 +6,8 @@
 
 - Windows GitHub Actions checkout에서도 소스·설정 파일을 LF로 유지하도록 Git 속성을
   고정해, CRLF 자동 변환으로 Biome 검사가 오탐 실패하지 않게 했습니다.
+- Windows 패키징은 CI 환경에서도 electron-builder의 암묵적 publish를 명시적으로
+  금지하고, 검증·서명·해시 확인을 마친 release workflow만 GitHub 자산을 게시합니다.
 - 같은 XLSX 출력 파일을 동시에 게시해도 직렬화해 이전 세대를 잃지 않으며, 아카이브
   심볼릭 링크가 출력 루트 밖으로 빠져나가면 이동 전에 차단합니다. 라벨과 XLSX 원본은
   게시 직전에 크기·파일 정체성·SHA-256을 다시 확인해 준비 중 바뀐 원본으로 결과를

@@ -16,7 +16,7 @@
     "dev:desktop": "concurrently -k \"vite --strictPort --config apps/desktop/vite.config.ts\" \"wait-on http://127.0.0.1:5173 && cross-env KINDMEAT_DESKTOP_DEV_URL=http://127.0.0.1:5173 electron .\"",
     "lint": "biome check src tests scripts apps/desktop package.json tsconfig.json biome.json Version_History.md",
     "lint:fix": "biome check --write src tests scripts apps/desktop package.json tsconfig.json biome.json Version_History.md",
-    "package:windows": "bun run build:desktop && electron-builder --win nsis --x64 && bun run package:windows:archives",
+    "package:windows": "bun run build:desktop && electron-builder --win nsis --x64 --publish never && bun run package:windows:archives",
     "package:windows:archives": "bun scripts/package-windows-archives.ts",
     "qa:desktop:happy-path": "bun run build:desktop && bun build apps/desktop/qa/happy-path-bridge.ts --target=node --packages=external --external electron --format=esm --outfile .omo/qa/happy-path-bridge.mjs && bun build apps/desktop/qa/happy-path-electron.mjs --target=node --packages=external --format=esm --outfile .omo/qa/happy-path-electron.mjs && node .omo/qa/happy-path-electron.mjs",
     "qa:desktop:meatwatch": "bun run build:desktop && node apps/desktop/qa/meatwatch-connection-electron.mjs",
