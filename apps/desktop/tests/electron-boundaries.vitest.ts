@@ -1,7 +1,9 @@
 import { access, mkdir, mkdtemp, readdir, rename, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
+import { FuseV1Options } from "@electron/fuses"
 import { describe, expect, test } from "vitest"
+import { packagedFuseConfiguration } from "../../../scripts/harden-electron-fuses.mjs"
 import { parseDesktopValidationRequest, parseMeatWatchSystemId } from "../electron/ipc-contract.ts"
 import {
   isAllowedRendererNavigation,
@@ -20,6 +22,10 @@ import { resolveRendererRoute } from "../src/routing.ts"
 import { desktopConnectSource } from "../vite.config.ts"
 
 describe("Electron security boundaries", () => {
+  test("file renderer keeps the Electron privilege required to load its local bundle", () => {
+    expect(packagedFuseConfiguration[FuseV1Options.GrantFileProtocolExtraPrivileges]).toBe(true)
+  })
+
   test("connection IPC accepts only a trimmed system ID within the UI limit", () => {
     expect(parseMeatWatchSystemId(" draft2000 ")).toBe("draft2000")
     expect(parseMeatWatchSystemId("")).toBe("")

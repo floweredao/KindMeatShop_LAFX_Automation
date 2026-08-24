@@ -127,7 +127,7 @@ jobs:
             "EnableNodeCliInspectArguments is Disabled",
             "EnableEmbeddedAsarIntegrityValidation is Enabled",
             "OnlyLoadAppFromAsar is Enabled",
-            "GrantFileProtocolExtraPrivileges is Disabled"
+            "GrantFileProtocolExtraPrivileges is Enabled"
           )
           foreach ($line in $required) {
             if (-not $fuses.Contains($line)) {
