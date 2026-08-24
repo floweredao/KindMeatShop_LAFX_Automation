@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
-import { readFile } from "node:fs/promises"
 import { isAbsolute, resolve } from "node:path"
-import type { LabelFile } from "./label-inventory.ts"
+import { readRegularFileWithinLimit } from "./bounded-file-read.ts"
+import { type LabelFile, maximumLabelFileBytes } from "./label-inventory.ts"
 import type { LabelPatch } from "./label-patch.ts"
 import { auditLafxBytes, type LafxByteAuditManifest } from "./lafx-byte-audit.ts"
 import { editLafxCopy, editLafxDates } from "./lafx-copy-editor.ts"
@@ -22,6 +22,7 @@ export type PatchedLabelPreparationError =
   | { readonly kind: "no_labels" }
   | { readonly kind: "duplicate_label_path"; readonly relativePath: string }
   | { readonly kind: "duplicate_patch_path"; readonly relativePath: string }
+  | { readonly kind: "prepared_size_exceeded" }
   | { readonly kind: "unknown_patch_path"; readonly relativePath: string }
   | { readonly kind: "patch_mismatch"; readonly relativePath: string }
   | { readonly kind: "unsafe_label_path"; readonly relativePath: string }
@@ -46,6 +47,8 @@ export type PatchedLabelPreparationResult =
       readonly ok: true
     }
   | { readonly error: PatchedLabelPreparationError; readonly ok: false }
+
+export const maximumPreparedLabelBytes = 256 * 1024 * 1024
 
 function safeSourcePath(
   sourceRootPath: string,
@@ -99,26 +102,26 @@ export async function preparePatchedLabels(
 
   const failedFiles: PatchedLabelFileFailure[] = []
   const prepared: PreparedPatchedLabel[] = []
+  let preparedBytes = 0
   for (const label of input.labels) {
+    const patch = patchesByPath.get(label.relativePath)
+    if (patch === undefined) continue
+    if (label.size > maximumPreparedLabelBytes - preparedBytes) {
+      return { ok: false, error: { kind: "prepared_size_exceeded" } }
+    }
     const sourcePath = safeSourcePath(input.sourceRootPath, label)
     if (!sourcePath.ok) {
       return { ok: false, error: { kind: "unsafe_label_path", relativePath: label.relativePath } }
     }
-    let source: Buffer
-    try {
-      source = await readFile(sourcePath.path)
-    } catch (error) {
-      if (error instanceof Error) {
-        return { ok: false, error: { kind: "source_changed", relativePath: label.relativePath } }
-      }
-      throw error
+    const sourceRead = await readRegularFileWithinLimit(sourcePath.path, maximumLabelFileBytes)
+    if (!sourceRead.ok) {
+      return { ok: false, error: { kind: "source_changed", relativePath: label.relativePath } }
     }
+    const source = sourceRead.bytes
     const sha256 = createHash("sha256").update(source).digest("hex")
     if (source.byteLength !== label.size || sha256 !== label.sha256) {
       return { ok: false, error: { kind: "source_changed", relativePath: label.relativePath } }
     }
-    const patch = patchesByPath.get(label.relativePath)
-    if (patch === undefined) continue
     const edit =
       patch.values.kind === "dates"
         ? editLafxDates(source, patch.values)
@@ -159,6 +162,7 @@ export async function preparePatchedLabels(
       continue
     }
     prepared.push({ byteAudit, bytes: edit.bytes, relativePath: label.relativePath })
+    preparedBytes += edit.bytes.byteLength
   }
   prepared.sort((left, right) => left.relativePath.localeCompare(right.relativePath, "ko-KR"))
   failedFiles.sort((left, right) => left.relativePath.localeCompare(right.relativePath, "ko-KR"))

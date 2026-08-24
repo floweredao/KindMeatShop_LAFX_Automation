@@ -77,9 +77,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
       ? snapshot.connection.kind === "connected"
         ? "connected"
         : "api_required"
-      : snapshot.connection.kind === "connected"
-        ? "settings_required"
-        : "api_required"
+      : "settings_required"
 
   useEffect(() => {
     if (result === null) {
@@ -284,6 +282,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
           onModeChange={changeValidationMode}
           onOpenSplitLabelFolders={openSplitLabelFolders}
           onRun={runValidation}
+          onStartNewRun={resetValidation}
           result={result}
           settings={snapshot.settings}
           splitFolderFeedback={splitFolderFeedback}

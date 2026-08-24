@@ -196,9 +196,16 @@ try {
 
   const keyboardPage = await browser.newPage({ viewport: { height: 800, width: 1280 } })
   await openProductPage(keyboardPage, targetUrl, "라벨 검증")
-  await keyboardPage.keyboard.press("Tab")
-  await keyboardPage.keyboard.press("Tab")
-  await keyboardPage.getByRole("button", { name: "설정" }).focus()
+  const settingsNavigation = keyboardPage.getByRole("button", { name: "설정" })
+  for (let index = 0; index < 4; index += 1) {
+    await keyboardPage.keyboard.press("Tab")
+    if (await settingsNavigation.evaluate((node) => node === document.activeElement)) {
+      break
+    }
+  }
+  if (!(await settingsNavigation.evaluate((node) => node === document.activeElement))) {
+    throw new Error("Tab order did not reach Settings navigation")
+  }
   await keyboardPage.screenshot({
     path: `${evidenceDirectory}/navigation-focus.png`,
     timeout: screenshotTimeout,
@@ -210,7 +217,12 @@ try {
   })
   const bulkMode = keyboardPage.getByRole("radio", { name: /전체 라벨 수정/ })
   const individualMode = keyboardPage.getByRole("radio", { name: /개별 라벨 수정/ })
-  await bulkMode.focus()
+  await keyboardPage.keyboard.press("Shift+Tab")
+  await keyboardPage.keyboard.press("Tab")
+  await keyboardPage.keyboard.press("Tab")
+  if (!(await bulkMode.evaluate((node) => node === document.activeElement))) {
+    throw new Error("Tab order did not reach bulk validation mode")
+  }
   await keyboardPage.keyboard.press("ArrowRight")
   if (
     !(await individualMode.isChecked()) ||

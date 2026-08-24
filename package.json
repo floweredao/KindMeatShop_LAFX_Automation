@@ -1,6 +1,6 @@
 {
   "name": "kind-meat-shop",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "main": "apps/desktop/dist-electron/main.mjs",
@@ -11,9 +11,9 @@
     "build:desktop:electron": "bun build apps/desktop/electron/main.ts --target=node --packages=external --external electron --format=esm --outfile apps/desktop/dist-electron/main.mjs && bun build apps/desktop/electron/preload.ts --target=node --packages=external --external electron --format=cjs --outfile apps/desktop/dist-electron/preload.cjs",
     "build:desktop:renderer": "vite build --config apps/desktop/vite.config.ts",
     "audit": "bun audit",
-    "check": "bun run lint && bun run typecheck && bun run typecheck:desktop && bun test && bun run test:desktop",
+    "check": "bun run test && bun run test:desktop && bun run lint && bun run typecheck && bun run typecheck:desktop",
     "desktop": "bun run build:desktop && electron .",
-    "dev:desktop": "concurrently -k \"vite --config apps/desktop/vite.config.ts\" \"wait-on http://127.0.0.1:5173 && cross-env KINDMEAT_DESKTOP_DEV_URL=http://127.0.0.1:5173 electron .\"",
+    "dev:desktop": "concurrently -k \"vite --strictPort --config apps/desktop/vite.config.ts\" \"wait-on http://127.0.0.1:5173 && cross-env KINDMEAT_DESKTOP_DEV_URL=http://127.0.0.1:5173 electron .\"",
     "lint": "biome check src tests scripts apps/desktop package.json tsconfig.json biome.json Version_History.md",
     "lint:fix": "biome check --write src tests scripts apps/desktop package.json tsconfig.json biome.json Version_History.md",
     "package:windows": "bun run build:desktop && electron-builder --win nsis --x64 && bun run package:windows:archives",
@@ -21,7 +21,7 @@
     "qa:desktop:happy-path": "bun run build:desktop && bun build apps/desktop/qa/happy-path-bridge.ts --target=node --packages=external --external electron --format=esm --outfile .omo/qa/happy-path-bridge.mjs && bun build apps/desktop/qa/happy-path-electron.mjs --target=node --packages=external --format=esm --outfile .omo/qa/happy-path-electron.mjs && node .omo/qa/happy-path-electron.mjs",
     "qa:desktop:meatwatch": "bun run build:desktop && node apps/desktop/qa/meatwatch-connection-electron.mjs",
     "qa:meatwatch:official": "bun apps/desktop/qa/meatwatch-official-probe.ts",
-    "test": "bun test",
+    "test": "bun test --max-concurrency=1 --only-failures --parallel=1 --timeout=15000",
     "test:desktop": "vitest run --config apps/desktop/vitest.config.ts",
     "typecheck": "tsc --noEmit",
     "typecheck:desktop": "tsc -p apps/desktop/tsconfig.renderer.json && tsc -p apps/desktop/tsconfig.electron.json"
@@ -33,6 +33,7 @@
       "nsis": "1.2.1"
     },
     "asar": true,
+    "afterPack": "scripts/harden-electron-fuses.mjs",
     "files": [
       "apps/desktop/dist/**",
       "apps/desktop/dist-electron/**",
@@ -64,7 +65,11 @@
     "react-dom": "^19.2.8",
     "zod": "^4.4.3"
   },
+  "overrides": {
+    "uuid": "11.1.1"
+  },
   "devDependencies": {
+    "@electron/fuses": "2.1.3",
     "@biomejs/biome": "^2.5.6",
     "@playwright/test": "^1.62.0",
     "@testing-library/jest-dom": "^7.0.0",

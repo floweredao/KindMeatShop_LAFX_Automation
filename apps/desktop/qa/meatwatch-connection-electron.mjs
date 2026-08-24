@@ -40,7 +40,30 @@ async function runCase({ name, settingsExpectedText, systemId, validationExpecte
     const window = await desktopApp.firstWindow()
     await window.getByRole("heading", { level: 1, name: "라벨 검증" }).waitFor()
     await window.getByText(validationExpectedText).waitFor()
-    await window.getByRole("button", { name: "설정" }).click()
+    const settingsNavigation = window.getByRole("button", { name: "설정" })
+    await settingsNavigation.evaluate((element) => {
+      delete document.documentElement.dataset.qaNavSettled
+      const finish = () => {
+        element.removeEventListener("transitionend", onTransitionEnd)
+        document.documentElement.dataset.qaNavSettled = "true"
+      }
+      const onTransitionEnd = (event) => {
+        if (event.propertyName === "background-color") {
+          finish()
+        }
+      }
+      element.addEventListener("transitionend", onTransitionEnd)
+      window.requestAnimationFrame(() => {
+        const durations = getComputedStyle(element)
+          .transitionDuration.split(",")
+          .map((duration) => Number.parseFloat(duration))
+        if (durations.every((duration) => duration === 0)) {
+          finish()
+        }
+      })
+    })
+    await settingsNavigation.click()
+    await window.locator('html[data-qa-nav-settled="true"]').waitFor({ timeout: 1_000 })
     await window.getByRole("heading", { level: 1, name: "설정" }).waitFor()
     await window.getByText(settingsExpectedText).waitFor()
     await window.screenshot({

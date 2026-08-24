@@ -180,7 +180,10 @@ export function SettingsView({
               type="password"
               value={settings.meatWatchSystemId}
             />
-            <small>MeatWatch 오픈서비스 신청 화면에서 등록한 시스템 ID를 입력하세요.</small>
+            <small>
+              MeatWatch 오픈서비스 신청 화면에서 등록한{" "}
+              <span className="semantic-nowrap">시스템 ID</span>를 입력하세요.
+            </small>
           </div>
           <ConnectionBanner mode={connectionMode(connection)} />
           <button

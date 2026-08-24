@@ -52,6 +52,10 @@
 - 새 출력 게시나 이전 출력 보관이 실패하면 직전 출력을 되돌립니다. 이전 실행의 임시·복구 흔적은 임의 삭제하지 않고 경로를 알린 뒤 중단합니다.
 - 원본과 출력의 실제 경로를 확인해 어느 한쪽이 다른 쪽 안에 있으면 시작하지 않습니다.
 - 손상되거나 과도하게 압축된 XLSX가 메모리를 고갈시키지 않도록 입력 크기와 압축 해제 한도를 적용합니다.
+- 라벨 폴더의 깊이·항목 수·파일 수·파일별 크기·전체 크기와 준비된 출력의 전체 크기를
+  제한하고, 파일 handle이 읽는 동안 원본 정체성이 바뀌면 중단합니다.
+- 설정 경로는 Electron main process의 파일 선택 창으로 고른 값만 새로 저장할 수 있으며,
+  packaged renderer는 외부 HTTP·WebSocket 연결을 할 수 없습니다.
 - 실매장 XLSX, LAFX, MeatWatch 시스템 ID, EXE와 배포 ZIP은 Git에 포함하지 않습니다.
 
 `.lafx`는 공개 쓰기 사양이 없는 공급사 바이너리 형식입니다. 이 프로젝트는 검증된 텍스트 위치만 제한적으로 수정하며 Label Artist-II 전체 기능을 대체하지 않습니다.
@@ -109,6 +113,12 @@ bun run desktop
 bun run check
 ```
 
+잠금 파일에 알려진 의존성 취약점이 없는지 확인합니다.
+
+```bash
+bun run audit
+```
+
 Windows x64 NSIS 설치 파일을 생성합니다.
 
 ```bash
@@ -116,6 +126,9 @@ bun run package:windows
 ```
 
 생성물은 `release/`에 만들어지며 Git에서 제외됩니다.
+공식 릴리스 게시에는 GitHub가 검증한 서명 tag와
+`WINDOWS_CERTIFICATE_BASE64`, `WINDOWS_CERTIFICATE_PASSWORD` 저장소 secret이 필요합니다.
+세부 검증 절차는 [`docs/WINDOWS_RELEASE_VERIFICATION.md`](docs/WINDOWS_RELEASE_VERIFICATION.md)에 있습니다.
 
 ## 주요 명령
 

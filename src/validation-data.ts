@@ -8,7 +8,6 @@ import type {
   MeatWatchLookupError,
   SlaughterPeriod,
 } from "./meatwatch-gateway.ts"
-import { readFileSha256 } from "./source-integrity.ts"
 import type { InventoryWorkbookError } from "./xlsx-reader.ts"
 import { readInventoryWorkbook } from "./xlsx-reader.ts"
 
@@ -34,20 +33,13 @@ export async function readStandardLabelData(
   inventoryWorkbook: string,
   labels: readonly LabelFile[],
 ): Promise<StandardLabelDataResult> {
-  const inventoryHash = await readFileSha256(inventoryWorkbook)
-  if (inventoryHash === null) {
-    return {
-      ok: false,
-      error: { cause: { kind: "unreadable_workbook" }, kind: "inventory_workbook_failed" },
-    }
-  }
   const inventory = await readInventoryWorkbook(inventoryWorkbook)
   if (!inventory.ok) {
     return { ok: false, error: { cause: inventory.error, kind: "inventory_workbook_failed" } }
   }
   const matching = matchLabelsToInventory(labels, inventory.rows)
   return matching.ok
-    ? { inventoryHash, matching, ok: true }
+    ? { inventoryHash: inventory.sha256, matching, ok: true }
     : { ok: false, error: { cause: matching.error, kind: "label_matching_failed" } }
 }
 

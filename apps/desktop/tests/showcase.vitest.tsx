@@ -5,7 +5,7 @@ import { describe, expect, test } from "vitest"
 import { PrimitiveShowcase } from "../src/showcase/PrimitiveShowcase.tsx"
 
 describe("PrimitiveShowcase", () => {
-  test("documents every action and operational feedback state", async () => {
+  test("documents action and operational feedback states", async () => {
     const user = userEvent.setup()
     render(<PrimitiveShowcase />)
 
@@ -50,7 +50,11 @@ describe("PrimitiveShowcase", () => {
     expect(screen.getByRole("radio", { name: /전체 라벨 수정/ })).toBeChecked()
     expect(screen.getByRole("heading", { name: "이번 작업 파일 내역" })).toBeVisible()
     expect(screen.getAllByText("돼지고기/수입삼겹살500g(구이용).lafx")).toHaveLength(2)
+  })
 
+  test("documents dialog and toast interactions", async () => {
+    const user = userEvent.setup()
+    render(<PrimitiveShowcase />)
     const firstNoticeRow = screen
       .getByText(
         (_, element) =>
@@ -84,5 +88,5 @@ describe("PrimitiveShowcase", () => {
     await user.click(firstToastDismissButton)
     expect(screen.getAllByRole("button", { name: "알림 닫기" })).toHaveLength(1)
     expect(screen.getByText("알림을 닫았습니다")).toBeInTheDocument()
-  }, 10_000)
+  })
 })

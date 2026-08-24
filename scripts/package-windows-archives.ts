@@ -1,10 +1,15 @@
 import { createHash } from "node:crypto"
 import { createReadStream, createWriteStream } from "node:fs"
-import { readdir, readFile, rm } from "node:fs/promises"
-import { basename, join, relative, sep } from "node:path"
+import { readFile, rm } from "node:fs/promises"
+import { basename, join } from "node:path"
 import { pipeline } from "node:stream/promises"
 import JSZip from "jszip"
 import { z } from "zod"
+import {
+  collectVerifiedArchiveFiles,
+  inspectVerifiedArchiveFile,
+  verifiedArchiveFileStream,
+} from "./archive-input-safety.ts"
 
 const PROGRAM_NAME = "KindMeatShop-LAFX-Automation" as const
 const PLATFORM_NAME = "Windows-x64" as const
@@ -35,19 +40,6 @@ export function parseReleaseVersion(value: unknown): ReleaseVersion {
   return ReleaseVersionSchema.parse(value)
 }
 
-async function collectFiles(root: string, directory = root): Promise<readonly string[]> {
-  const entries = await readdir(directory, { withFileTypes: true })
-  const paths = await Promise.all(
-    entries
-      .toSorted((left, right) => left.name.localeCompare(right.name))
-      .map(async (entry) => {
-        const path = join(directory, entry.name)
-        return entry.isDirectory() ? collectFiles(root, path) : [path]
-      }),
-  )
-  return paths.flat()
-}
-
 async function writeZip(zip: JSZip, outputPath: string): Promise<void> {
   await rm(outputPath, { force: true })
   await pipeline(
@@ -61,9 +53,9 @@ async function writeZip(zip: JSZip, outputPath: string): Promise<void> {
 }
 
 async function sha256(path: string): Promise<string> {
-  return createHash("sha256")
-    .update(await readFile(path))
-    .digest("hex")
+  const hash = createHash("sha256")
+  await pipeline(createReadStream(path), hash)
+  return hash.digest("hex")
 }
 
 export async function createWindowsReleaseArchives(
@@ -74,15 +66,18 @@ export async function createWindowsReleaseArchives(
   const portableArchive = join(options.releaseDirectory, `${releaseBaseName}-Portable.zip`)
 
   const installerZip = new JSZip()
-  installerZip.file(`${releaseBaseName}-Setup.exe`, createReadStream(options.installerPath))
+  const installerFile = await inspectVerifiedArchiveFile(
+    options.installerPath,
+    `${releaseBaseName}-Setup.exe`,
+  )
+  installerZip.file(installerFile.archiveName, verifiedArchiveFileStream(installerFile))
   await writeZip(installerZip, installerArchive)
 
   const portableRoot = `${releaseBaseName}-Portable`
   const portableZip = new JSZip()
   portableZip.file(`${portableRoot}/`, null, { dir: true })
-  for (const path of await collectFiles(options.portableDirectory)) {
-    const archivePath = relative(options.portableDirectory, path).split(sep).join("/")
-    portableZip.file(`${portableRoot}/${archivePath}`, createReadStream(path))
+  for (const file of await collectVerifiedArchiveFiles(options.portableDirectory)) {
+    portableZip.file(`${portableRoot}/${file.archiveName}`, verifiedArchiveFileStream(file))
   }
   await writeZip(portableZip, portableArchive)
 

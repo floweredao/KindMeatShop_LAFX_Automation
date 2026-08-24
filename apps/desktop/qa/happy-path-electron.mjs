@@ -81,9 +81,9 @@ function allowedByteDiff(source, output, edits) {
 
 async function captureState(window, name) {
   for (const viewport of [
+    { height: 800, width: 375 },
+    { height: 800, width: 768 },
     { height: 800, width: 1280 },
-    { height: 900, width: 1600 },
-    { height: 800, width: 960 },
   ]) {
     await window.setViewportSize(viewport)
     await window.mouse.move(viewport.width - 8, 8)
@@ -252,9 +252,11 @@ try {
       individualResult.modifiedFiles[0] === coldLabel,
     "Individual cold session did not modify exactly the chosen label",
   )
-  await window.screenshot({
+  await window.locator(".main-content").evaluate((element) => {
+    element.scrollTop = 0
+  })
+  await window.locator(".validation-workbench").screenshot({
     path: path.join(refrigeratedEvidenceDirectory, "desktop-green.png"),
-    fullPage: true,
     timeout: 60_000,
   })
 

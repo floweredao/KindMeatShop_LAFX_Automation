@@ -28,6 +28,7 @@ type ValidationViewProps = {
   readonly onModeChange: (mode: ValidationMode) => void
   readonly onOpenSplitLabelFolders: () => void
   readonly onRun: () => void
+  readonly onStartNewRun: () => void
   readonly result: DesktopValidationResult | null
   readonly settings: DesktopSettings
   readonly splitFolderFeedback: {
@@ -53,18 +54,18 @@ export function ValidationView({
   onModeChange,
   onOpenSplitLabelFolders,
   onRun,
+  onStartNewRun,
   result,
   settings,
   splitFolderFeedback,
   splitFoldersOpening,
 }: ValidationViewProps) {
   const connected = connection.kind === "connected"
+  const archiveReady = settings.archiveDirectory.trim() !== ""
   const individualCold =
     mode === "individual" && isColdStorageLabelPath(settings.labelFolder, individualLabelPath)
   const coreReady =
-    settings.archiveDirectory.trim() !== "" &&
-    settings.labelFolder.trim() !== "" &&
-    settings.outputDirectory.trim() !== ""
+    archiveReady && settings.labelFolder.trim() !== "" && settings.outputDirectory.trim() !== ""
   const individualReady = mode === "bulk" || individualLabelPath.trim() !== ""
   const bulkWorkbookOptional =
     mode === "bulk" &&
@@ -78,6 +79,7 @@ export function ValidationView({
   const validationRunning = actionState === "loading"
   const actionDisabled = !coreReady || !individualReady || !standardSourcesReady || !listReady
   const completed = result?.kind === "completed" ? result : null
+  const blocked = result?.kind === "blocked"
   const fullyModifiedCount =
     completed === null ? 0 : completed.modifiedFiles.length - completed.dateOnlyLabels.length
   const outputFoldersReady = (completed?.outputPath?.trim().length ?? 0) > 0
@@ -92,6 +94,15 @@ export function ValidationView({
           원본 라벨은 읽기만 하고, 선택한 범위의 날짜와 이력번호만 바꾼 새 파일을 만듭니다.
         </p>
       </header>
+      <p className="sr-only" role="status" aria-atomic="true">
+        {actionState === "success"
+          ? "라벨 검증과 수정이 완료되었습니다."
+          : actionState === "error"
+            ? "라벨 검증을 완료하지 못했습니다."
+            : actionState === "loading"
+              ? "라벨 검증을 시작했습니다."
+              : ""}
+      </p>
 
       <section className="validation-workbench" aria-labelledby="validation-workbench-title">
         <header className="validation-workbench-header">
@@ -116,7 +127,9 @@ export function ValidationView({
           <PrimaryActionButton disabled={actionDisabled} onClick={onRun} state={actionState} />
           <p className="action-guidance">
             {actionDisabled
-              ? "설정에서 필수 폴더와 수정 범위에 필요한 항목을 준비하세요."
+              ? archiveReady
+                ? "설정에서 필수 폴더와 수정 범위에 필요한 항목을 준비하세요."
+                : "설정에서 아카이브 폴더를 선택하세요."
               : connected
                 ? mode === "individual"
                   ? "선택한 라벨 하나만 새 파일로 만듭니다."
@@ -157,6 +170,12 @@ export function ValidationView({
               state={settings.outputDirectory ? pathState : "required"}
             />
             <ReadinessStep
+              detail={settings.archiveDirectory || "설정에서 아카이브 폴더를 선택하세요"}
+              kind="folder"
+              label="아카이브 폴더"
+              state={archiveReady ? pathState : "required"}
+            />
+            <ReadinessStep
               detail={
                 connected
                   ? "라벨에 적힌 이력번호를 승인된 API로 확인합니다"
@@ -188,13 +207,20 @@ export function ValidationView({
               <p>
                 {actionState === "loading"
                   ? "라벨 파일을 확인하고 있습니다."
-                  : "아직 실행한 작업이 없습니다."}
+                  : blocked
+                    ? "작업이 중단되었습니다. 안내를 확인한 뒤 다시 실행하세요."
+                    : "아직 실행한 작업이 없습니다."}
               </p>
             ) : (
               <p>아래 요약과 파일별 상세 내역에서 결과를 확인하세요.</p>
             )}
           </div>
           <div className="split-folder-action">
+            {completed ? (
+              <button className="secondary-button" onClick={onStartNewRun} type="button">
+                새 검증 시작
+              </button>
+            ) : null}
             <button
               className="secondary-button split-folder-button"
               disabled={!outputFoldersReady || validationRunning || splitFoldersOpening}

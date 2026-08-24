@@ -1,4 +1,5 @@
-import { expect, test } from "bun:test"
+import { expect, spyOn, test } from "bun:test"
+import * as fsPromises from "node:fs/promises"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -131,9 +132,88 @@ test("xlsx_reader_rejects_a_sparse_sheet_whose_declared_cell_range_exceeds_the_b
   )
 
   await withWorkbook(bytes, async (path) => {
-    expect(await readInventoryWorkbook(path)).toEqual({
-      ok: false,
-      error: { kind: "unreadable_workbook" },
-    })
+    const OriginalWorkbook = ExcelJS.Workbook
+    let constructorCalls = 0
+    class TrackedWorkbook extends OriginalWorkbook {
+      constructor() {
+        super()
+        constructorCalls += 1
+      }
+    }
+    ExcelJS.Workbook = TrackedWorkbook
+    try {
+      expect(await readInventoryWorkbook(path)).toEqual({
+        ok: false,
+        error: { kind: "unreadable_workbook" },
+      })
+      expect(constructorCalls).toBe(0)
+    } finally {
+      ExcelJS.Workbook = OriginalWorkbook
+    }
+  })
+})
+
+test("xlsx_reader_accepts_large_non_cell_references_in_an_ordinary_inventory_sheet", async () => {
+  const workbook = new ExcelJS.Workbook()
+  const sheet = workbook.addWorksheet("이력번호")
+  sheet.addRow(["품목", "상품명", "원산지", "이력번호", "계산값"])
+  sheet.addRow(["수입 돼지고기", "항정살", "칠레산", 915047900063])
+  sheet.getCell("B2").dataValidation = {
+    allowBlank: true,
+    formulae: ['"항정살,삼겹살"'],
+    type: "list",
+  }
+  sheet.autoFilter = "A1:D1048576"
+  sheet.getCell("E2").value = { formula: "SUM(D2:D200000)", result: 0 }
+
+  const archive = await JSZip.loadAsync(new Uint8Array(await workbook.xlsx.writeBuffer()))
+  const worksheet = archive.file("xl/worksheets/sheet1.xml")
+  if (worksheet === null) {
+    throw new Error("Expected worksheet XML")
+  }
+  archive.file(
+    "xl/worksheets/sheet1.xml",
+    (await worksheet.async("string")).replace('sqref="B2"', 'sqref="B2:B1048576"'),
+  )
+
+  await withWorkbook(await archive.generateAsync({ type: "uint8array" }), async (path) => {
+    const result = await readInventoryWorkbook(path)
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.rows).toHaveLength(1)
+    }
+  })
+})
+
+test("xlsx_reader_does_not_read_a_workbook_that_grows_after_the_metadata_check", async () => {
+  const workbook = new ExcelJS.Workbook()
+  const sheet = workbook.addWorksheet("이력번호")
+  sheet.addRow(["품목", "상품명", "원산지", "이력번호"])
+  sheet.addRow(["수입 돼지고기", "항정살", "칠레산", 915047900063])
+
+  await withWorkbook(new Uint8Array(await workbook.xlsx.writeBuffer()), async (path) => {
+    const originalStat = fsPromises.stat
+    let expanded = false
+    const statSpy = spyOn(fsPromises, "stat").mockImplementation((async (
+      target: Parameters<typeof fsPromises.stat>[0],
+    ) => {
+      const metadata = await originalStat(target)
+      if (!expanded && String(target) === path) {
+        expanded = true
+        await fsPromises.truncate(path, 20 * 1024 * 1024 + 1)
+      }
+      return metadata
+    }) as typeof fsPromises.stat)
+    const readFileSpy = spyOn(fsPromises, "readFile")
+    try {
+      expect(await readInventoryWorkbook(path)).toEqual({
+        ok: false,
+        error: { kind: "unreadable_workbook" },
+      })
+      expect(readFileSpy).not.toHaveBeenCalled()
+    } finally {
+      readFileSpy.mockRestore()
+      statSpy.mockRestore()
+    }
   })
 })

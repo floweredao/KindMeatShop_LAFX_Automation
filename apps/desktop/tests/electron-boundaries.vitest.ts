@@ -1,4 +1,4 @@
-import { access, mkdir, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/promises"
+import { access, mkdir, mkdtemp, readdir, rename, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { describe, expect, test } from "vitest"
@@ -9,6 +9,7 @@ import {
   resolveDevelopmentQaBridgePath,
   resolveDevelopmentRendererUrl,
 } from "../electron/security-policy.ts"
+import { settingsPathsAreApproved } from "../electron/settings-path-approval.ts"
 import {
   emptyDesktopSettings,
   readDesktopSettings,
@@ -16,6 +17,7 @@ import {
 } from "../electron/settings-store.ts"
 import { applyWindowsStartupRegistration } from "../electron/startup-registration.ts"
 import { resolveRendererRoute } from "../src/routing.ts"
+import { desktopConnectSource } from "../vite.config.ts"
 
 describe("Electron security boundaries", () => {
   test("connection IPC accepts only a trimmed system ID within the UI limit", () => {
@@ -46,6 +48,9 @@ describe("Electron security boundaries", () => {
       }),
     ).toEqual({ labelPath: "C:\\Labels\\냉장\\등심.lafx", mode: "individual" })
     expect(parseDesktopValidationRequest({ labelPath: "", mode: "individual" })).toBeNull()
+    expect(
+      parseDesktopValidationRequest({ labelPath: "labels/냉장/등심.lafx", mode: "individual" }),
+    ).toBeNull()
     expect(
       parseDesktopValidationRequest({
         excludedLabelPaths: [],
@@ -87,6 +92,14 @@ describe("Electron security boundaries", () => {
     expect(
       parseDesktopValidationRequest({
         excludedLabelPaths: [],
+        listedLabelFolder: "labels",
+        listedLabelPaths: [],
+        mode: "bulk",
+      }),
+    ).toBeNull()
+    expect(
+      parseDesktopValidationRequest({
+        excludedLabelPaths: [],
         extra: true,
         listedLabelFolder: "C:\\KindMeat\\Labels",
         listedLabelPaths: [],
@@ -96,12 +109,90 @@ describe("Electron security boundaries", () => {
     expect(parseDesktopValidationRequest(null)).toBeNull()
   })
 
+  test("validation IPC rejects oversized path strings and label collections", () => {
+    const excessivePaths = Array.from(
+      { length: 513 },
+      (_, index) => `돼지고기/부위${index}500g.lafx`,
+    )
+    expect(
+      parseDesktopValidationRequest({
+        excludedLabelPaths: [],
+        listedLabelFolder: "C".repeat(4097),
+        listedLabelPaths: [],
+        mode: "bulk",
+      }),
+    ).toBeNull()
+    expect(
+      parseDesktopValidationRequest({
+        excludedLabelPaths: [],
+        listedLabelFolder: "C:\\KindMeat\\Labels",
+        listedLabelPaths: excessivePaths,
+        mode: "bulk",
+      }),
+    ).toBeNull()
+    expect(
+      parseDesktopValidationRequest({
+        labelPath: `C:\\${"a".repeat(4097)}.lafx`,
+        mode: "individual",
+      }),
+    ).toBeNull()
+  })
+
   test("packaged builds and remote development URLs always use the local renderer", () => {
     expect(resolveDevelopmentRendererUrl("https://attacker.example/app", true)).toBeNull()
     expect(resolveDevelopmentRendererUrl("http://127.0.0.1:5173", true)).toBeNull()
     expect(resolveDevelopmentRendererUrl("https://127.0.0.1:5173", false)).toBeNull()
     expect(resolveDevelopmentRendererUrl("http://user@localhost:5173", false)).toBeNull()
     expect(resolveDevelopmentRendererUrl("not a url", false)).toBeNull()
+  })
+
+  test("production CSP denies renderer connections while development stays local-only", () => {
+    expect(desktopConnectSource(false)).toBe("'none'")
+    expect(desktopConnectSource(true)).toBe(
+      "'self' http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*",
+    )
+  })
+
+  test("settings reject path changes that did not come from a main-process dialog", () => {
+    const current = {
+      ...emptyDesktopSettings,
+      labelFolder: "C:\\KindMeat\\Labels",
+    }
+    const unchanged = {
+      ...current,
+      meatWatchSystemId: "draft2000",
+    }
+    const selected = {
+      ...unchanged,
+      outputDirectory: "C:\\KindMeat\\Output",
+    }
+    const forged = {
+      ...selected,
+      archiveDirectory: "C:\\Windows\\System32",
+    }
+
+    expect(settingsPathsAreApproved(current, unchanged, new Map())).toBe(true)
+    expect(
+      settingsPathsAreApproved(
+        current,
+        selected,
+        new Map([["outputDirectory", "C:\\KindMeat\\Output"]]),
+      ),
+    ).toBe(true)
+    expect(
+      settingsPathsAreApproved(
+        current,
+        forged,
+        new Map([["outputDirectory", "C:\\KindMeat\\Output"]]),
+      ),
+    ).toBe(false)
+    expect(
+      settingsPathsAreApproved(
+        current,
+        selected,
+        new Map([["archiveDirectory", "C:\\KindMeat\\Output"]]),
+      ),
+    ).toBe(false)
   })
 
   test("unpackaged development accepts only credential-free loopback HTTP", () => {
@@ -271,6 +362,78 @@ describe("desktop settings persistence", () => {
 
       await writeFile(settingsPath, "{not-json", "utf8")
       await expect(readDesktopSettings(settingsPath)).rejects.toBeInstanceOf(SyntaxError)
+    } finally {
+      await rm(directory, { force: true, recursive: true })
+    }
+  })
+
+  test("concurrent settings saves serialize without losing either transaction", async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), "kindmeat-settings-concurrent-"))
+    const settingsPath = path.join(directory, "settings.json")
+    const first = {
+      archiveDirectory: "C:\\KindMeat\\Archive-A",
+      inventoryWorkbook: "C:\\KindMeat\\inventory-a.xlsx",
+      labelFolder: "C:\\KindMeat\\Labels-A",
+      meatWatchSystemId: "shop-a",
+      openAtLogin: true,
+      outputDirectory: "C:\\KindMeat\\Output-A",
+    }
+    const second = {
+      archiveDirectory: "C:\\KindMeat\\Archive-B",
+      inventoryWorkbook: "C:\\KindMeat\\inventory-b.xlsx",
+      labelFolder: "C:\\KindMeat\\Labels-B",
+      meatWatchSystemId: "shop-b",
+      openAtLogin: false,
+      outputDirectory: "C:\\KindMeat\\Output-B",
+    }
+
+    try {
+      const results = await Promise.allSettled([
+        writeDesktopSettings(settingsPath, first),
+        writeDesktopSettings(settingsPath, second),
+      ])
+
+      expect(results.map((result) => result.status)).toEqual(["fulfilled", "fulfilled"])
+      const persisted = await readDesktopSettings(settingsPath)
+      expect([first, second]).toContainEqual(persisted)
+      expect((await readdir(directory)).filter((entry) => entry.endsWith(".tmp"))).toEqual([])
+      await expect(access(`${settingsPath}.tmp`)).rejects.toMatchObject({ code: "ENOENT" })
+      await expect(access(`${settingsPath}.bak`)).rejects.toMatchObject({ code: "ENOENT" })
+    } finally {
+      await rm(directory, { force: true, recursive: true })
+    }
+  })
+
+  test("settings persistence rejects oversized renderer path strings", async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), "kindmeat-settings-budget-"))
+    const settingsPath = path.join(directory, "settings.json")
+    try {
+      await expect(
+        writeDesktopSettings(settingsPath, {
+          archiveDirectory: "C:\\KindMeat\\Archive",
+          inventoryWorkbook: "C:\\KindMeat\\inventory.xlsx",
+          labelFolder: "x".repeat(4097),
+          meatWatchSystemId: "shop-a",
+          openAtLogin: false,
+          outputDirectory: "C:\\KindMeat\\Output",
+        }),
+      ).rejects.toThrow()
+    } finally {
+      await rm(directory, { force: true, recursive: true })
+    }
+  })
+
+  test("settings reject oversized reads and atomically replace corrupt content", async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), "kindmeat-settings-repair-"))
+    const settingsPath = path.join(directory, "settings.json")
+    try {
+      await writeFile(settingsPath, Buffer.alloc(64 * 1024 + 1))
+      await expect(readDesktopSettings(settingsPath)).rejects.toThrow()
+      await writeFile(settingsPath, "{not-json")
+      await expect(writeDesktopSettings(settingsPath, emptyDesktopSettings)).resolves.toEqual(
+        emptyDesktopSettings,
+      )
+      await expect(readDesktopSettings(settingsPath)).resolves.toEqual(emptyDesktopSettings)
     } finally {
       await rm(directory, { force: true, recursive: true })
     }

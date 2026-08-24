@@ -1,6 +1,11 @@
 import { resolve, win32 } from "node:path"
 import { Temporal } from "@js-temporal/polyfill"
 import {
+  maximumLabelFiles,
+  maximumLabelFolderBytes,
+  maximumLabelFolderEntries,
+} from "../../../src/label-inventory.ts"
+import {
   createMeatWatchRestGateway,
   type MeatWatchFetch,
   type MeatWatchGateway,
@@ -73,6 +78,16 @@ export function errorMessage(error: ValidationSessionError): string {
           return `라벨 폴더에 지원하지 않는 항목이 있습니다: ${error.cause.relativePath}`
         case "label_file_too_large":
           return `라벨 파일이 허용 크기(64MB)를 초과합니다: ${error.cause.relativePath}`
+        case "label_file_changed":
+          return `라벨 파일이 읽는 중 변경되었습니다: ${error.cause.relativePath}`
+        case "folder_too_deep":
+          return `라벨 폴더 단계가 너무 깊습니다: ${error.cause.relativePath}`
+        case "too_many_entries":
+          return `라벨 폴더의 파일과 하위 폴더가 ${maximumLabelFolderEntries}개를 초과합니다. 작업 폴더를 나누세요.`
+        case "too_many_label_files":
+          return `라벨 파일이 ${maximumLabelFiles}개를 초과합니다. 작업 폴더를 나누세요.`
+        case "label_folder_too_large":
+          return `라벨 파일 전체 용량이 ${maximumLabelFolderBytes / 1024 / 1024}MB를 초과합니다. 작업 폴더를 나누세요.`
         case "invalid_label_filename":
           return `라벨 파일 이름을 해석할 수 없습니다: ${error.cause.fileName}`
         default: {
@@ -99,10 +114,11 @@ export function errorMessage(error: ValidationSessionError): string {
         case "duplicate_label_path":
         case "duplicate_patch_path":
         case "patch_mismatch":
-        case "source_changed":
         case "unknown_patch_path":
         case "unsafe_label_path":
           return `라벨 "${error.cause.relativePath}"을 안전하게 처리할 수 없습니다. 출력은 만들지 않았습니다.`
+        case "source_changed":
+          return "검증 중 원본 파일이 변경되어 작업을 중단했습니다."
         case "recovery_failed":
         case "rollback_failed":
           return `이전 출력 복구에 실패했습니다. 출력 폴더 안의 ${win32.basename(error.cause.recoveryPath)} 폴더를 보존했습니다.`
@@ -114,6 +130,8 @@ export function errorMessage(error: ValidationSessionError): string {
           return "검증된 라벨 복제 폴더를 안전하게 저장하지 못했습니다."
         case "cross_volume_archive":
           return "아카이브 폴더가 출력 폴더와 다른 드라이브에 있습니다. 같은 드라이브를 선택하세요."
+        case "prepared_size_exceeded":
+          return "수정할 라벨의 전체 용량이 안전 한도를 초과합니다. 작업 범위를 나눠 실행하세요."
         default: {
           const unreachable: never = error.cause
           return unreachable

@@ -1,5 +1,57 @@
 # Version History
 
+## 미배포
+
+## 0.4.0 — 2026-08-24
+
+- 같은 XLSX 출력 파일을 동시에 게시해도 직렬화해 이전 세대를 잃지 않으며, 아카이브
+  심볼릭 링크가 출력 루트 밖으로 빠져나가면 이동 전에 차단합니다. 라벨과 XLSX 원본은
+  게시 직전에 크기·파일 정체성·SHA-256을 다시 확인해 준비 중 바뀐 원본으로 결과를
+  만들지 않습니다.
+- 라벨 폴더는 깊이 32단계, 항목 1,024개, 라벨 512개, 파일당 64MiB, 전체 256MiB를
+  넘으면 읽기 전에 중단합니다. 준비된 라벨도 전체 256MiB 메모리 예산을 적용합니다.
+  파일 읽기는 열린 handle의 앞뒤 메타데이터와 trailing byte를 대조하고 심볼릭 링크를
+  따르지 않습니다.
+- XLSX는 ExcelJS 객체를 만들기 전에 ZIP 항목·압축 해제 크기뿐 아니라 워크시트가 선언한
+  행·열·셀 범위를 검사해 sparse worksheet 증폭을 차단합니다. 이 검사는 실제
+  `sheetData` cell/row와 dimension만 대상으로 하므로 전체 열 data validation·filter나
+  큰 범위 formula가 있는 정상 문서는 거부하지 않습니다. 파싱 결과 hash는 파싱에 사용한
+  동일한 bounded bytes에서 계산합니다. 검증·XLSX·출력 모듈은 동일한 안전 계약을
+  유지하면서 책임별 파일로 분리했습니다.
+- 검증 완료 후 `새 검증 시작`으로 명시적으로 초기화할 수 있고, 차단된 작업 요약과
+  아카이브 준비 항목을 실제 상태대로 표시합니다. 375px native window, 단일 main
+  scroll, 키보드 Tab 순서, 고대비 모드, 좁은 화면 상태 문구와 컨트롤 경계 대비를
+  실제 Electron 캡처로 검증했습니다.
+- 빈 설치에서는 설정 누락을 API 문제보다 먼저 안내합니다. 완료 버튼은 focus를 유지한
+  채 inert 상태가 되고 persistent live region으로 완료를 알립니다. 시작 배경·설정
+  surface 깊이·밝은 테마 계약과 DESIGN 문서를 화면 구현에 맞췄습니다. 중간 폭 상태의
+  `확인 필요`와 설정의 `시스템 ID`는 의미 단위로 줄바꿈하고, QA 캡처는 navigation
+  transition 완료를 기다린 뒤 증거를 저장합니다.
+- 설정 저장은 경로별로 직렬화하고 임시 파일·fsync·backup rollback을 사용합니다.
+  renderer가 바꾸는 설정 경로는 해당 main-process 파일 대화상자가 발급한 field-scoped
+  경로만 허용하며, IPC 절대경로·경로 길이·배열 개수에도 상한을 적용합니다. 설정 읽기는
+  64KiB regular-file 예산을 적용하고, 새 설정을 directory sync한 뒤 backup을 제거해
+  손상된 설정도 main이 발급한 경로만으로 복구 저장할 수 있습니다.
+- 패키지 renderer의 CSP는 임의 loopback HTTP/WebSocket 연결을 제거해
+  `connect-src 'none'`을 사용하고, Vite 개발 서버에서만 local HMR 연결을 허용합니다.
+  Windows 패키지는 RunAsNode·NODE_OPTIONS·inspect를 끄고 ASAR 무결성·ASAR 전용
+  로딩·쿠키 암호화를 켜는 Electron fuse를 빌드 후 고정합니다.
+- Windows portable archive 수집은 심볼릭 링크와 비정규 파일을 거부하고 canonical
+  containment를 확인합니다. 항목·깊이·파일·바이트 예산과 stable handle 앞뒤 identity
+  검사를 적용해 수집 후 교체·증가한 파일도 거부합니다. main 안전 gate와 보호된 서명
+  release workflow를 추가해 immutable SHA action, locked install, 전체 검사, 의존성
+  audit, 실제 packaged-app launch, fuse, package version과 일치하는 annotated signed
+  tag, Authenticode, 정확히 세 자산의 GitHub provenance attestation을 통과한 자산만
+  향후 게시합니다.
+- 준비한 임시 라벨 디렉터리와 임시 XLSX는 기대 hash·크기·파일 집합을 publication 직전에
+  다시 확인하며, canonical transaction root에서만 atomic swap합니다. 개발 서버는
+  strict port를 사용해 고정 loopback port 선점 시 다른 서비스로 연결하지 않고 중단합니다.
+- `brace-expansion`, `fast-uri`, `js-yaml`, `nanoid`, `uuid` 전이 의존성을 수정 버전으로
+  잠가 `bun audit`가 취약점 0건을 보고합니다.
+- filesystem·대용량 fixture 중심 core test는 파일별 격리·순차 실행해 공유 runner
+  부하나 다른 test file의 mock 상태에서도 안정적으로 검사합니다. retry나 sleep은
+  사용하지 않고 각 test는 15초 안에 끝나지 않으면 hang으로 실패합니다.
+
 ## 0.3.2 — 2026-08-24
 
 - 검증 화면을 수정 범위·실행·준비 상태의 한 작업 흐름으로 묶고, 960·1024px에서는 준비

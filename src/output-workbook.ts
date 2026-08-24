@@ -1,12 +1,20 @@
 import { createHash } from "node:crypto"
-import { lstat, mkdir, readFile, rename, rm } from "node:fs/promises"
+import { mkdir, rename, rm, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
-import type { Temporal } from "@js-temporal/polyfill"
-import ExcelJS from "exceljs"
 import { z } from "zod"
-import type { ExpiryDecision } from "./expiry-policy.ts"
+import { readRegularFileWithinLimit } from "./bounded-file-read.ts"
 import { EXPIRY_STATUS } from "./expiry-policy.ts"
-import type { LabelMatch } from "./label-matching.ts"
+import {
+  createLabelDataWorkbookBytes,
+  type LabelWorkbookRecord,
+} from "./output-workbook-document.ts"
+import {
+  acquireWorkbookTransaction,
+  inspectWorkbookOutputEntry,
+  isRealDirectoryOrMissing,
+} from "./output-workbook-safety.ts"
+import { canonicalizePotentialPath, pathIsWithin } from "./patched-label-path-safety.ts"
+import { maximumWorkbookBytes } from "./xlsx-reader.ts"
 
 export const LABEL_DATA_FILE_NAME = "KindMeat_Label_Data.xlsx"
 
@@ -16,14 +24,10 @@ const SessionIdSchema = z
   .regex(/^[A-Za-z0-9_-]{1,64}$/u)
   .brand("SessionId")
 
-export type LabelWorkbookRecord = {
-  readonly expiry: ExpiryDecision
-  readonly manufacturingDate: Temporal.PlainDate
-  readonly match: LabelMatch
-  readonly slaughterStartDate: Temporal.PlainDate
-}
+export type { LabelWorkbookRecord } from "./output-workbook-document.ts"
 
 export type WriteLabelDataWorkbookInput = {
+  readonly beforePublicationVerification?: (temporaryPath: string) => Promise<void>
   readonly outputDirectory: string
   readonly records: readonly LabelWorkbookRecord[]
   readonly sessionId: string
@@ -47,26 +51,6 @@ export type LabelDataWorkbookResult =
       readonly sha256: string
     }
   | { readonly ok: false; readonly error: LabelDataWorkbookError }
-
-function formatLabelDate(date: Temporal.PlainDate): string {
-  return `${date.year.toString().padStart(4, "0")}.${date.month
-    .toString()
-    .padStart(2, "0")}.${date.day.toString().padStart(2, "0")}`
-}
-
-type OutputEntryState = "file" | "missing" | "other"
-
-async function inspectOutputEntry(path: string): Promise<OutputEntryState> {
-  try {
-    const entry = await lstat(path)
-    return entry.isFile() ? "file" : "other"
-  } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-      return "missing"
-    }
-    throw error
-  }
-}
 
 export async function writeLabelDataWorkbook(
   input: WriteLabelDataWorkbookInput,
@@ -96,18 +80,42 @@ export async function writeLabelDataWorkbook(
   }
 
   const rootPath = resolve(outputDirectory.data)
-  const currentPath = join(rootPath, LABEL_DATA_FILE_NAME)
-  const archiveDirectory = join(rootPath, "archive")
+  let transactionRootPath: string
+  try {
+    transactionRootPath = await canonicalizePotentialPath(rootPath)
+  } catch {
+    return { ok: false, error: { kind: "output_failed" } }
+  }
+  const transaction = await acquireWorkbookTransaction(transactionRootPath)
+  const reportedCurrentPath = join(rootPath, LABEL_DATA_FILE_NAME)
+  const reportedArchivedPath = join(
+    rootPath,
+    "archive",
+    `KindMeat_Label_Data.${sessionId.data}.xlsx`,
+  )
+  const currentPath = join(transactionRootPath, LABEL_DATA_FILE_NAME)
+  const archiveDirectory = join(transactionRootPath, "archive")
   const archivedPath = join(archiveDirectory, `KindMeat_Label_Data.${sessionId.data}.xlsx`)
-  const temporaryPath = join(rootPath, `.${LABEL_DATA_FILE_NAME}.${sessionId.data}.tmp.xlsx`)
+  const temporaryPath = join(
+    transactionRootPath,
+    `.${LABEL_DATA_FILE_NAME}.${sessionId.data}.tmp.xlsx`,
+  )
   let temporaryCreated = false
   let previousArchived = false
 
   try {
-    await mkdir(rootPath, { recursive: true })
-    const currentEntry = await inspectOutputEntry(currentPath)
-    const temporaryEntry = await inspectOutputEntry(temporaryPath)
-    const archiveEntry = await inspectOutputEntry(archivedPath)
+    await mkdir(transactionRootPath, { recursive: true })
+    const canonicalRootPath = await canonicalizePotentialPath(transactionRootPath)
+    const canonicalArchiveDirectory = await canonicalizePotentialPath(archiveDirectory)
+    if (
+      !pathIsWithin(canonicalRootPath, canonicalArchiveDirectory) ||
+      !(await isRealDirectoryOrMissing(archiveDirectory))
+    ) {
+      return { ok: false, error: { kind: "output_failed" } }
+    }
+    const currentEntry = await inspectWorkbookOutputEntry(currentPath)
+    const temporaryEntry = await inspectWorkbookOutputEntry(temporaryPath)
+    const archiveEntry = await inspectWorkbookOutputEntry(archivedPath)
     if (
       currentEntry === "other" ||
       temporaryEntry !== "missing" ||
@@ -117,68 +125,19 @@ export async function writeLabelDataWorkbook(
     }
     const currentExists = currentEntry === "file"
 
-    const workbook = new ExcelJS.Workbook()
-    const sheet = workbook.addWorksheet("라벨데이터")
-    sheet.addRow([
-      "라벨경로",
-      "라벨파일명",
-      "부위",
-      "가공방식",
-      "무게",
-      "품목",
-      "원산지",
-      "이력번호",
-      "가공년월일",
-      "소비기한",
-      "상태",
-      "도축시작일",
-      "최대소비기한",
-      "원본SHA256",
-    ])
-    const records = input.records.toSorted((left, right) =>
-      left.match.label.relativePath.localeCompare(right.match.label.relativePath, "ko-KR"),
-    )
-    for (const record of records) {
-      sheet.addRow([
-        record.match.label.relativePath,
-        record.match.label.fileName,
-        record.match.label.partName,
-        record.match.label.processing ?? "",
-        record.match.label.weight ?? "",
-        String(record.match.inventory.category),
-        String(record.match.inventory.origin),
-        String(record.match.inventory.historyNumber),
-        formatLabelDate(record.manufacturingDate),
-        formatLabelDate(record.expiry.practicalExpiry),
-        record.expiry.status === EXPIRY_STATUS.warning ? "경고" : "정상",
-        formatLabelDate(record.slaughterStartDate),
-        formatLabelDate(record.expiry.maximumExpiry),
-        record.match.label.sha256,
-      ])
-    }
-    sheet.views = [{ state: "frozen", ySplit: 1 }]
-    sheet.autoFilter = { from: "A1", to: "N1" }
-    sheet.columns = [
-      { width: 42 },
-      { width: 32 },
-      { width: 18 },
-      { width: 14 },
-      { width: 10 },
-      { width: 18 },
-      { width: 14 },
-      { width: 18 },
-      { width: 14 },
-      { width: 14 },
-      { width: 10 },
-      { width: 14 },
-      { width: 14 },
-      { width: 66 },
-    ]
-
+    const workbookBytes = await createLabelDataWorkbookBytes(input.records)
+    const expectedSha256 = createHash("sha256").update(workbookBytes).digest("hex")
     temporaryCreated = true
-    await workbook.xlsx.writeFile(temporaryPath)
-    const temporaryBytes = await readFile(temporaryPath)
-    const sha256 = createHash("sha256").update(temporaryBytes).digest("hex")
+    await writeFile(temporaryPath, workbookBytes, { flag: "wx" })
+    await input.beforePublicationVerification?.(temporaryPath)
+    const temporaryRead = await readRegularFileWithinLimit(temporaryPath, maximumWorkbookBytes)
+    if (!temporaryRead.ok) {
+      return { ok: false, error: { kind: "output_failed" } }
+    }
+    const sha256 = createHash("sha256").update(temporaryRead.bytes).digest("hex")
+    if (sha256 !== expectedSha256) {
+      return { ok: false, error: { kind: "output_failed" } }
+    }
     if (currentExists) {
       await mkdir(archiveDirectory, { recursive: true })
       await rename(currentPath, archivedPath)
@@ -205,12 +164,31 @@ export async function writeLabelDataWorkbook(
       }
       throw error
     }
+    const publishedRead = await readRegularFileWithinLimit(currentPath, maximumWorkbookBytes)
+    const publishedSha256 = publishedRead.ok
+      ? createHash("sha256").update(publishedRead.bytes).digest("hex")
+      : null
+    if (publishedSha256 !== expectedSha256) {
+      try {
+        await rm(currentPath, { force: true })
+        if (previousArchived) {
+          await rename(archivedPath, currentPath)
+          previousArchived = false
+        }
+      } catch {
+        return {
+          ok: false,
+          error: { kind: "rollback_failed", recoveryPath: archivedPath },
+        }
+      }
+      return { ok: false, error: { kind: "output_failed" } }
+    }
 
     return {
       ok: true,
-      archivedPath: previousArchived ? archivedPath : null,
-      currentPath,
-      recordCount: records.length,
+      archivedPath: previousArchived ? reportedArchivedPath : null,
+      currentPath: reportedCurrentPath,
+      recordCount: input.records.length,
       sha256,
     }
   } catch (error) {
@@ -222,5 +200,6 @@ export async function writeLabelDataWorkbook(
     if (temporaryCreated) {
       await rm(temporaryPath, { force: true })
     }
+    transaction.release()
   }
 }

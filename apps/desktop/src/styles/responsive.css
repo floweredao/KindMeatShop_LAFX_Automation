@@ -42,13 +42,7 @@
 }
 
 @media (max-width: 600px) {
-  body {
-    overflow: auto;
-  }
-
   .app-shell {
-    min-height: 100vh;
-    height: auto;
     grid-template-rows: auto minmax(0, 1fr);
     grid-template-columns: 1fr;
   }
@@ -59,6 +53,7 @@
     top: 0;
     display: grid;
     grid-template-columns: 80px minmax(0, 1fr);
+    grid-template-rows: auto auto;
     border-right: 0;
     border-bottom: 1px solid var(--border);
   }
@@ -100,11 +95,17 @@
   }
 
   .nav-footer {
-    display: none;
+    display: flex;
+    grid-column: 1 / -1;
+    margin: 0;
+    padding: var(--space-2) var(--space-4);
+    border-top: 1px solid var(--border);
+    background: var(--surface);
   }
 
   .main-content {
-    overflow: visible;
+    min-height: 0;
+    overflow-y: auto;
   }
 
   .showcase-page {

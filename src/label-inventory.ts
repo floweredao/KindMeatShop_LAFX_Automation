@@ -1,11 +1,17 @@
 import { createHash } from "node:crypto"
-import { lstat, readdir, readFile, stat } from "node:fs/promises"
+import { lstat, readdir, realpath, stat } from "node:fs/promises"
 import { basename, extname, join, relative, resolve, sep } from "node:path"
 import { z } from "zod"
+import { readRegularFileWithinLimit } from "./bounded-file-read.ts"
+import { pathIsWithin } from "./patched-label-path-safety.ts"
 
 const LabelFolderPathSchema = z.string().trim().min(1).brand("LabelFolderPath")
 const LabelFileNameSchema = z.string().min(1)
 export const maximumLabelFileBytes = 64 * 1024 * 1024
+export const maximumLabelFolderBytes = 256 * 1024 * 1024
+export const maximumLabelFolderDepth = 32
+export const maximumLabelFolderEntries = 1024
+export const maximumLabelFiles = 512
 
 export type ParsedLabelFileName = {
   readonly fileName: string
@@ -35,7 +41,12 @@ export type LabelFolderError =
   | { readonly kind: "no_label_files" }
   | { readonly kind: "unsafe_symbolic_link"; readonly relativePath: string }
   | { readonly kind: "unsupported_entry"; readonly relativePath: string }
+  | { readonly kind: "folder_too_deep"; readonly relativePath: string }
+  | { readonly kind: "too_many_entries" }
+  | { readonly kind: "too_many_label_files" }
   | { readonly kind: "label_file_too_large"; readonly relativePath: string }
+  | { readonly kind: "label_file_changed"; readonly relativePath: string }
+  | { readonly kind: "label_folder_too_large" }
   | { readonly fileName: string; readonly kind: "invalid_label_filename" }
 
 export type LabelFolderResult =
@@ -106,29 +117,64 @@ export async function scanLabelFolder(input: unknown): Promise<LabelFolderResult
     if (!rootStat.isDirectory()) {
       return { ok: false, error: { kind: "not_directory" } }
     }
+    const canonicalRootPath = await realpath(rootPath)
 
-    const pendingDirectories = [rootPath]
+    const pendingDirectories = [{ depth: 0, dev: rootStat.dev, ino: rootStat.ino, path: rootPath }]
     const labelPaths: string[] = []
+    let entryCount = 0
     while (pendingDirectories.length > 0) {
-      const directoryPath = pendingDirectories.pop()
-      if (directoryPath === undefined) {
+      const directory = pendingDirectories.pop()
+      if (directory === undefined) {
         break
       }
+      const currentDirectory = await lstat(directory.path)
+      if (
+        currentDirectory.isSymbolicLink() ||
+        !currentDirectory.isDirectory() ||
+        currentDirectory.dev !== directory.dev ||
+        currentDirectory.ino !== directory.ino ||
+        !pathIsWithin(canonicalRootPath, await realpath(directory.path))
+      ) {
+        return {
+          ok: false,
+          error: {
+            kind: "unsafe_symbolic_link",
+            relativePath: portableRelativePath(rootPath, directory.path) || ".",
+          },
+        }
+      }
 
-      const entries = await readdir(directoryPath, { withFileTypes: true })
+      const entries = await readdir(directory.path, { withFileTypes: true })
       for (const entry of entries) {
-        const entryPath = join(directoryPath, entry.name)
+        entryCount += 1
+        if (entryCount > maximumLabelFolderEntries) {
+          return { ok: false, error: { kind: "too_many_entries" } }
+        }
+        const entryPath = join(directory.path, entry.name)
         const relativePath = portableRelativePath(rootPath, entryPath)
         if (entry.isSymbolicLink()) {
           return { ok: false, error: { kind: "unsafe_symbolic_link", relativePath } }
         }
         if (entry.isDirectory()) {
-          pendingDirectories.push(entryPath)
+          const depth = directory.depth + 1
+          if (depth > maximumLabelFolderDepth) {
+            return { ok: false, error: { kind: "folder_too_deep", relativePath } }
+          }
+          const directoryMetadata = await lstat(entryPath)
+          pendingDirectories.push({
+            depth,
+            dev: directoryMetadata.dev,
+            ino: directoryMetadata.ino,
+            path: entryPath,
+          })
           continue
         }
         if (entry.isFile()) {
           if (extname(entry.name).toLocaleLowerCase("en-US") === ".lafx") {
             labelPaths.push(entryPath)
+            if (labelPaths.length > maximumLabelFiles) {
+              return { ok: false, error: { kind: "too_many_label_files" } }
+            }
           }
           continue
         }
@@ -146,7 +192,11 @@ export async function scanLabelFolder(input: unknown): Promise<LabelFolderResult
       return { ok: false, error: { kind: "no_label_files" } }
     }
 
-    const labels: LabelFile[] = []
+    const metadata: {
+      readonly absolutePath: string
+      readonly parsedName: ParsedLabelFileName
+      readonly size: number
+    }[] = []
     for (const absolutePath of labelPaths) {
       const parsedName = parseLabelFileName(basename(absolutePath))
       if (!parsedName.ok) {
@@ -162,11 +212,40 @@ export async function scanLabelFolder(input: unknown): Promise<LabelFolderResult
           },
         }
       }
-      const bytes = await readFile(absolutePath)
+      metadata.push({ absolutePath, parsedName: parsedName.value, size: fileStat.size })
+    }
+
+    const labels: LabelFile[] = []
+    let totalLabelBytes = 0
+    for (const label of metadata) {
+      const source = await readRegularFileWithinLimit(label.absolutePath, maximumLabelFileBytes)
+      if (!source.ok) {
+        if (source.reason === "too_large") {
+          return {
+            ok: false,
+            error: {
+              kind: "label_file_too_large",
+              relativePath: portableRelativePath(rootPath, label.absolutePath),
+            },
+          }
+        }
+        return {
+          ok: false,
+          error: {
+            kind: "label_file_changed",
+            relativePath: portableRelativePath(rootPath, label.absolutePath),
+          },
+        }
+      }
+      const bytes = source.bytes
+      if (bytes.byteLength > maximumLabelFolderBytes - totalLabelBytes) {
+        return { ok: false, error: { kind: "label_folder_too_large" } }
+      }
+      totalLabelBytes += bytes.byteLength
       labels.push({
-        ...parsedName.value,
-        absolutePath,
-        relativePath: portableRelativePath(rootPath, absolutePath),
+        ...label.parsedName,
+        absolutePath: label.absolutePath,
+        relativePath: portableRelativePath(rootPath, label.absolutePath),
         sha256: createHash("sha256").update(bytes).digest("hex"),
         size: bytes.byteLength,
       })

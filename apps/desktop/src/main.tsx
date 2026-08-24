@@ -19,11 +19,6 @@ if (rootElement === null) {
   throw new Error("React root element is missing")
 }
 
-const requestedTheme = new URLSearchParams(window.location.search).get("theme")
-if (requestedTheme === "light" || requestedTheme === "dark") {
-  document.documentElement.setAttribute("data-theme", requestedTheme)
-}
-
 const route = resolveRendererRoute(
   window.location.pathname,
   window.location.search,

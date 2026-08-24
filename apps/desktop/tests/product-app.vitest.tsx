@@ -77,9 +77,13 @@ describe("ProductApp", () => {
         .compareDocumentPosition(screen.getByRole("heading", { name: "데이터 소스 준비 상태" })) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).not.toBe(0)
-    expect(
-      screen.getByText("설정에서 필수 폴더와 수정 범위에 필요한 항목을 준비하세요."),
-    ).toBeVisible()
+    expect(screen.getByText("설정에서 아카이브 폴더를 선택하세요.")).toBeVisible()
+    const shellStatus = screen.getByText("파일 위치 설정 필요").closest<HTMLElement>(".nav-footer")
+    if (shellStatus === null) {
+      throw new Error("Expected shell status")
+    }
+    expect(within(shellStatus).getByText("설정 필요")).toBeVisible()
+    expect(screen.queryByText("프로그램 준비됨")).not.toBeInTheDocument()
   })
 
   test("groups_the_validation_workflow_while_separating_run_action", async () => {
@@ -106,6 +110,32 @@ describe("ProductApp", () => {
     expect(
       actionBlock.compareDocumentPosition(readinessPanel) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).not.toBe(0)
+  })
+
+  test("shows_the_archive_folder_as_an_explicit_readiness_requirement", async () => {
+    const api = createDesktopApi({
+      connection: { kind: "connected" },
+      settings: {
+        archiveDirectory: "",
+        inventoryWorkbook: "C:\\KindMeat\\inventory.xlsx",
+        labelFolder: "C:\\KindMeat\\Labels",
+        meatWatchSystemId: "shop2000",
+        openAtLogin: false,
+        outputDirectory: "C:\\KindMeat\\Output",
+      },
+    })
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+
+    await screen.findByRole("heading", { level: 1, name: "라벨 검증" })
+    const archiveStep = screen.getByText("아카이브 폴더").closest<HTMLElement>(".readiness-step")
+    if (archiveStep === null) {
+      throw new Error("Expected archive readiness step")
+    }
+    expect(within(archiveStep).getByText("설정 필요")).toBeVisible()
+    expect(within(archiveStep).getByText("설정에서 아카이브 폴더를 선택하세요")).toBeVisible()
+    expect(screen.getByText("설정에서 아카이브 폴더를 선택하세요.")).toBeVisible()
+    expect(screen.getByRole("button", { name: "라벨 검증 및 수정" })).toBeDisabled()
   })
 
   test("navigates to settings, chooses all paths, and persists them", async () => {
@@ -314,6 +344,13 @@ describe("ProductApp", () => {
       .closest<HTMLElement>(".work-summary")
     if (summary === null) throw new Error("Expected work summary section")
     expect(within(summary).getAllByRole("listitem")[0]).toHaveTextContent("이력번호·날짜 수정 3")
+    const completedAction = screen.getByRole("button", { name: "검증을 마쳤습니다" })
+    expect(completedAction).toHaveFocus()
+    expect(completedAction).toHaveAttribute("aria-disabled", "true")
+    expect(screen.getByText("라벨 검증과 수정이 완료되었습니다.")).toHaveAttribute("role", "status")
+    await user.click(screen.getByRole("button", { name: "새 검증 시작" }))
+    expect(screen.getByRole("button", { name: "라벨 검증 및 수정" })).toBeEnabled()
+    expect(screen.getByText("아직 실행한 작업이 없습니다.")).toBeVisible()
   })
 
   test("keeps_execution_available_while_connection_advice_is_pending", async () => {
@@ -432,7 +469,7 @@ describe("ProductApp", () => {
 
     await screen.findByRole("heading", { name: "라벨 검증" })
     expect(screen.queryByRole("heading", { name: "예외 파일 등록" })).toBeNull()
-    expect(screen.queryByText("아카이브 폴더")).toBeNull()
+    expect(screen.getByText("아카이브 폴더")).toBeVisible()
 
     await user.click(screen.getByRole("button", { name: "설정" }))
     expect(await screen.findByRole("heading", { name: "예외 파일 등록" })).toBeVisible()
@@ -593,6 +630,16 @@ describe("ProductApp", () => {
     await screen.findByRole("checkbox", { name: "냉장/등심500g.lafx 제외" })
     await user.click(screen.getByRole("button", { name: "검증" }))
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
+    const blockedSummary = screen
+      .getByRole("heading", { name: "이번 작업 요약" })
+      .closest<HTMLElement>(".work-summary")
+    if (blockedSummary === null) {
+      throw new Error("Expected blocked work summary")
+    }
+    expect(
+      within(blockedSummary).getByText("작업이 중단되었습니다. 안내를 확인한 뒤 다시 실행하세요."),
+    ).toBeVisible()
+    expect(within(blockedSummary).queryByText("아직 실행한 작업이 없습니다.")).toBeNull()
 
     await user.click(screen.getByRole("button", { name: "설정" }))
     expect(await screen.findByRole("checkbox", { name: "냉장/새라벨500g.lafx 제외" })).toBeVisible()

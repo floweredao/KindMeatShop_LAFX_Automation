@@ -12,7 +12,7 @@ type AppShellProps = {
 const statusCopy = {
   api_required: { detail: "MeatWatch 설정 확인 필요", title: "프로그램 준비됨" },
   connected: { detail: "MeatWatch 연결됨", title: "검증 준비됨" },
-  settings_required: { detail: "파일 위치 설정 필요", title: "연결 확인됨" },
+  settings_required: { detail: "파일 위치 설정 필요", title: "설정 필요" },
 } as const
 
 export function AppShell({
@@ -64,7 +64,15 @@ export function AppShell({
           <span className="connection-dot" aria-hidden="true" />
           <span>
             <strong>{footerCopy.title}</strong>
-            <small>{footerCopy.detail}</small>
+            <small>
+              {status === "api_required" ? (
+                <>
+                  MeatWatch 설정 <span className="semantic-nowrap">확인 필요</span>
+                </>
+              ) : (
+                footerCopy.detail
+              )}
+            </small>
           </span>
         </div>
       </aside>

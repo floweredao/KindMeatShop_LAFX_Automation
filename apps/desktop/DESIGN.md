@@ -16,7 +16,7 @@
 - Sentry: retained as an alert and empty-state reference.
 - Airtable: rejected as the primary direction because a spreadsheet-like density would make the safety decision harder to scan.
 
-The selected direction is a warm-cream Windows operational console, not a dark developer tool.
+The selected direction is a white Windows operational console with warm brand accents, not a dark developer tool.
 The supplied 친절정육점 BI establishes the official orange `#FE5000` and the complete
 `친절정육점 / kindness butcher shop / smile curve` wordmark as the restrained brand reference.
 Windows conventions and Korean legibility remain the interaction baseline.
@@ -27,7 +27,7 @@ The design-system query recommended a single-CTA minimal pattern, alert red, saf
 
 ### beUI component consultation
 
-The async Button source was reviewed. Retained behavior: `idle → loading → success/error`, `aria-busy`, disabling during work, a polite live label, press feedback, and reduced-motion fallbacks. Rejected behavior: magnetic motion, long ripples, per-letter blur cascades, and aggressive scaling because this is a safety tool.
+The async Button source was reviewed. Retained behavior: `idle → loading → success/error`, `aria-busy`, disabling during work, a stable polite status region, focus-preserving inert completion, press feedback, and reduced-motion fallbacks. Rejected behavior: magnetic motion, long ripples, per-letter blur cascades, and aggressive scaling because this is a safety tool.
 
 ### Lazyweb shipped-product research
 
@@ -73,27 +73,26 @@ Anti-references:
 
 ## 2. Token system
 
-| Role | Light | Dark | Usage |
-|---|---|---|---|
-| `canvas` | `#F7F1E8` | `#211A16` | Warm app background |
-| `surface` | `#FFFAF3` | `#2C231E` | Primary surfaces |
-| `surface-muted` | `#F1E5D6` | `#3A2E27` | Readiness rows, hover |
-| `text` | `#2B211B` | `#FFF8EF` | Primary copy |
-| `text-muted` | `#6D5D52` | `#CBB9AA` | Supporting copy |
-| `border` | `#DDCBBB` | `#5A473B` | Hairlines |
-| `primary` | `#C23A00` | `#FF6A2B` | AA-safe action text and selected nav; logo keeps official `#FE5000` |
-| `primary-hover` | `#A93200` | `#FF8754` | Hover |
-| `primary-soft` | `#FFEADF` | `#4B2A1D` | Selected scope background |
-| `forbidden` | `#B4232C` | `#FF8D94` | Expired status |
-| `forbidden-soft` | `#FCEBED` | `#3B2023` | Expired background |
-| `warning` | `#9A5A00` | `#FFBE63` | Near-expiry status |
-| `warning-soft` | `#FFF0D5` | `#382A18` | Warning background |
-| `success` | `#23704A` | `#65CE95` | Ready/completed status |
-| `focus` | `#7A2D00` | `#FFB28F` | 3px keyboard ring |
-| `scrim` | `rgba(43,33,27,.56)` | `rgba(0,0,0,.68)` | Modal isolation |
+| Role | Current | Usage |
+|---|---|---|
+| `canvas` | `#FFFFFF` | App background |
+| `surface` | `#FFFFFF` | Primary surfaces |
+| `surface-muted` | `#F1E5D6` | Readiness rows, hover |
+| `text` | `#2B211B` | Primary copy |
+| `text-muted` | `#6D5D52` | Supporting copy and strong control boundaries |
+| `border` | `#DDCBBB` | Decorative hairlines |
+| `primary` | `#C23A00` | AA-safe action text and selected nav; logo keeps official `#FE5000` |
+| `primary-hover` | `#A93200` | Hover |
+| `primary-soft` | `#FFEADF` | Selected scope background |
+| `forbidden` | `#B4232C` | Expired status |
+| `forbidden-soft` | `#FCEBED` | Expired background |
+| `warning` | `#9A5A00` | Near-expiry status |
+| `warning-soft` | `#FFF0D5` | Warning background |
+| `success` | `#23704A` | Ready/completed status |
+| `focus` | `#7A2D00` | 3px keyboard ring |
+| `scrim` | `rgba(43,33,27,.56)` | Modal isolation |
 
-0.3.2 제품은 운영체제 및 `?theme=dark`와 무관하게 밝은 흰색 화면만 제공합니다. 위 Dark
-열은 향후 테마 재도입을 위한 설계 참조이며 현재 런타임에서 선택하거나 검증하지 않습니다.
+The product is light-only. Runtime query parameters and operating-system theme do not switch tokens.
 Components consume semantic variables only; raw colors stay in the token layer.
 
 ## 3. Typography
@@ -118,7 +117,7 @@ Korean body text never drops below 14px. Long part names and messages wrap; hist
 - Narrow: 375px; mid: 768px; desktop: 1280px.
 - Desktop: 224px navigation rail, 32px content gutter, maximum readable content width 1280px.
 - Mid: 192px icon-and-label navigation rail; notice sections stack.
-- Narrow: top navigation replaces the rail; all regions become one column.
+- Narrow: the native window can resize to 375px; top navigation plus its text status row replaces the rail, and all content regions become one column.
 - The app owns one vertical scroll region: `main`. Navigation and title bar do not create nested scroll areas.
 - Explicit user-requested exception: the settings-screen `예외 파일 등록` checklist owns a
   clearly bounded `320px` maximum-height scroll region with `overflow-y: auto`. This prevents
@@ -153,7 +152,7 @@ Build and verify these in `/showcase` before product composition:
 
 The product screen composes only documented primitives. Icons use one Lucide stroke family at 20px or 24px.
 
-The validation screen keeps one primary action. Mode tabs change its scope without creating a second submit path. `바꿔야 할 이력번호` is one mixed-severity list: an expired item uses the forbidden icon and label, while a maximum expiry within three calendar months uses the warning icon and label. Exact day counts remain visible in every row. `WorkSummary` is always visible directly below the page heading and summarizes the current run. Modified and failed file ledgers remain the final screen region so an operator can confirm the file-level details before leaving the session.
+The validation screen keeps one primary action. Mode controls change its scope without creating a second submit path. `바꿔야 할 이력번호` is one mixed-severity list: an expired item uses the forbidden icon and label, while a maximum expiry within three calendar months uses the warning icon and label. Exact day counts remain visible in every row. `WorkSummary` is always visible after the validation workbench and summarizes empty, loading, blocked, and completed states. A completed result exposes an explicit `새 검증 시작` reset while the completed primary action remains focusable and inert. Modified and failed file ledgers remain the final screen region so an operator can confirm the file-level details before leaving the session.
 
 An exact `냉장` path segment is a date-only workflow. For that selected label, XLSX readiness is
 marked as unnecessary, but MeatWatch remains required because the existing history number printed
@@ -180,7 +179,7 @@ The validation screen reports the exclusion count but does not repeat the checkl
 - Easing: `cubic-bezier(0.16, 1, 0.3, 1)`.
 - Press: opacity and at most `scale(.98)`; no layout movement.
 - Loading: spinner plus stable button width and `aria-busy`.
-- Success/error: icon and label crossfade, then stable final state.
+- Success/error: icon and label crossfade, then stable final state; completion is announced by a persistent polite status region without dropping focus.
 - Reduced motion: duration 0–80ms, opacity only, no spin beyond a static progress glyph.
 
 Motion explains a state change. There is no decorative entrance choreography.
@@ -192,6 +191,7 @@ Motion explains a state change. There is no decorative entrance choreography.
 - Controls do not stack shadows.
 - Modal depth uses the scrim plus a single shadow.
 - The notice lists remain open rows, not cards inside cards.
+- Settings panels are structural groups without outer card chrome; interactive fields retain their own boundaries.
 
 ## 8. Accessibility, content, and accepted debt
 
@@ -199,17 +199,21 @@ Motion explains a state change. There is no decorative entrance choreography.
 - Every control has a visible label; icon-only controls require an accessible name.
 - Focus order follows the visual order. Route changes focus the main heading.
 - Status uses icon, word, and explanation, never color alone.
-- Validation progress uses a live region without stealing focus.
+- Validation progress and completion use a persistent live region without stealing focus.
 - Errors state the cause and exact recovery action in plain Korean.
 - Disabled primary action is paired with adjacent text explaining how to enable it.
 - Escape closes dialogs; Enter/Space activate buttons; no hover-only behavior.
-- High contrast, reduced motion, keyboard-only input, 200% zoom, and long Korean strings are verification cases.
+- Forced-colors mode preserves selected scope, active route, focus, and status boundaries. High contrast, reduced motion, keyboard-only input, 200% zoom, and long Korean strings are verification cases.
 
 Accepted implementation debt:
 
-1. The approved MeatWatch endpoint, schema, and key are not available. Production remains explicitly blocked; no fake connected state ships.
-2. A Windows package and Label Artist-II Excel-link round trip cannot be verified on the current macOS host. Windows CI can build the package, but the real application handoff requires a Windows machine with Label Artist-II.
-3. File-association interception is not part of the first safe release. Direct opens inside Label Artist-II cannot be guaranteed to pass through this app.
+1. A Windows package and Label Artist-II Excel-link round trip cannot be verified on the current
+   macOS host. Windows CI can build the package, but the real application handoff requires a
+   Windows machine with Label Artist-II.
+2. Authenticode certificate secrets are not available on the local host. The signed release
+   workflow rejects publication until the repository secrets are configured.
+3. File-association interception is not part of the first safe release. Direct opens inside
+   Label Artist-II cannot be guaranteed to pass through this app.
 
 ## Architecture decision
 

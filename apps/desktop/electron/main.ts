@@ -10,7 +10,12 @@ import {
   resolveDevelopmentQaBridgePath,
   resolveDevelopmentRendererUrl,
 } from "./security-policy.ts"
-import { readDesktopSettings, writeDesktopSettings } from "./settings-store.ts"
+import { type SettingsPathKey, settingsPathsAreApproved } from "./settings-path-approval.ts"
+import {
+  emptyDesktopSettings,
+  readDesktopSettings,
+  writeDesktopSettings,
+} from "./settings-store.ts"
 import { openSplitLabelFolders, runWindowsPowerShell } from "./split-label-folders.ts"
 import { applyWindowsStartupRegistration } from "./startup-registration.ts"
 import { createDesktopMeatWatchGateway, runDesktopValidation } from "./validation-adapter.ts"
@@ -52,6 +57,18 @@ async function choosePath(properties: NonNullable<Electron.OpenDialogOptions["pr
 }
 
 function registerHandlers() {
+  const approvedSettingsPaths = new Map<SettingsPathKey, string>()
+  async function chooseSettingsPath(
+    key: SettingsPathKey,
+    properties: NonNullable<Electron.OpenDialogOptions["properties"]>,
+  ) {
+    const selectedPath = await choosePath(properties)
+    if (selectedPath !== null) {
+      approvedSettingsPaths.set(key, selectedPath)
+    }
+    return selectedPath
+  }
+
   function handle<Argument>(channel: string, handler: (argument: Argument) => unknown) {
     ipcMain.handle(channel, (event, argument: Argument) => {
       const frameUrl = event.senderFrame?.url
@@ -78,16 +95,22 @@ function registerHandlers() {
     })
   })
   handle("kindmeat:choose-archive-directory", () =>
-    choosePath(["openDirectory", "createDirectory"]),
+    chooseSettingsPath("archiveDirectory", ["openDirectory", "createDirectory"]),
   )
-  handle("kindmeat:choose-label-folder", () => choosePath(["openDirectory"]))
-  handle("kindmeat:choose-output-directory", () => choosePath(["openDirectory", "createDirectory"]))
+  handle("kindmeat:choose-label-folder", () => chooseSettingsPath("labelFolder", ["openDirectory"]))
+  handle("kindmeat:choose-output-directory", () =>
+    chooseSettingsPath("outputDirectory", ["openDirectory", "createDirectory"]),
+  )
   handle("kindmeat:choose-inventory-workbook", async () => {
     const result = await dialog.showOpenDialog({
       filters: [{ extensions: ["xlsx"], name: "Excel 통합 문서" }],
       properties: ["openFile"],
     })
-    return result.canceled ? null : (result.filePaths[0] ?? null)
+    const selectedPath = result.canceled ? null : (result.filePaths[0] ?? null)
+    if (selectedPath !== null) {
+      approvedSettingsPaths.set("inventoryWorkbook", selectedPath)
+    }
+    return selectedPath
   })
   handle("kindmeat:choose-individual-label", async () => {
     const result = await dialog.showOpenDialog({
@@ -97,7 +120,14 @@ function registerHandlers() {
     return result.canceled ? null : (result.filePaths[0] ?? null)
   })
   handle("kindmeat:save-settings", async (settings: DesktopSettings) => {
+    const currentSettings = await readDesktopSettings(settingsPath()).catch(
+      () => emptyDesktopSettings,
+    )
+    if (!settingsPathsAreApproved(currentSettings, settings, approvedSettingsPaths)) {
+      throw new Error("Rejected settings paths that were not selected by the main process")
+    }
     const savedSettings = await writeDesktopSettings(settingsPath(), settings)
+    approvedSettingsPaths.clear()
     completedOutputPath = null
     applyWindowsStartupRegistration(
       process.platform,
@@ -152,10 +182,10 @@ async function createWindow() {
   const localRendererPath = path.join(currentDirectory, "../dist/index.html")
   const window = new BrowserWindow({
     autoHideMenuBar: true,
-    backgroundColor: "#F7F1E8",
+    backgroundColor: "#FFFFFF",
     height: 800,
     minHeight: 680,
-    minWidth: 960,
+    minWidth: 375,
     show: false,
     useContentSize: true,
     webPreferences: {

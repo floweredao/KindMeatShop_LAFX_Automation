@@ -1,8 +1,13 @@
-import { describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { describe, expect, spyOn, test } from "bun:test"
+import * as fsPromises from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, truncate, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { parseLabelFileName, scanLabelFolder } from "../src/label-inventory.ts"
+import {
+  maximumLabelFileBytes,
+  parseLabelFileName,
+  scanLabelFolder,
+} from "../src/label-inventory.ts"
 import { makeLafxTestFixture } from "./lafx-test-fixture.ts"
 
 async function createTemporaryLabelFolder(): Promise<string> {
@@ -202,6 +207,138 @@ describe("scanLabelFolder", () => {
         error: { kind: "label_file_too_large", relativePath: "대용량갈비살500g.lafx" },
       })
     } finally {
+      await rm(root, { force: true, recursive: true })
+    }
+  })
+
+  test("label_inventory_rejects_excessive_directory_depth", async () => {
+    // Given
+    const root = await createTemporaryLabelFolder()
+    let directory = root
+    for (let depth = 0; depth < 33; depth += 1) {
+      directory = join(directory, `depth-${depth}`)
+      await mkdir(directory)
+    }
+    await writeFile(join(directory, "항정살500g.lafx"), "label")
+
+    try {
+      // When
+      const result = await scanLabelFolder(root)
+
+      // Then
+      expect(result.ok).toBe(false)
+      if (result.ok) {
+        throw new Error("Expected excessive label directory depth")
+      }
+      expect(String(result.error.kind)).toBe("folder_too_deep")
+    } finally {
+      await rm(root, { force: true, recursive: true })
+    }
+  })
+
+  test("label_inventory_rejects_excessive_directory_entries", async () => {
+    // Given
+    const root = await createTemporaryLabelFolder()
+    for (let index = 0; index < 1025; index += 1) {
+      await writeFile(join(root, `note-${index}.txt`), "")
+    }
+    await writeFile(join(root, "항정살500g.lafx"), "label")
+
+    try {
+      // When
+      const result = await scanLabelFolder(root)
+
+      // Then
+      expect(result.ok).toBe(false)
+      if (result.ok) {
+        throw new Error("Expected excessive label folder entries")
+      }
+      expect(String(result.error.kind)).toBe("too_many_entries")
+    } finally {
+      await rm(root, { force: true, recursive: true })
+    }
+  })
+
+  test("label_inventory_rejects_excessive_label_count", async () => {
+    // Given
+    const root = await createTemporaryLabelFolder()
+    for (let index = 0; index < 513; index += 1) {
+      await writeFile(join(root, `부위${index}500g.lafx`), "label")
+    }
+
+    try {
+      // When
+      const result = await scanLabelFolder(root)
+
+      // Then
+      expect(result.ok).toBe(false)
+      if (result.ok) {
+        throw new Error("Expected excessive label file count")
+      }
+      expect(String(result.error.kind)).toBe("too_many_label_files")
+    } finally {
+      await rm(root, { force: true, recursive: true })
+    }
+  })
+
+  test("label_inventory_rejects_excessive_aggregate_label_bytes", async () => {
+    // Given
+    const root = await createTemporaryLabelFolder()
+    for (let index = 0; index < 5; index += 1) {
+      const labelPath = join(root, `대용량부위${index}500g.lafx`)
+      await writeFile(labelPath, "")
+      await truncate(labelPath, 52 * 1024 * 1024)
+    }
+
+    try {
+      // When
+      const result = await scanLabelFolder(root)
+
+      // Then
+      expect(result.ok).toBe(false)
+      if (result.ok) {
+        throw new Error("Expected excessive aggregate label bytes")
+      }
+      expect(String(result.error.kind)).toBe("label_folder_too_large")
+    } finally {
+      await rm(root, { force: true, recursive: true })
+    }
+  })
+
+  test("label_inventory_rejects_a_file_that_grows_after_the_metadata_check", async () => {
+    // Given
+    const root = await createTemporaryLabelFolder()
+    const labelPath = join(root, "변경라벨500g.lafx")
+    await writeFile(labelPath, "small")
+    const originalStat = fsPromises.stat
+    const statSpy = spyOn(fsPromises, "stat").mockImplementation((async (
+      path: Parameters<typeof fsPromises.stat>[0],
+    ) => {
+      const metadata = await originalStat(path)
+      if (String(path) === labelPath) {
+        await truncate(labelPath, maximumLabelFileBytes + 1)
+      }
+      return metadata
+    }) as typeof fsPromises.stat)
+    const readFileSpy = spyOn(fsPromises, "readFile")
+
+    try {
+      // When
+      const result = await scanLabelFolder(root)
+
+      // Then
+      expect(result.ok).toBe(false)
+      if (result.ok) {
+        throw new Error("Expected a bounded label read failure")
+      }
+      expect(result.error).toEqual({
+        kind: "label_file_too_large",
+        relativePath: "변경라벨500g.lafx",
+      })
+      expect(readFileSpy).not.toHaveBeenCalled()
+    } finally {
+      readFileSpy.mockRestore()
+      statSpy.mockRestore()
       await rm(root, { force: true, recursive: true })
     }
   })

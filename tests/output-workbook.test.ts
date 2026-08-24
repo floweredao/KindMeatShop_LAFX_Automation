@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
+import { createHash } from "node:crypto"
+import { access, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Temporal } from "@js-temporal/polyfill"
@@ -17,6 +18,10 @@ async function pathExists(path: string): Promise<boolean> {
     () => true,
     () => false,
   )
+}
+
+function sha256(bytes: Uint8Array): string {
+  return createHash("sha256").update(bytes).digest("hex")
 }
 
 async function createRecords(root: string): Promise<readonly LabelWorkbookRecord[]> {
@@ -148,6 +153,113 @@ describe("writeLabelDataWorkbook", () => {
         }
         expect(await readFile(second.currentPath)).not.toEqual(firstBytes)
       }
+    } finally {
+      await rm(root, { force: true, recursive: true })
+    }
+  })
+
+  test("concurrent_publications_preserve_both_successful_workbooks", async () => {
+    // Given
+    const root = await mkdtemp(join(tmpdir(), "kindmeat-concurrent-output-"))
+    const outputDirectory = join(root, "output")
+    const records = await createRecords(root)
+
+    try {
+      // When
+      const [first, second] = await Promise.all([
+        writeLabelDataWorkbook({
+          outputDirectory,
+          records: records.slice(0, 1),
+          sessionId: "session-a",
+        }),
+        writeLabelDataWorkbook({
+          outputDirectory,
+          records: records.slice(1),
+          sessionId: "session-b",
+        }),
+      ])
+
+      // Then
+      if (!first.ok) {
+        throw new Error(JSON.stringify(first.error))
+      }
+      if (!second.ok) {
+        throw new Error(JSON.stringify(second.error))
+      }
+      const archivedPaths = [first.archivedPath, second.archivedPath].filter(
+        (path): path is string => path !== null,
+      )
+      expect(archivedPaths).toHaveLength(1)
+      const currentSha256 = sha256(await readFile(first.currentPath))
+      const archivedSha256 = sha256(await readFile(archivedPaths[0] ?? ""))
+      expect(new Set([currentSha256, archivedSha256])).toEqual(
+        new Set([first.sha256, second.sha256]),
+      )
+    } finally {
+      await rm(root, { force: true, recursive: true })
+    }
+  })
+
+  test("archive_symlink_cannot_move_previous_workbook_outside_output_root", async () => {
+    // Given
+    const root = await mkdtemp(join(tmpdir(), "kindmeat-symlink-output-"))
+    const outputDirectory = join(root, "output")
+    const externalDirectory = join(root, "external")
+    const records = await createRecords(root)
+
+    try {
+      const first = await writeLabelDataWorkbook({
+        outputDirectory,
+        records: records.slice(0, 1),
+        sessionId: "first",
+      })
+      if (!first.ok) {
+        throw new Error(JSON.stringify(first.error))
+      }
+      await mkdir(externalDirectory)
+      await symlink(
+        externalDirectory,
+        join(outputDirectory, "archive"),
+        process.platform === "win32" ? "junction" : "dir",
+      )
+
+      // When
+      const second = await writeLabelDataWorkbook({
+        outputDirectory,
+        records: records.slice(1),
+        sessionId: "second",
+      })
+
+      // Then
+      expect(second).toEqual({ ok: false, error: { kind: "output_failed" } })
+      expect(await readdir(externalDirectory)).toEqual([])
+      expect(await pathExists(first.currentPath)).toBe(true)
+    } finally {
+      await rm(root, { force: true, recursive: true })
+    }
+  })
+
+  test("temporary_workbook_change_before_publication_blocks_the_swap", async () => {
+    const root = await mkdtemp(join(tmpdir(), "kindmeat-output-temporary-race-"))
+    const outputDirectory = join(root, "output")
+    const records = await createRecords(root)
+
+    try {
+      const result = await writeLabelDataWorkbook({
+        beforePublicationVerification: async (temporaryPath) => {
+          await writeFile(temporaryPath, "tampered")
+        },
+        outputDirectory,
+        records,
+        sessionId: "temporary-workbook-race",
+      })
+
+      expect(result.ok).toBe(false)
+      if (result.ok) {
+        throw new Error("Expected temporary workbook mutation to block publication")
+      }
+      expect(result.error.kind).toBe("output_failed")
+      expect(await pathExists(join(outputDirectory, LABEL_DATA_FILE_NAME))).toBe(false)
     } finally {
       await rm(root, { force: true, recursive: true })
     }

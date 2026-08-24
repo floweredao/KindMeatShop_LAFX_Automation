@@ -78,7 +78,10 @@ describe("UI and accessibility regressions", () => {
     render(<PrimaryActionButton onClick={onClick} state="success" />)
 
     const action = screen.getByRole("button", { name: "검증을 마쳤습니다" })
-    expect(action).toBeDisabled()
+    action.focus()
+    expect(action).not.toBeDisabled()
+    expect(action).toHaveAttribute("aria-disabled", "true")
+    expect(action).toHaveFocus()
     await user.click(action)
     expect(onClick).not.toHaveBeenCalled()
   })

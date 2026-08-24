@@ -103,14 +103,20 @@
   line-height: var(--line-section);
 }
 
-.validation-command,
-.settings-panel {
+.validation-command {
   display: grid;
   gap: var(--space-5);
   padding: var(--space-6);
   border: 1px solid var(--border);
   border-radius: var(--radius-surface);
   background: var(--surface);
+}
+
+.settings-panel {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: var(--space-5);
 }
 
 .validation-workbench .validation-command {

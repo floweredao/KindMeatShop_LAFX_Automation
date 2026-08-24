@@ -117,7 +117,9 @@ bun run package:windows
 ## NOTES
 
 - `bun run check` is the complete in-repository gate; `bun run audit` separately reports
-  dependency advisories and must be reviewed before release. No CI workflow is currently defined.
+  dependency advisories and must be reviewed before release. The Windows safety workflow runs
+  both checks with packaging and fuse verification on `main` and pull requests. The signed release
+  workflow adds tag/version, Authenticode, and provenance-attestation gates for release tags.
 - Windows x64 is the distribution target. macOS cannot verify the final Label Artist-II open/print handoff.
 - Renderer and Electron bundles land in ignored `apps/desktop/dist*`; installers land in `release/`.
 - `.omo/` is ignored and may contain local QA evidence; it is not product source.

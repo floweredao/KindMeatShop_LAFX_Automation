@@ -346,6 +346,47 @@ describe("writePatchedLabelDirectory", () => {
     }
   })
 
+  test("post_swap_mutation_restores_the_previous_complete_tree", async () => {
+    const fixture = await createFixture()
+    try {
+      const first = await writePatchedLabelDirectory({
+        labels: fixture.labels,
+        outputDirectory: fixture.outputDirectory,
+        patches: fixture.patches,
+        sessionId: "post-swap-first",
+        sourceRootPath: fixture.labelRoot,
+      })
+      if (!first.ok || first.currentPath === null) {
+        throw new Error("Expected the first output")
+      }
+      const relativePath = fixture.patches[0]?.label.relativePath ?? ""
+      const firstBytes = await readFile(join(first.currentPath, relativePath))
+
+      const second = await writePatchedLabelDirectory({
+        afterPublicationSwap: async (currentPath) => {
+          await writeFile(join(currentPath, "unexpected.exe"), "unexpected")
+        },
+        labels: fixture.labels,
+        outputDirectory: fixture.outputDirectory,
+        patches: fixture.patches,
+        sessionId: "post-swap-second",
+        sourceRootPath: fixture.labelRoot,
+      })
+
+      expect(second.ok).toBe(false)
+      if (second.ok) {
+        throw new Error("Expected post-swap mutation to block publication")
+      }
+      expect(second.error.kind).toBe("output_failed")
+      expect(await readFile(join(first.currentPath, relativePath))).toEqual(firstBytes)
+      await expect(access(join(first.currentPath, "unexpected.exe"))).rejects.toMatchObject({
+        code: "ENOENT",
+      })
+    } finally {
+      await rm(fixture.root, { force: true, recursive: true })
+    }
+  })
+
   test("archives_legacy_label_folders_and_uses_the_manufacturing_date_in_the_new_name", async () => {
     const fixture = await createFixture()
     const archiveDirectory = join(fixture.root, "selected-archive")

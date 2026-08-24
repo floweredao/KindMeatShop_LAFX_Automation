@@ -1,9 +1,13 @@
 import { expect, test } from "bun:test"
 import { createHash } from "node:crypto"
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { basename, join } from "node:path"
 import JSZip from "jszip"
+import {
+  inspectVerifiedArchiveFile,
+  verifiedArchiveFileStream,
+} from "../scripts/archive-input-safety.ts"
 import {
   createWindowsReleaseArchives,
   parseReleaseVersion,
@@ -76,4 +80,46 @@ test("windows_package_uses_the_square_brand_icon", async () => {
   expect(icon.subarray(1, 4).toString("ascii")).toBe("PNG")
   expect(icon.readUInt32BE(16)).toBe(1024)
   expect(icon.readUInt32BE(20)).toBe(1024)
+})
+
+test("release_archives_reject_symlinks_that_escape_the_portable_root", async () => {
+  const fixtureRoot = await mkdtemp(join(tmpdir(), "kind-meat-release-symlink-"))
+  const installerPath = join(fixtureRoot, "setup.exe")
+  const portableDirectory = join(fixtureRoot, "win-unpacked")
+  const externalPath = join(fixtureRoot, "external-secret.txt")
+  await mkdir(portableDirectory)
+  await writeFile(installerPath, "installer")
+  await writeFile(externalPath, "must not be archived")
+  await symlink(externalPath, join(portableDirectory, "leak.txt"))
+
+  try {
+    await expect(
+      createWindowsReleaseArchives({
+        installerPath,
+        portableDirectory,
+        releaseDirectory: fixtureRoot,
+        version: parseReleaseVersion("0.1.4"),
+      }),
+    ).rejects.toThrow("symbolic link")
+  } finally {
+    await rm(fixtureRoot, { force: true, recursive: true })
+  }
+})
+
+test("release_archive_stream_rejects_a_replaced_file", async () => {
+  const fixtureRoot = await mkdtemp(join(tmpdir(), "kind-meat-release-stream-"))
+  const filePath = join(fixtureRoot, "app.asar")
+  await writeFile(filePath, "original")
+  const inspected = await inspectVerifiedArchiveFile(filePath, "app.asar")
+  await writeFile(filePath, "replacement")
+
+  try {
+    await expect(async () => {
+      for await (const _chunk of verifiedArchiveFileStream(inspected)) {
+        // Consume the verified stream.
+      }
+    }).toThrow()
+  } finally {
+    await rm(fixtureRoot, { force: true, recursive: true })
+  }
 })

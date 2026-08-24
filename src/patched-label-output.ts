@@ -2,69 +2,45 @@ import { lstat, mkdir, realpath, rm, writeFile } from "node:fs/promises"
 import { dirname, join, relative, resolve, sep } from "node:path"
 import type { Temporal } from "@js-temporal/polyfill"
 import { z } from "zod"
-import type { LabelFile } from "./label-inventory.ts"
-import type { LabelPatch } from "./label-patch.ts"
 import { publishManagedLabelDirectory } from "./patched-label-archive.ts"
+import {
+  INDIVIDUAL_PATCHED_LABEL_DIRECTORY_NAME,
+  PATCHED_LABEL_DIRECTORY_NAME,
+  PATCHED_LABEL_OUTPUT_KIND,
+  type PatchedLabelOutputKind,
+  type PatchedLabelOutputResult,
+  type WritePatchedLabelDirectoryInput,
+} from "./patched-label-output-contract.ts"
+import {
+  preparedDirectoryMatches,
+  restoreArchivedDirectories,
+} from "./patched-label-output-verification.ts"
 import {
   canonicalizePotentialPath,
   pathIsWithin,
   pathsOverlap,
 } from "./patched-label-path-safety.ts"
-import type {
-  PatchedLabelFileFailure,
-  PatchedLabelPreparationError,
-} from "./patched-label-preparation.ts"
-import { preparePatchedLabels } from "./patched-label-preparation.ts"
+import { maximumPreparedLabelBytes, preparePatchedLabels } from "./patched-label-preparation.ts"
 import {
   isManagedTransientEntryName,
   recoverInterruptedPatchedLabelOutput,
 } from "./patched-label-recovery.ts"
-export const PATCHED_LABEL_DIRECTORY_NAME = "이력번호(라벨지)"
-export const INDIVIDUAL_PATCHED_LABEL_DIRECTORY_NAME = "이력번호(라벨지)_개별"
+import { verifySourceSnapshot } from "./source-integrity.ts"
 
-export const PATCHED_LABEL_OUTPUT_KIND = {
-  bulk: "bulk",
-  individual: "individual",
-} as const
-
-export type PatchedLabelOutputKind =
-  (typeof PATCHED_LABEL_OUTPUT_KIND)[keyof typeof PATCHED_LABEL_OUTPUT_KIND]
+export type {
+  PatchedLabelOutputError,
+  PatchedLabelOutputKind,
+  PatchedLabelOutputResult,
+  WritePatchedLabelDirectoryInput,
+} from "./patched-label-output-contract.ts"
+export {
+  INDIVIDUAL_PATCHED_LABEL_DIRECTORY_NAME,
+  PATCHED_LABEL_DIRECTORY_NAME,
+  PATCHED_LABEL_OUTPUT_KIND,
+}
 
 const PathSchema = z.string().trim().min(1)
 const SessionIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/u)
-
-export type WritePatchedLabelDirectoryInput = {
-  readonly archiveDirectory?: string
-  readonly labels: readonly LabelFile[]
-  readonly outputDate?: Temporal.PlainDate
-  readonly outputDirectory: string
-  readonly outputKind?: PatchedLabelOutputKind
-  readonly patches: readonly LabelPatch[]
-  readonly sessionId: string
-  readonly sourceRootPath: string
-}
-
-export type PatchedLabelOutputError =
-  | { readonly kind: "invalid_output_path" }
-  | { readonly kind: "invalid_session_id" }
-  | PatchedLabelPreparationError
-  | { readonly kind: "cross_volume_archive" }
-  | { readonly kind: "output_failed" }
-  | { readonly kind: "recovery_failed"; readonly recoveryPath: string }
-  | { readonly kind: "rollback_failed"; readonly recoveryPath: string }
-
-export type PatchedLabelOutputResult =
-  | {
-      readonly archivedPath: string | null
-      readonly archivedCount: number
-      readonly copiedCount: number
-      readonly currentPath: string | null
-      readonly editedCount: number
-      readonly failedFiles: readonly PatchedLabelFileFailure[]
-      readonly modifiedFiles: readonly string[]
-      readonly ok: true
-    }
-  | { readonly error: PatchedLabelOutputError; readonly ok: false }
 
 type OutputEntryState = "directory" | "missing" | "other"
 
@@ -154,6 +130,13 @@ export async function writePatchedLabelDirectory(
   if (!prepared.ok) {
     return prepared
   }
+  let preparedBytes = 0
+  for (const label of prepared.labels) {
+    if (label.bytes.byteLength > maximumPreparedLabelBytes - preparedBytes) {
+      return { ok: false, error: { kind: "prepared_size_exceeded" } }
+    }
+    preparedBytes += label.bytes.byteLength
+  }
   const modifiedFiles = prepared.labels.map((label) => label.relativePath)
   if (prepared.labels.length === 0) {
     return {
@@ -193,6 +176,17 @@ export async function writePatchedLabelDirectory(
       await mkdir(dirname(destination), { recursive: true })
       await writeFile(destination, label.bytes, { flag: "wx" })
     }
+    await input.beforeSourceVerification?.()
+    const sourceVerification = await verifySourceSnapshot(
+      sourceRoot,
+      input.sourceSnapshot ?? { labels: input.labels },
+    )
+    if (!sourceVerification.ok) {
+      return { ok: false, error: { kind: "source_changed", source: sourceVerification.source } }
+    }
+    if (!(await preparedDirectoryMatches(temporaryPath, prepared.labels))) {
+      return { ok: false, error: { kind: "output_failed" } }
+    }
     const publication = await publishManagedLabelDirectory({
       archiveRoot,
       baseName,
@@ -206,6 +200,24 @@ export async function writePatchedLabelDirectory(
       return publication
     }
     temporaryCreated = false
+    await input.afterPublicationSwap?.(currentPath)
+    if (!(await preparedDirectoryMatches(currentPath, prepared.labels))) {
+      try {
+        await rm(currentPath, { force: true, recursive: true })
+        if (publication.archivedPath !== null) {
+          await restoreArchivedDirectories(publication.archivedPath, outputRoot)
+        }
+      } catch {
+        return {
+          ok: false,
+          error: {
+            kind: "rollback_failed",
+            recoveryPath: publication.archivedPath ?? currentPath,
+          },
+        }
+      }
+      return { ok: false, error: { kind: "output_failed" } }
+    }
     return {
       archivedCount: publication.archivedCount,
       archivedPath:

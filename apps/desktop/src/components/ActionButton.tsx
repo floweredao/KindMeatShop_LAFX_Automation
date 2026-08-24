@@ -34,17 +34,19 @@ export function PrimaryActionButton({
   state = "idle",
 }: PrimaryActionButtonProps) {
   const busy = state === "loading"
+  const completed = state === "success"
 
   return (
     <button
       className="primary-action"
       type="button"
-      disabled={disabled || busy || state === "success"}
+      disabled={disabled || busy}
+      aria-disabled={completed || undefined}
       aria-busy={busy}
       data-state={state}
-      onClick={onClick}
+      onClick={completed ? undefined : onClick}
     >
-      <span className="action-label" aria-live="polite" key={state}>
+      <span className="action-label">
         <ActionIcon state={state} />
         {actionCopy[state]}
       </span>
