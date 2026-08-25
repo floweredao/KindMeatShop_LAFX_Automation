@@ -106,6 +106,9 @@ export function errorMessage(error: ValidationSessionError): string {
     case "meatwatch_blocked":
       return "모든 수정 대상 라벨의 이력번호 확인에 승인된 MeatWatch API 설정이 필요합니다."
     case "meatwatch_lookup_failed":
+      if (error.cause.kind === "unsupported_domestic_record") {
+        return "국내산 이력번호는 축산물이력제(MTrace) 공식 API 연동 전에는 자동 확인할 수 없습니다."
+      }
       return `MeatWatch에서 이력번호 ${error.historyNumber} 정보를 확인하지 못했습니다.`
     case "source_changed":
       return "검증 중 원본 파일이 변경되어 작업을 중단했습니다."

@@ -54,14 +54,15 @@ test("session_blocks_before_output_when_meatwatch_is_unconfigured", async () => 
   }
 })
 
-test("date_only_session_reports_an_unregistered_embedded_history", async () => {
-  const fixture = await createSessionFixture([], ["냉장/꽃등심500g.lafx"], "900000000999")
+test("standard_date_only_session_reports_an_unregistered_embedded_history", async () => {
+  const relativePath = "꽃등심500g.lafx"
+  const fixture = await createSessionFixture([], [relativePath], "900000000999")
   const { gateway, lookups } = createFixtureGateway({})
 
   try {
     const result = await runValidationSession(
       {
-        inventoryWorkbook: join(fixture.root, "missing.xlsx"),
+        inventoryWorkbook: fixture.inventoryWorkbook,
         labelFolder: fixture.labelFolder,
         manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
         outputDirectory: fixture.outputDirectory,
@@ -75,7 +76,7 @@ test("date_only_session_reports_an_unregistered_embedded_history", async () => {
       failedFiles: [
         {
           reason: "history_number_not_registered",
-          relativePath: "냉장/꽃등심500g.lafx",
+          relativePath,
         },
       ],
       modifiedFiles: [],
@@ -89,14 +90,15 @@ test("date_only_session_reports_an_unregistered_embedded_history", async () => {
   }
 })
 
-test("date_only_session_reports_an_invalid_embedded_history", async () => {
-  const fixture = await createSessionFixture([], ["냉장/꽃등심500g.lafx"], "invalid history")
+test("standard_date_only_session_reports_an_invalid_embedded_history", async () => {
+  const relativePath = "꽃등심500g.lafx"
+  const fixture = await createSessionFixture([], [relativePath], "invalid history")
   const { gateway, lookups } = createFixtureGateway({})
 
   try {
     const result = await runValidationSession(
       {
-        inventoryWorkbook: join(fixture.root, "missing.xlsx"),
+        inventoryWorkbook: fixture.inventoryWorkbook,
         labelFolder: fixture.labelFolder,
         manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
         outputDirectory: fixture.outputDirectory,
@@ -110,7 +112,7 @@ test("date_only_session_reports_an_invalid_embedded_history", async () => {
       failedFiles: [
         {
           reason: "invalid_history_number",
-          relativePath: "냉장/꽃등심500g.lafx",
+          relativePath,
         },
       ],
       modifiedFiles: [],
@@ -407,25 +409,25 @@ test("bulk_session_rejects_labels_added_after_the_operator_reviewed_the_list", a
 })
 
 test("bulk_session_preserves_inventory_drift_when_a_label_is_added_during_lookup", async () => {
-  const fixture = await createSessionFixture([], ["냉장/꽃등심500g.lafx"])
+  const fixture = await createSessionFixture(
+    [["수입 소고기", "꽃등심", "호주산", "951089200145"]],
+    ["꽃등심500g.lafx"],
+  )
   const { gateway } = createFixtureGateway({ "951089200145": "2025-05-01" }, async () => {
-    await writeFile(
-      join(fixture.labelFolder, "냉장", "새라벨500g.lafx"),
-      makeEditableLafxTestFixture(),
-    )
+    await writeFile(join(fixture.labelFolder, "새라벨500g.lafx"), makeEditableLafxTestFixture())
   })
 
   try {
     const result = await runValidationSession(
       {
-        inventoryWorkbook: join(fixture.root, "missing.xlsx"),
+        inventoryWorkbook: fixture.inventoryWorkbook,
         labelFolder: fixture.labelFolder,
         manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
         outputDirectory: fixture.outputDirectory,
         selection: {
           excludedRelativePaths: [],
           kind: "bulk",
-          listedRelativePaths: ["냉장/꽃등심500g.lafx"],
+          listedRelativePaths: ["꽃등심500g.lafx"],
         },
         sessionId: "session-mid-run-label-drift",
       },

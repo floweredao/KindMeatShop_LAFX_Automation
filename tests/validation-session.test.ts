@@ -3,6 +3,7 @@ import { readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { Temporal } from "@js-temporal/polyfill"
 import { locateLafxEditableFields } from "../src/lafx-editable-fields.ts"
+import { createBlockedMeatWatchGateway } from "../src/meatwatch-gateway.ts"
 import {
   INDIVIDUAL_PATCHED_LABEL_DIRECTORY_NAME,
   PATCHED_LABEL_DIRECTORY_NAME,
@@ -271,9 +272,9 @@ test("maximum_expiry_today_is_a_zero_day_warning_not_a_past_due_alert", async ()
   }
 })
 
-test("cold_only_session_validates_the_embedded_history_without_xlsx", async () => {
-  const fixture = await createSessionFixture([], ["냉장/꽃등심500g.lafx"])
-  const { gateway, lookups } = createFixtureGateway({ "951089200145": "2025-05-01" })
+test("cold_only_session_skips_meatwatch_and_preserves_history_without_xlsx", async () => {
+  const embeddedHistoryNumber = "130000000001"
+  const fixture = await createSessionFixture([], ["냉장/꽃등심500g.lafx"], embeddedHistoryNumber)
   try {
     const result = await runValidationSession(
       {
@@ -283,21 +284,27 @@ test("cold_only_session_validates_the_embedded_history_without_xlsx", async () =
         outputDirectory: fixture.outputDirectory,
         sessionId: "session-cold-only",
       },
-      { meatWatch: gateway },
+      { meatWatch: createBlockedMeatWatchGateway("unconfigured") },
     )
 
     expect(result.ok).toBe(true)
-    if (result.ok) {
+    if (result.ok && result.output?.currentPath !== null && result.output !== null) {
       expect(result.modifiedFiles).toEqual(["냉장/꽃등심500g.lafx"])
       expect(result.replacementList).toEqual([])
-      expect(lookups).toEqual(["951089200145"])
+      expect(await editableValues(join(result.output.currentPath, "냉장/꽃등심500g.lafx"))).toEqual(
+        {
+          historyNumber: `이력번호: ${embeddedHistoryNumber}`,
+          manufacturingDate: "2026.09.01",
+          practicalExpiry: "2026.09.07",
+        },
+      )
     }
   } finally {
     await removeSessionFixture(fixture)
   }
 })
 
-test("accepts a valid refrigerated label history number", async () => {
+test("accepts a refrigerated label with a legacy history heading without lookup", async () => {
   const relativePath = "돼지고기/냉장/돈갈비1kg(구이용).lafx"
   const historyNumber = "951089200145"
   const fixture = await createSessionFixture([], [relativePath])
@@ -333,13 +340,13 @@ test("accepts a valid refrigerated label history number", async () => {
         relativePath,
       },
     ])
-    expect(lookups).toEqual([historyNumber])
+    expect(lookups).toEqual([])
   } finally {
     await removeSessionFixture(fixture)
   }
 })
 
-test("date_only_session_publishes_valid_labels_and_reports_an_invalid_embedded_history", async () => {
+test("cold_session_edits_dates_without_parsing_embedded_history", async () => {
   const validLabel = "냉장/꽃등심500g.lafx"
   const invalidLabel = "냉장/안심500g.lafx"
   const fixture = await createSessionFixture([], [validLabel, invalidLabel])
@@ -365,17 +372,15 @@ test("date_only_session_publishes_valid_labels_and_reports_an_invalid_embedded_h
     if (!result.ok || result.output === null || result.output.currentPath === null) {
       throw new Error("Expected the valid label to be published")
     }
-    expect(result.modifiedFiles).toEqual([validLabel])
-    expect(result.failedFiles).toEqual([
-      { reason: "invalid_history_number", relativePath: invalidLabel },
-    ])
+    expect(result.modifiedFiles).toEqual([validLabel, invalidLabel])
+    expect(result.failedFiles).toEqual([])
     expect(
       await readFile(join(result.output.currentPath, invalidLabel)).then(
         () => true,
         () => false,
       ),
-    ).toBe(false)
-    expect(lookups).toEqual(["951089200145"])
+    ).toBe(true)
+    expect(lookups).toEqual([])
   } finally {
     await removeSessionFixture(fixture)
   }

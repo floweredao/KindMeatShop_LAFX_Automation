@@ -10,10 +10,10 @@ import {
   createMeatWatchRestGateway,
 } from "../src/meatwatch-gateway.ts"
 
-function historyNumber() {
+function historyNumber(value = "912009700435") {
   const result = parseInventoryTable([
     ["품목", "상품명", "원산지", "이력번호"],
-    ["수입 돼지고기", "항정살", "칠레산", "912009700435"],
+    ["수입 돼지고기", "항정살", "칠레산", value],
   ])
   if (!result.ok) {
     throw new Error(JSON.stringify(result.error))
@@ -166,6 +166,25 @@ describe("createMeatWatchRestGateway", () => {
       ok: false,
       error: { kind: "malformed_response" },
     })
+  })
+
+  test("domestic_trace_numbers_never_reach_the_import_only_meatwatch_endpoint", async () => {
+    let calls = 0
+    const gateway = createMeatWatchRestGateway({
+      fetcher: async () => {
+        calls += 1
+        return Response.json({ returnCode: "-401" })
+      },
+      systemId: "shop2000",
+    })
+
+    for (const value of ["012345678901", "112345678901", "L012345678901", "LOT112345678901"]) {
+      expect(await gateway.lookupSlaughterPeriod(historyNumber(value))).toEqual({
+        ok: false,
+        error: { kind: "unsupported_domestic_record" },
+      })
+    }
+    expect(calls).toBe(0)
   })
 
   test("MW-REST-005 distinguishes timeout, network, and rejected system-ID failures", async () => {

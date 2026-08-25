@@ -11,6 +11,7 @@
 - [REST 포함 공식 샘플 ZIP](https://www.meatwatch.go.kr/download/wsm/MTWCHOpenApiSample_v2.0.zip)
   - SHA-256: `91edf63f729ffafa35f04b116f0990e9b11765d5dd0f319e832947b9d8a63f52`
 - [오픈서비스 신청 절차](https://meatwatch.go.kr/cs/cmu/inf/selectBeginerCssIntro.do)
+- [축산물이력제(MTrace) 오픈API 안내](https://mtrace.go.kr/api/apiGuide.do)
 
 ## 사용 계약
 
@@ -21,6 +22,17 @@ GET https://www.meatwatch.go.kr/rest/selectDistbHistInfoWsrvDetail/{SYS_ID}/{DIS
 ```
 
 프로그램은 도메인과 HTTPS 경로를 고정한다. 사용자 설정으로 호스트나 경로를 바꿀 수 없다. `SYS_ID`는 오픈서비스 신청 시 등록한 시스템 ID이며 공식 인터페이스 정의의 최대 길이인 11자를 적용한다.
+
+이 REST 계약은 **수입축산물 전용**이다. MeatWatch 소비자 조회 화면은 국내 번호를 다음
+MTrace 조회로 분기하지만, 이 화면 내부 endpoint는 외부 프로그램용 API 계약이 아니다.
+
+- 12자리 `0...`: 국내 소
+- 12자리 `1...`: 국내 돼지
+- `L0...`·`LOT0...`: 국내 소 묶음번호
+- `L1...`·`LOT1...`: 국내 돼지 묶음번호
+
+프로그램은 이 번호를 수입 REST로 보내지 않는다. 국내 번호의 자동 검증은 별도 가입·승인과
+인증키가 필요한 MTrace 공식 오픈API 계약을 확보한 뒤 구현해야 한다.
 
 필요한 응답 필드는 다음과 같다.
 
@@ -38,6 +50,7 @@ GET https://www.meatwatch.go.kr/rest/selectDistbHistInfoWsrvDetail/{SYS_ID}/{DIS
 - 시스템 ID 없음: `unconfigured`
 - 시스템 ID가 11자를 초과함: `contract_unverified`
 - HTTP 401·403·404: `approval_pending`
+- 국내 소·돼지·묶음번호: 수입 REST를 호출하지 않고 `unsupported_domestic_record`
 - 응답코드 `-102` 또는 `-401`: `unknown_record`
 - 타임아웃: `timeout`
 - 네트워크 또는 5xx: `network_failure`
@@ -45,6 +58,10 @@ GET https://www.meatwatch.go.kr/rest/selectDistbHistInfoWsrvDetail/{SYS_ID}/{DIS
 
 `unknown_record`는 해당 라벨만 `MeatWatch 미등록`으로 결과 ledger에 기록하고 출력에서
 제외한다. 나머지 실패는 검증 세션 전체를 라벨 출력 전에 중단한다.
+
+정확한 `냉장` 경로의 라벨은 이력번호를 바꾸지 않는 날짜 전용 작업이므로 XLSX와
+MeatWatch/MTrace 조회를 사용하지 않는다. 냉장이 아닌 라벨 중 XLSX 이력번호가 없거나
+상품 매칭이 되지 않아 날짜만 수정하는 경우에는 기존 라벨 이력번호 검증을 계속 적용한다.
 
 ## 실제 공개 샘플 확인
 

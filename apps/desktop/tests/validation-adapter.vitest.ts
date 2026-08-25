@@ -218,6 +218,19 @@ it("redacts the Windows user path from recovery failure messages", () => {
   expect(message).not.toContain("C:\\Users")
 })
 
+it("explains_that_domestic_history_requires_the_official_mtrace_api", () => {
+  const message = errorMessage({
+    cause: { kind: "unsupported_domestic_record" },
+    historyNumber: "130000000001",
+    kind: "meatwatch_lookup_failed",
+  })
+
+  expect(message).toBe(
+    "국내산 이력번호는 축산물이력제(MTrace) 공식 API 연동 전에는 자동 확인할 수 없습니다.",
+  )
+  expect(message).not.toContain("미등록")
+})
+
 describe("listDesktopLabelFiles", () => {
   it("returns_sorted_relative_paths_from_the_saved_source_folder", async () => {
     const listedFixture = await createSessionFixture(
