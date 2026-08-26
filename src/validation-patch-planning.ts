@@ -46,7 +46,11 @@ export async function createValidationPatchPlan(
   const patches: LabelPatch[] = []
   const dateOnlyPatchCandidates: LabelPatch[] = []
   const dateOnlyLabels: DateOnlyLabel[] = []
+  const matchedLabelPaths = new Set(input.matching.matches.map((match) => match.label.relativePath))
   for (const label of input.coldLabels) {
+    if (matchedLabelPaths.has(label.relativePath)) {
+      continue
+    }
     dateOnlyPatchCandidates.push(
       createDateOnlyPatch(label, input.manufacturingDate, LABEL_DATE_POLICY.cold),
     )
@@ -57,9 +61,10 @@ export async function createValidationPatchPlan(
     })
   }
   const selectedByPath = new Map(input.selectedLabels.map((label) => [label.relativePath, label]))
+  const coldLabelPaths = new Set(input.coldLabels.map((label) => label.relativePath))
   for (const skipped of input.matching.skippedLabels) {
     const label = selectedByPath.get(skipped.relativePath)
-    if (label !== undefined) {
+    if (label !== undefined && !coldLabelPaths.has(skipped.relativePath)) {
       dateOnlyPatchCandidates.push(
         createDateOnlyPatch(label, input.manufacturingDate, LABEL_DATE_POLICY.standard),
       )
@@ -67,6 +72,9 @@ export async function createValidationPatchPlan(
     }
   }
   for (const label of input.matching.unmatchedLabels) {
+    if (coldLabelPaths.has(label.relativePath)) {
+      continue
+    }
     dateOnlyPatchCandidates.push(
       createDateOnlyPatch(label, input.manufacturingDate, LABEL_DATE_POLICY.standard),
     )
@@ -77,7 +85,6 @@ export async function createValidationPatchPlan(
     })
   }
 
-  const coldLabelPaths = new Set(input.coldLabels.map((label) => label.relativePath))
   const dateOnlyLabelFiles = dateOnlyLabels.flatMap((dateOnlyLabel) => {
     if (coldLabelPaths.has(dateOnlyLabel.relativePath)) {
       return []

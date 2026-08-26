@@ -36,8 +36,6 @@ test("bulk_session_edits_matched_blank_unmatched_and_cold_labels_by_policy", asy
     [
       ["수입 돼지고기", "수입삼겹살", "독일", "915047900063"],
       ["수입 돼지고기", "가브리살", "칠레", null],
-      ["냉장", "냉장등심", "국내산", "900000000001"],
-      ["냉장", "냉장등심", "국내산", "900000000002"],
     ],
     [
       "돼지고기/수입삼겹살500g.lafx",
@@ -299,6 +297,45 @@ test("cold_only_session_skips_meatwatch_and_preserves_history_without_xlsx", asy
         },
       )
     }
+  } finally {
+    await removeSessionFixture(fixture)
+  }
+})
+
+test("cold_label_uses_inventory_history_and_meatwatch_when_workbook_matches", async () => {
+  const embeddedHistoryNumber = "130000000001"
+  const workbookHistoryNumber = "951089200145"
+  const relativePath = "냉장/꽃등심500g.lafx"
+  const fixture = await createSessionFixture(
+    [["돼지고기", "꽃등심", "국내산", workbookHistoryNumber]],
+    [relativePath],
+    embeddedHistoryNumber,
+  )
+  const { gateway, lookups } = createFixtureGateway({
+    [workbookHistoryNumber]: "2025-05-01",
+  })
+
+  try {
+    const result = await runValidationSession(
+      {
+        inventoryWorkbook: fixture.inventoryWorkbook,
+        labelFolder: fixture.labelFolder,
+        manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
+        outputDirectory: fixture.outputDirectory,
+        sessionId: "session-cold-workbook-match",
+      },
+      { meatWatch: gateway },
+    )
+
+    expect(result.ok).toBe(true)
+    if (!result.ok || result.output === null || result.output.currentPath === null) {
+      throw new Error("Expected the matched refrigerated label to be published")
+    }
+    expect(result.dateOnlyLabels).toEqual([])
+    expect(lookups).toEqual([workbookHistoryNumber])
+    expect(
+      (await editableValues(join(result.output.currentPath, relativePath))).historyNumber,
+    ).toBe(`이력번호: ${workbookHistoryNumber}`)
   } finally {
     await removeSessionFixture(fixture)
   }

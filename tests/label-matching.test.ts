@@ -88,6 +88,71 @@ describe("matchLabelsToInventory", () => {
     }
   })
 
+  test("imported_prefix_in_workbook_matches_the_unqualified_shop_filename", async () => {
+    // Given
+    const root = await createTemporaryLabelFolder()
+    await writeFile(join(root, "꽃삼겹살500g.lafx"), makeLafxTestFixture("label"))
+    const inventory = inventoryRows([
+      ["품목", "상품명", "원산지", "이력번호"],
+      ["수입 돼지고기", "수입 꽃삼겹살 500g", "스페인", "917090000815"],
+    ])
+
+    try {
+      const labels = await scanLabelFolder(root)
+      if (!labels.ok) {
+        throw new Error(JSON.stringify(labels.error))
+      }
+
+      // When
+      const result = matchLabelsToInventory(labels.labels, inventory)
+
+      // Then
+      expect(result.ok).toBe(true)
+      if (result.ok) {
+        expect(result.unmatchedLabels).toEqual([])
+        expect(result.matches).toHaveLength(1)
+        expect(result.matches[0]?.inventory.sourceRow).toBe(2)
+      }
+    } finally {
+      await rm(root, { force: true, recursive: true })
+    }
+  })
+
+  test("imported_prefix_alias_requires_imported_pork_category_and_exact_suffix", async () => {
+    // Given
+    const root = await createTemporaryLabelFolder()
+    await writeFile(join(root, "꽃삼겹살500g.lafx"), makeLafxTestFixture("label"))
+
+    try {
+      const labels = await scanLabelFolder(root)
+      if (!labels.ok) {
+        throw new Error(JSON.stringify(labels.error))
+      }
+      const unrelatedRows = [
+        ["돼지고기", "수입 꽃삼겹살 500g", "국내산", "917090000815"],
+        ["수입 소고기", "수입 꽃삼겹살 500g", "스페인", "803003009023"],
+        ["수입 돼지고기", "수입 통꽃삼겹살 500g", "스페인", "917090000815"],
+      ] as const
+
+      for (const row of unrelatedRows) {
+        // When
+        const result = matchLabelsToInventory(
+          labels.labels,
+          inventoryRows([["품목", "상품명", "원산지", "이력번호"], row]),
+        )
+
+        // Then
+        expect(result.ok).toBe(true)
+        if (result.ok) {
+          expect(result.matches).toEqual([])
+          expect(result.unmatchedLabels).toHaveLength(1)
+        }
+      }
+    } finally {
+      await rm(root, { force: true, recursive: true })
+    }
+  })
+
   test("beef_rib_alias_matches_the_actual_shop_filename_to_the_inventory_name", async () => {
     // Given
     const root = await createTemporaryLabelFolder()

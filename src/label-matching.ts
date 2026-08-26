@@ -60,10 +60,22 @@ function isQualifiedImportedBeefAlias(labelKey: string, inventory: InventoryRow)
   return labelCut.length > 0 && labelCut === productCut
 }
 
+function isUnqualifiedImportedPorkAlias(labelKey: string, inventory: InventoryRow): boolean {
+  if (normalizePartKey(inventory.category) !== "수입돼지고기") {
+    return false
+  }
+  const importedPrefix = "수입"
+  const productKey = normalizePartKey(inventory.productName)
+  return (
+    productKey.startsWith(importedPrefix) && productKey.slice(importedPrefix.length) === labelKey
+  )
+}
+
 function inventoryMatchesLabel(labelKey: string, inventory: InventoryRow): boolean {
   return (
     normalizePartKey(inventory.productName) === labelKey ||
-    isQualifiedImportedBeefAlias(labelKey, inventory)
+    isQualifiedImportedBeefAlias(labelKey, inventory) ||
+    isUnqualifiedImportedPorkAlias(labelKey, inventory)
   )
 }
 

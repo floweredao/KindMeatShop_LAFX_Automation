@@ -1,3 +1,4 @@
+import { access } from "node:fs/promises"
 import type { Temporal } from "@js-temporal/polyfill"
 import type { LabelFolderError } from "./label-inventory.ts"
 import { scanLabelFolder } from "./label-inventory.ts"
@@ -74,6 +75,25 @@ export type ValidationSessionResult =
     }
   | { readonly ok: false; readonly error: ValidationSessionError }
 
+async function inventoryWorkbookExists(path: string): Promise<boolean> {
+  if (path.trim() === "") {
+    return false
+  }
+  try {
+    await access(path)
+    return true
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      "code" in error &&
+      (error.code === "ENOENT" || error.code === "ENOTDIR")
+    ) {
+      return false
+    }
+    throw error
+  }
+}
+
 export async function runValidationSession(
   input: ValidationSessionInput,
   dependencies: ValidationSessionDependencies,
@@ -100,8 +120,12 @@ export async function runValidationSession(
     skippedLabels: [],
     unmatchedLabels: [],
   }
-  if (standardLabels.length > 0) {
-    const standardData = await readStandardLabelData(input.inventoryWorkbook, standardLabels)
+  const labelsForInventory =
+    standardLabels.length > 0 || (await inventoryWorkbookExists(input.inventoryWorkbook))
+      ? selected.labels
+      : []
+  if (labelsForInventory.length > 0) {
+    const standardData = await readStandardLabelData(input.inventoryWorkbook, labelsForInventory)
     if (!standardData.ok) {
       return { ok: false, error: standardData.error }
     }
