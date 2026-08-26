@@ -3,6 +3,7 @@ import type { KindMeatDesktopApi } from "./contracts.ts"
 
 const desktopApi: KindMeatDesktopApi = {
   chooseArchiveDirectory: () => ipcRenderer.invoke("kindmeat:choose-archive-directory"),
+  chooseExcludedLabels: () => ipcRenderer.invoke("kindmeat:choose-excluded-labels"),
   chooseIndividualLabel: () => ipcRenderer.invoke("kindmeat:choose-individual-label"),
   chooseInventoryWorkbook: () => ipcRenderer.invoke("kindmeat:choose-inventory-workbook"),
   chooseLabelFolder: () => ipcRenderer.invoke("kindmeat:choose-label-folder"),

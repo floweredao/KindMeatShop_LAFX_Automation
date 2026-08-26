@@ -14,12 +14,44 @@
 .completed-results {
   display: grid;
   min-height: 0;
-  max-height: 50vh;
   gap: var(--space-4);
-  padding-right: var(--space-2);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
+}
+
+.validation-page-layout {
+  display: grid;
+  align-items: start;
+  gap: var(--space-6);
+  grid-template-columns: minmax(0, 5fr) minmax(18rem, 2fr);
+}
+
+.validation-summary-panel,
+.validation-result-actions {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+}
+
+.validation-result-actions {
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+}
+
+.completion-message {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.completion-message strong {
+  color: var(--success);
+}
+
+.completion-message span {
+  color: var(--text-muted);
+  font-size: var(--font-caption);
+  line-height: var(--line-caption);
 }
 
 .work-summary {
@@ -143,22 +175,24 @@
 
 .validation-workbench .readiness-step {
   min-height: calc(var(--control-min) + var(--space-5));
+  grid-template-columns: 44px minmax(0, 1fr);
+}
+
+.validation-workbench .readiness-state {
+  grid-column: 2;
+  justify-self: start;
 }
 
 .validation-workbench .readiness-steps {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .validation-workbench .readiness-step + .readiness-step {
   border-top: 0;
 }
 
-.validation-workbench .readiness-step:nth-child(2n) {
+.validation-workbench .readiness-step:nth-child(n + 2) {
   border-left: 1px solid var(--border);
-}
-
-.validation-workbench .readiness-step:nth-child(n + 3) {
-  border-top: 1px solid var(--border);
 }
 
 .validation-workbench .validation-mode-option {
@@ -358,6 +392,13 @@
   gap: var(--space-3);
 }
 
+.settings-footer {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--border);
+}
+
 .settings-actions small {
   color: var(--text-muted);
   font-size: var(--font-caption);
@@ -412,8 +453,7 @@
 }
 
 .connection-panel {
-  position: sticky;
-  top: var(--space-6);
+  position: static;
 }
 
 .system-id-field {
@@ -519,6 +559,10 @@
 }
 
 @media (max-width: 1080px) {
+  .validation-page-layout {
+    grid-template-columns: 1fr;
+  }
+
   .work-summary-header {
     align-items: stretch;
     grid-template-columns: 1fr;
@@ -544,7 +588,7 @@
     border-top: 1px solid var(--border);
   }
 
-  .validation-workbench .readiness-step:nth-child(2n) {
+  .validation-workbench .readiness-step:nth-child(n + 2) {
     border-left: 0;
   }
 }

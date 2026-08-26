@@ -64,8 +64,8 @@ async function waitForEnabledButton(page, name) {
 try {
   for (const width of [375, 768, 960, 1024, 1280, 1600]) {
     const validationPage = await browser.newPage({ viewport: { height: 800, width } })
-    await openProductPage(validationPage, targetUrl, "라벨 검증")
-    await validationPage.getByRole("heading", { name: "이번 작업 파일 내역" }).waitFor()
+    await openProductPage(validationPage, targetUrl, "전체 라벨 수정")
+    await validationPage.getByRole("heading", { name: "이번 작업 요약" }).waitFor()
     await capturePage(validationPage, `${evidenceDirectory}/validation-${width}-top.png`, width)
     if (width >= 601) {
       await validationPage.locator(".main-content").evaluate((element) => {
@@ -141,7 +141,7 @@ try {
     const noticeUrl = new URL(targetUrl)
     noticeUrl.searchParams.set("scenario", "notices")
     const noticePage = await browser.newPage({ viewport: { height: 800, width } })
-    await openProductPage(noticePage, noticeUrl.toString(), "라벨 검증")
+    await openProductPage(noticePage, noticeUrl.toString(), "전체 라벨 수정")
     await noticePage.getByText("한우 등심(803003009023), 최대 소비기한 2일 지남").waitFor()
     await waitForEnabledButton(noticePage, "소고기·돼지고기 폴더 나란히 열기")
     await capturePage(noticePage, `${evidenceDirectory}/notices-${width}.png`, width)
@@ -178,10 +178,7 @@ try {
       await capturePage(noticePage, `${evidenceDirectory}/output-folder-feedback-1280.png`, width)
 
       const feedbackCleared = outputFeedback.waitFor({ state: "detached" })
-      await noticePage
-        .locator("label.validation-mode-option")
-        .filter({ hasText: "개별 라벨 수정" })
-        .click()
+      await noticePage.getByRole("button", { name: "개별 라벨 수정" }).click()
       await feedbackCleared
       await noticePage.getByRole("button", { name: "개별 라벨 선택" }).waitFor()
       await capturePage(noticePage, `${evidenceDirectory}/output-feedback-reset-1280.png`, width)
@@ -195,7 +192,7 @@ try {
   }
 
   const keyboardPage = await browser.newPage({ viewport: { height: 800, width: 1280 } })
-  await openProductPage(keyboardPage, targetUrl, "라벨 검증")
+  await openProductPage(keyboardPage, targetUrl, "전체 라벨 수정")
   const settingsNavigation = keyboardPage.getByRole("button", { name: "설정" })
   for (let index = 0; index < 4; index += 1) {
     await keyboardPage.keyboard.press("Tab")
@@ -215,25 +212,14 @@ try {
       () => document.activeElement?.textContent?.trim() ?? null,
     ),
   })
-  const bulkMode = keyboardPage.getByRole("radio", { name: /전체 라벨 수정/ })
-  const individualMode = keyboardPage.getByRole("radio", { name: /개별 라벨 수정/ })
-  await keyboardPage.keyboard.press("Shift+Tab")
-  await keyboardPage.keyboard.press("Tab")
-  await keyboardPage.keyboard.press("Tab")
-  if (!(await bulkMode.evaluate((node) => node === document.activeElement))) {
-    throw new Error("Tab order did not reach bulk validation mode")
-  }
-  await keyboardPage.keyboard.press("ArrowRight")
-  if (
-    !(await individualMode.isChecked()) ||
-    !(await individualMode.evaluate((node) => node === document.activeElement))
-  ) {
-    throw new Error("ArrowRight did not move validation mode focus and selection")
-  }
+  const individualMode = keyboardPage.getByRole("button", { name: "개별 라벨 수정" })
+  await individualMode.focus()
+  await keyboardPage.keyboard.press("Enter")
+  await keyboardPage.getByRole("heading", { level: 1, name: "개별 라벨 수정" }).waitFor()
   await keyboardPage.getByRole("button", { name: "개별 라벨 선택" }).waitFor()
   await capturePage(keyboardPage, `${evidenceDirectory}/validation-individual-1280.png`, 1280)
   metrics.push({
-    validationModeAfterArrowRight: await individualMode.getAttribute("value"),
+    individualNavigationCurrent: await individualMode.getAttribute("aria-current"),
   })
   await keyboardPage.close()
 

@@ -35,6 +35,7 @@ const completedResult: DesktopValidationResult = {
 function createPendingApi(runValidation: KindMeatDesktopApi["runValidation"]): KindMeatDesktopApi {
   return {
     chooseArchiveDirectory: async () => null,
+    chooseExcludedLabels: async () => [],
     chooseIndividualLabel: async () => null,
     chooseInventoryWorkbook: async () => null,
     chooseLabelFolder: async () => null,
@@ -53,7 +54,7 @@ function createPendingApi(runValidation: KindMeatDesktopApi["runValidation"]): K
 }
 
 describe("completed work results", () => {
-  test("shows_completed_work_results_only_after_validation_finishes_at_the_top", async () => {
+  test("keeps_the_work_summary_visible_and_fills_results_after_validation", async () => {
     // Given
     const user = userEvent.setup()
     let finishValidation: ((result: DesktopValidationResult) => void) | undefined
@@ -67,14 +68,14 @@ describe("completed work results", () => {
     )
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
-    await screen.findByRole("heading", { name: "라벨 검증" })
+    await screen.findByRole("heading", { name: "전체 라벨 수정" })
 
     // When
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
 
     // Then
-    expect(screen.queryByRole("heading", { name: "이번 작업 요약" })).not.toBeInTheDocument()
-    expect(screen.queryByRole("region", { name: "이번 작업 결과" })).not.toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "이번 작업 요약" })).toBeVisible()
+    expect(screen.getByRole("region", { name: "이번 작업 결과" })).toBeVisible()
 
     finishValidation?.(completedResult)
     const results = await screen.findByRole("region", { name: "이번 작업 결과" })
@@ -83,14 +84,18 @@ describe("completed work results", () => {
       .closest<HTMLElement>(".validation-workbench")
     if (workbench === null) throw new Error("Expected validation workbench")
     expect(
-      results.compareDocumentPosition(workbench) & Node.DOCUMENT_POSITION_FOLLOWING,
+      workbench.compareDocumentPosition(results) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
     await waitFor(() => {
-      expect(within(results).getByRole("heading", { name: "이번 작업 파일 내역" })).toBeVisible()
+      expect(
+        within(screen.getByRole("region", { name: "이번 작업 결과" })).getByRole("heading", {
+          name: "이번 작업 파일 내역",
+        }),
+      ).toBeVisible()
     })
   })
 
-  test("keeps_completed_work_results_within_half_the_window_and_scrollable", async () => {
+  test("uses_page_scrolling_instead_of_a_bounded_result_scrollbar", async () => {
     // Given
     const user = userEvent.setup()
     const style = document.createElement("style")
@@ -109,7 +114,7 @@ describe("completed work results", () => {
 
     try {
       render(<ProductApp />)
-      await screen.findByRole("heading", { name: "라벨 검증" })
+      await screen.findByRole("heading", { name: "전체 라벨 수정" })
 
       // When
       await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
@@ -117,8 +122,8 @@ describe("completed work results", () => {
 
       // Then
       const computed = getComputedStyle(results)
-      expect(Number.parseFloat(computed.maxHeight)).toBe(window.innerHeight / 2)
-      expect(computed.overflowY).toBe("auto")
+      expect(computed.maxHeight).toBe("none")
+      expect(computed.overflowY).not.toBe("auto")
       expect(within(results).getByText("돼지고기/긴결과목록-40500g.lafx")).toBeVisible()
     } finally {
       style.remove()

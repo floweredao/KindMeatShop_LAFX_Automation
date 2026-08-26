@@ -12,7 +12,7 @@ const actionCopy: Record<ActionState, string> = {
   error: "다시 시도",
   idle: "라벨 검증 및 수정",
   loading: "검증 중입니다",
-  success: "검증을 마쳤습니다",
+  success: "수정을 마쳤습니다",
 }
 
 function ActionIcon({ state }: { readonly state: ActionState }) {

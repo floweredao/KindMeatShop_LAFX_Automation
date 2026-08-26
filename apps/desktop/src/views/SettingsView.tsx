@@ -19,8 +19,8 @@ type SettingsViewProps = {
     value: string,
   ) => void
   readonly onChoose: (key: PathSettingKey) => void
+  readonly onChooseExcludedLabels: () => void
   readonly onExcludedLabelToggle: (relativePath: string) => void
-  readonly onLabelListReload: () => void
   readonly onRefreshConnection: () => void
   readonly onSave: () => void
   readonly onOpenAtLoginChange: (value: boolean) => void
@@ -47,8 +47,8 @@ export function SettingsView({
   labelList,
   onApiCredentialChange,
   onChoose,
+  onChooseExcludedLabels,
   onExcludedLabelToggle,
-  onLabelListReload,
   onRefreshConnection,
   onSave,
   onOpenAtLoginChange,
@@ -141,25 +141,6 @@ export function SettingsView({
               </small>
             </span>
           </div>
-          <div className="settings-actions">
-            <button
-              className="product-primary-button"
-              type="button"
-              disabled={!dirty || !complete || saving}
-              onClick={onSave}
-            >
-              {saving ? "저장 중입니다" : "설정 저장"}
-            </button>
-            {!complete ? (
-              <small>라벨 폴더, 출력 폴더와 아카이브 폴더는 반드시 선택해야 합니다.</small>
-            ) : null}
-            {complete ? (
-              <small>
-                냉장 라벨만 처리한다면 XLSX는 생략할 수 있지만 MeatWatch 시스템 ID는 필요합니다.
-              </small>
-            ) : null}
-          </div>
-          {feedback ? <InlineAlert tone={feedback.tone}>{feedback.message}</InlineAlert> : null}
         </section>
 
         <section className="settings-panel connection-panel" aria-labelledby="connection-heading">
@@ -227,10 +208,32 @@ export function SettingsView({
       <ExclusionLabelList
         disabled={saving}
         excludedRelativePaths={excludedLabelPaths}
-        onReload={onLabelListReload}
+        onChoose={onChooseExcludedLabels}
         onToggle={onExcludedLabelToggle}
         state={labelList}
       />
+
+      <footer className="settings-footer">
+        <div className="settings-actions">
+          <button
+            className="product-primary-button"
+            type="button"
+            disabled={!dirty || !complete || saving}
+            onClick={onSave}
+          >
+            {saving ? "저장 중입니다" : "설정 저장"}
+          </button>
+          {!complete ? (
+            <small>라벨 폴더, 출력 폴더와 아카이브 폴더는 반드시 선택해야 합니다.</small>
+          ) : null}
+          {complete ? (
+            <small>
+              냉장 라벨만 처리한다면 XLSX는 생략할 수 있지만 MeatWatch 시스템 ID는 필요합니다.
+            </small>
+          ) : null}
+        </div>
+        {feedback ? <InlineAlert tone={feedback.tone}>{feedback.message}</InlineAlert> : null}
+      </footer>
     </section>
   )
 }

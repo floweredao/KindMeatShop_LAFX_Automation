@@ -74,6 +74,7 @@ export const noticeScenarioResult: DesktopValidationResult = {
 
 export const browserDesktopApi: KindMeatDesktopApi = {
   chooseArchiveDirectory: async () => null,
+  chooseExcludedLabels: async () => [],
   chooseIndividualLabel: async () => null,
   chooseInventoryWorkbook: async () => null,
   chooseLabelFolder: async () => null,

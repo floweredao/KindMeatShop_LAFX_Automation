@@ -1,0 +1,234 @@
+import { readFile } from "node:fs/promises"
+import { render, screen, waitFor, within } from "@testing-library/react"
+import "@testing-library/jest-dom/vitest"
+import userEvent from "@testing-library/user-event"
+import { afterEach, describe, expect, test, vi } from "vitest"
+import type {
+  DesktopSnapshot,
+  DesktopValidationResult,
+  KindMeatDesktopApi,
+} from "../electron/contracts.ts"
+import { ProductApp } from "../src/ProductApp.tsx"
+
+const configuredSnapshot: DesktopSnapshot = {
+  connection: { kind: "connected" },
+  settings: {
+    archiveDirectory: "C:\\KindMeat\\Archive",
+    inventoryWorkbook: "C:\\KindMeat\\inventory.xlsx",
+    labelFolder: "C:\\KindMeat\\Labels",
+    meatWatchSystemId: "shop2000",
+    openAtLogin: false,
+    outputDirectory: "C:\\KindMeat\\Output",
+  },
+}
+
+const completedResult: DesktopValidationResult = {
+  archivedCount: 1,
+  dateOnlyLabels: [
+    {
+      kind: "missing_history_number",
+      partName: "가브리살",
+      relativePath: "돼지고기/가브리살500g.lafx",
+      sourceRow: 2,
+    },
+  ],
+  editedCount: 2,
+  failedFiles: [],
+  kind: "completed",
+  modifiedFiles: ["돼지고기/항정살500g.lafx", "돼지고기/가브리살500g.lafx"],
+  outputPath: "C:\\KindMeat\\Output\\이력번호(라벨지)_26.09.01",
+  replacementList: [
+    {
+      daysRemaining: 30,
+      historyNumber: "917090000815",
+      maximumExpiry: "2026-10-01",
+      message: "꽃삼겹살(917090000815), 최대 소비기한 30일 남음",
+      partName: "꽃삼겹살",
+      practicalExpiry: "2026-09-24",
+      severity: "warning",
+    },
+  ],
+}
+
+function createApi(overrides: Partial<KindMeatDesktopApi> = {}): KindMeatDesktopApi {
+  return {
+    chooseArchiveDirectory: vi.fn(async () => null),
+    chooseExcludedLabels: vi.fn(async () => []),
+    chooseIndividualLabel: vi.fn(async () => null),
+    chooseInventoryWorkbook: vi.fn(async () => null),
+    chooseLabelFolder: vi.fn(async () => null),
+    chooseOutputDirectory: vi.fn(async () => null),
+    getConnection: vi.fn(async () => configuredSnapshot.connection),
+    getSnapshot: vi.fn(async () => configuredSnapshot),
+    listLabelFiles: vi.fn(async () => ({
+      kind: "loaded" as const,
+      labelFolder: configuredSnapshot.settings.labelFolder,
+      relativePaths: ["돼지고기/가브리살500g.lafx", "돼지고기/항정살500g.lafx"],
+    })),
+    openSplitLabelFolders: vi.fn(async () => ({ kind: "opened" as const })),
+    runValidation: vi.fn(async () => completedResult),
+    saveSettings: vi.fn(async (settings) => ({ ...configuredSnapshot, settings })),
+    ...overrides,
+  }
+}
+
+afterEach(() => {
+  Reflect.deleteProperty(window, "kindMeatDesktop")
+})
+
+describe("requested 0.5.0 corrections", () => {
+  test("uses_the_exact_product_name_in_visible_and_packaged_surfaces", async () => {
+    const api = createApi()
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+
+    expect(await screen.findByText("친절정육점 라벨 관리 프로그램")).toBeVisible()
+    const html = await readFile("apps/desktop/index.html", "utf8")
+    const packageManifest = JSON.parse(await readFile("package.json", "utf8")) as {
+      readonly build: { readonly productName: string }
+    }
+    expect(html).toContain("<title>친절정육점 라벨 관리 프로그램</title>")
+    expect(packageManifest.build.productName).toBe("친절정육점 라벨 관리 프로그램")
+  })
+
+  test("separates_bulk_and_individual_workflows_in_left_navigation", async () => {
+    const user = userEvent.setup()
+    const api = createApi()
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+
+    const bulk = await screen.findByRole("button", { name: "전체 라벨 수정" })
+    const individual = screen.getByRole("button", { name: "개별 라벨 수정" })
+    expect(bulk).toHaveAttribute("aria-current", "page")
+    expect(screen.getByRole("heading", { level: 1, name: "전체 라벨 수정" })).toBeVisible()
+    expect(screen.queryByRole("group", { name: "라벨 수정 범위" })).not.toBeInTheDocument()
+
+    await user.click(individual)
+    expect(individual).toHaveAttribute("aria-current", "page")
+    expect(screen.getByRole("heading", { level: 1, name: "개별 라벨 수정" })).toHaveFocus()
+  })
+
+  test("shows_only_three_balanced_readiness_items_without_redundant_copy", async () => {
+    const api = createApi()
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+
+    const heading = await screen.findByRole("heading", { name: "데이터 소스 준비 상태" })
+    const readiness = heading.closest<HTMLElement>(".readiness-group")
+    if (readiness === null) throw new Error("Expected readiness group")
+
+    expect(readiness.querySelectorAll(".readiness-step")).toHaveLength(3)
+    expect(within(readiness).queryByText("아카이브 폴더")).not.toBeInTheDocument()
+    expect(within(readiness).queryByText("MeatWatch API")).not.toBeInTheDocument()
+    expect(
+      screen.queryByText("폴더를 확인한 뒤 수정 가능한 라벨을 모두 새 파일로 만듭니다."),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText(/MeatWatch API가 연결되었습니다/u)).not.toBeInTheDocument()
+  })
+
+  test("keeps_the_summary_visible_in_a_five_to_two_layout_without_inner_scroll", async () => {
+    const user = userEvent.setup()
+    const style = document.createElement("style")
+    style.textContent = await readFile("apps/desktop/src/styles/product.css", "utf8")
+    document.head.append(style)
+    const api = createApi()
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+
+    try {
+      render(<ProductApp />)
+      const results = await screen.findByRole("region", { name: "이번 작업 결과" })
+      expect(within(results).getByRole("heading", { name: "이번 작업 요약" })).toBeVisible()
+      const layout = results.closest<HTMLElement>(".validation-page-layout")
+      if (layout === null) throw new Error("Expected validation page layout")
+      expect(getComputedStyle(layout).gridTemplateColumns).toContain("5fr")
+      expect(getComputedStyle(layout).gridTemplateColumns).toContain("2fr")
+
+      await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
+      await waitFor(() =>
+        expect(
+          within(screen.getByRole("region", { name: "이번 작업 결과" })).getByText(
+            "수정을 마쳤습니다.",
+          ),
+        ).toBeVisible(),
+      )
+      expect(
+        getComputedStyle(screen.getByRole("region", { name: "이번 작업 결과" })).overflowY,
+      ).not.toBe("auto")
+    } finally {
+      style.remove()
+    }
+  })
+
+  test("puts_rerun_and_split_folder_actions_outside_the_work_summary", async () => {
+    const api = createApi()
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp scenario="notices" />)
+
+    const summaryHeading = await screen.findByRole("heading", { name: "이번 작업 요약" })
+    const summary = summaryHeading.closest<HTMLElement>(".work-summary")
+    if (summary === null) throw new Error("Expected work summary")
+    expect(within(summary).queryByRole("button", { name: "새 검증 시작" })).toBeNull()
+    expect(
+      within(summary).queryByRole("button", { name: "소고기·돼지고기 폴더 나란히 열기" }),
+    ).toBeNull()
+    const resultActions = screen.getByRole("group", { name: "수정 완료 후 작업" })
+    expect(within(resultActions).getByRole("button", { name: "새 검증 시작" })).toBeVisible()
+    expect(
+      within(resultActions).getByRole("button", {
+        name: "소고기·돼지고기 폴더 나란히 열기",
+      }),
+    ).toBeVisible()
+    expect(screen.getByText("수정을 마쳤습니다.")).toBeVisible()
+    expect(screen.getByText("교체 필요")).toBeVisible()
+    expect(
+      screen.queryByText(/이력번호를 바꾸지 않고 날짜만 수정한 라벨 \d+개가 있습니다/u),
+    ).not.toBeInTheDocument()
+  })
+
+  test("chooses_exclusion_files_in_a_native_dialog_and_keeps_them_visible", async () => {
+    const user = userEvent.setup()
+    const chooseExcludedLabels = vi.fn(async () => ["돼지고기/가브리살500g.lafx"])
+    const api = {
+      ...createApi(),
+      chooseExcludedLabels,
+    } as KindMeatDesktopApi
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+
+    await screen.findByRole("heading", { name: "전체 라벨 수정" })
+    await user.click(screen.getByRole("button", { name: "설정" }))
+    await user.click(screen.getByRole("button", { name: "예외 파일 선택" }))
+
+    expect(chooseExcludedLabels).toHaveBeenCalledOnce()
+    expect(screen.getByRole("checkbox", { name: "돼지고기/가브리살500g.lafx 제외" })).toBeChecked()
+  })
+
+  test("keeps_api_settings_in_normal_flow_and_save_action_last", async () => {
+    const user = userEvent.setup()
+    const style = document.createElement("style")
+    style.textContent = await readFile("apps/desktop/src/styles/product.css", "utf8")
+    document.head.append(style)
+    const api = createApi()
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+
+    try {
+      render(<ProductApp />)
+      await screen.findByRole("heading", { name: "전체 라벨 수정" })
+      await user.click(screen.getByRole("button", { name: "설정" }))
+
+      const apiPanel = screen
+        .getByRole("heading", { name: "이력 조회 API" })
+        .closest<HTMLElement>(".connection-panel")
+      const exclusionList = screen.getByRole("list", { name: "예외 파일 목록" })
+      const save = screen.getByRole("button", { name: "설정 저장" })
+      if (apiPanel === null) throw new Error("Expected API panel")
+      expect(getComputedStyle(apiPanel).position).toBe("static")
+      expect(
+        exclusionList.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+      expect(apiPanel.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    } finally {
+      style.remove()
+    }
+  })
+})

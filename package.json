@@ -28,7 +28,7 @@
   },
   "build": {
     "appId": "com.kindmeat.label-safety",
-    "productName": "친절정육점 라벨 안전관리",
+    "productName": "친절정육점 라벨 관리 프로그램",
     "toolsets": {
       "nsis": "1.2.1"
     },

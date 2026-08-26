@@ -29,6 +29,7 @@ const configuredSettings: DesktopSettings = {
 function createDesktopApi(snapshot: DesktopSnapshot): KindMeatDesktopApi {
   return {
     chooseArchiveDirectory: vi.fn(async () => "C:\\KindMeat\\Archive"),
+    chooseExcludedLabels: vi.fn(async () => []),
     chooseIndividualLabel: vi.fn(async () => "C:\\KindMeat\\Labels\\냉장\\등심500g.lafx"),
     chooseInventoryWorkbook: vi.fn(async () => "C:\\KindMeat\\inventory.xlsx"),
     chooseLabelFolder: vi.fn(async () => "C:\\KindMeat\\Labels"),
@@ -77,7 +78,7 @@ describe("UI and accessibility regressions", () => {
     const onClick = vi.fn()
     render(<PrimaryActionButton onClick={onClick} state="success" />)
 
-    const action = screen.getByRole("button", { name: "검증을 마쳤습니다" })
+    const action = screen.getByRole("button", { name: "수정을 마쳤습니다" })
     action.focus()
     expect(action).not.toBeDisabled()
     expect(action).toHaveAttribute("aria-disabled", "true")
@@ -212,7 +213,7 @@ describe("UI and accessibility regressions", () => {
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
 
-    await screen.findByRole("heading", { name: "라벨 검증" })
+    await screen.findByRole("heading", { name: "전체 라벨 수정" })
     await user.click(screen.getByRole("button", { name: "설정" }))
     const systemId = screen.getByLabelText("MeatWatch 시스템 ID")
     await user.clear(systemId)
@@ -276,6 +277,6 @@ describe("UI and accessibility regressions", () => {
     expect(getConnection).toHaveBeenCalledTimes(1)
 
     finishRefresh?.({ kind: "connected" })
-    await waitFor(() => expect(screen.getByText("MeatWatch API가 연결되었습니다")).toBeVisible())
+    await waitFor(() => expect(screen.getByText("이력 조회 준비됨")).toBeVisible())
   })
 })

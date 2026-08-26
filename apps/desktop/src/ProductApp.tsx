@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import type { DesktopSettings, DesktopSnapshot, KindMeatDesktopApi } from "../electron/contracts.ts"
-import { AppShell } from "./components/AppShell.tsx"
+import { AppShell, type AppView } from "./components/AppShell.tsx"
 import {
   browserDesktopApi,
   browserSnapshot,
@@ -39,7 +39,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
     readonly message: string
     readonly tone: "error" | "success"
   } | null>(null)
-  const [view, setView] = useState<"settings" | "validation">("validation")
+  const [view, setView] = useState<AppView>("bulk")
   const [settingsUi, setSettingsUi] = useState<SettingsUiState>({
     draftSettings: emptySettings,
     loadingSnapshot: true,
@@ -57,13 +57,12 @@ export function ProductApp({ scenario }: ProductAppProps) {
     excludedLabelPaths,
     individualLabelPath,
     labelList,
-    reloadLabelList,
     resetValidation,
     result,
     runValidation,
+    selectExcludedLabels,
     setValidationFailure,
     toggleExcludedLabel,
-    validationMode,
     validationRunning,
   } = useValidationWorkflow({
     api,
@@ -214,6 +213,21 @@ export function ProductApp({ scenario }: ProductAppProps) {
     }
   }
 
+  async function chooseExcludedLabels() {
+    try {
+      selectExcludedLabels(await api.chooseExcludedLabels())
+      setSettingsUi((current) => ({ ...current, settingsFeedback: null }))
+    } catch {
+      setSettingsUi((current) => ({
+        ...current,
+        settingsFeedback: {
+          message: "예외 파일 선택 창을 열지 못했습니다. 다시 시도하세요.",
+          tone: "error",
+        },
+      }))
+    }
+  }
+
   async function refreshConnection() {
     if (connectionCheckingRef.current || saving) return
     setSettingsUi((current) => ({ ...current, settingsFeedback: null }))
@@ -246,10 +260,15 @@ export function ProductApp({ scenario }: ProductAppProps) {
     }
   }
 
-  function navigate(nextView: "settings" | "validation") {
+  function navigate(nextView: AppView) {
     if (validationRunning && nextView !== view) return
-    if (saving && nextView === "validation") return
-    if (nextView !== view) flushSync(() => setView(nextView))
+    if (saving && nextView !== "settings") return
+    if (nextView !== view) {
+      if (nextView === "bulk" || nextView === "individual") {
+        changeValidationMode(nextView)
+      }
+      flushSync(() => setView(nextView))
+    }
     const pageHeading = document.querySelector<HTMLElement>(".page-heading h1")
     if (pageHeading !== null) {
       document.documentElement.scrollTop = 0
@@ -265,11 +284,19 @@ export function ProductApp({ scenario }: ProductAppProps) {
   return (
     <AppShell
       activeView={view}
-      disabledViews={validationRunning ? ["settings"] : saving ? ["validation"] : []}
+      disabledViews={
+        validationRunning
+          ? view === "bulk"
+            ? ["individual", "settings"]
+            : ["bulk", "settings"]
+          : saving
+            ? ["bulk", "individual"]
+            : []
+      }
       onNavigate={navigate}
       status={shellStatus}
     >
-      {view === "validation" ? (
+      {view === "bulk" || view === "individual" ? (
         <ValidationView
           actionState={actionState}
           connection={snapshot.connection}
@@ -277,9 +304,8 @@ export function ProductApp({ scenario }: ProductAppProps) {
           excludedLabelPaths={excludedLabelPaths}
           individualLabelPath={individualLabelPath}
           labelList={labelList}
-          mode={validationMode}
+          mode={view}
           onChooseIndividualLabel={chooseIndividualLabel}
-          onModeChange={changeValidationMode}
           onOpenSplitLabelFolders={openSplitLabelFolders}
           onRun={runValidation}
           onStartNewRun={resetValidation}
@@ -302,8 +328,8 @@ export function ProductApp({ scenario }: ProductAppProps) {
             }))
           }}
           onChoose={choosePath}
+          onChooseExcludedLabels={chooseExcludedLabels}
           onExcludedLabelToggle={toggleExcludedLabel}
-          onLabelListReload={reloadLabelList}
           onRefreshConnection={refreshConnection}
           onSave={saveSettings}
           onOpenAtLoginChange={(openAtLogin) => {

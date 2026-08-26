@@ -65,7 +65,7 @@ export function NoticeList({ emptyMessage, items, loading = false, title }: Noti
                     <code>{item.historyNumber}</code>
                   </span>
                   <span className="notice-severity">
-                    {item.severity === "expired" ? "기한 지남" : "교체 예정"}
+                    {item.severity === "expired" ? "기한 지남" : "교체 필요"}
                   </span>
                 </div>
               </li>

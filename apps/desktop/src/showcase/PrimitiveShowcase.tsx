@@ -71,7 +71,7 @@ export function PrimitiveShowcase() {
 
   return (
     <AppShell
-      activeView="validation"
+      activeView="bulk"
       disabledViews={["settings"]}
       onNavigate={() => setShowcaseEvent("현재 검증 화면이 선택되어 있습니다.")}
     >
@@ -125,7 +125,7 @@ export function PrimitiveShowcase() {
           />
           <ExclusionLabelList
             excludedRelativePaths={["냉장/한우등심500g.lafx"]}
-            onReload={() => setShowcaseEvent("예외 파일 목록을 새로고침했습니다.")}
+            onChoose={() => setShowcaseEvent("예외 파일 선택 창을 열었습니다.")}
             onToggle={() => setShowcaseEvent("예외 파일 선택을 확인했습니다.")}
             state={{
               kind: "loaded",

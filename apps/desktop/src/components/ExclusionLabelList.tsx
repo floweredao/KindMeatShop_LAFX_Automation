@@ -6,7 +6,7 @@ export type ExclusionLabelListState = DesktopLabelListResult | { readonly kind: 
 type ExclusionLabelListProps = {
   readonly disabled?: boolean
   readonly excludedRelativePaths: readonly string[]
-  readonly onReload: () => void
+  readonly onChoose: () => void
   readonly onToggle: (relativePath: string) => void
   readonly state: ExclusionLabelListState
 }
@@ -14,7 +14,7 @@ type ExclusionLabelListProps = {
 export function ExclusionLabelList({
   disabled = false,
   excludedRelativePaths,
-  onReload,
+  onChoose,
   onToggle,
   state,
 }: ExclusionLabelListProps) {
@@ -34,10 +34,10 @@ export function ExclusionLabelList({
           <button
             className="secondary-button"
             disabled={disabled || state.kind === "loading" || state.kind === "idle"}
-            onClick={onReload}
+            onClick={onChoose}
             type="button"
           >
-            목록 새로고침
+            예외 파일 선택
           </button>
         </div>
       </header>

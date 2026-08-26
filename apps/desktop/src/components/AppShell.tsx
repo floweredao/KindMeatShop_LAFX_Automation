@@ -1,17 +1,19 @@
-import { ClipboardCheck, Settings } from "lucide-react"
+import { Files, FileText, Settings } from "lucide-react"
 import type { ReactNode } from "react"
 
+export type AppView = "bulk" | "individual" | "settings"
+
 type AppShellProps = {
-  readonly activeView: "settings" | "validation"
+  readonly activeView: AppView
   readonly children: ReactNode
-  readonly disabledViews?: readonly ("settings" | "validation")[]
-  readonly onNavigate?: (view: "settings" | "validation") => void
+  readonly disabledViews?: readonly AppView[]
+  readonly onNavigate?: (view: AppView) => void
   readonly status?: "api_required" | "connected" | "settings_required"
 }
 
 const statusCopy = {
   api_required: { detail: "MeatWatch 설정 확인 필요", title: "프로그램 준비됨" },
-  connected: { detail: "MeatWatch 연결됨", title: "검증 준비됨" },
+  connected: { detail: "수정 준비됨", title: "프로그램 준비됨" },
   settings_required: { detail: "파일 위치 설정 필요", title: "설정 필요" },
 } as const
 
@@ -32,21 +34,31 @@ export function AppShell({
             <img alt="친절정육점 로고" src="./brand/kind-meat-shop-original-square.png" />
           </span>
           <span>
-            <strong>친절정육점</strong>
-            <small>라벨 안전관리</small>
+            <strong>친절정육점 라벨 관리 프로그램</strong>
           </span>
         </div>
         <nav className="nav-items">
           <button
             className="nav-item"
-            data-active={activeView === "validation"}
-            aria-current={activeView === "validation" ? "page" : undefined}
+            data-active={activeView === "bulk"}
+            aria-current={activeView === "bulk" ? "page" : undefined}
             type="button"
-            disabled={disabledViews.includes("validation")}
-            onClick={() => onNavigate?.("validation")}
+            disabled={disabledViews.includes("bulk")}
+            onClick={() => onNavigate?.("bulk")}
           >
-            <ClipboardCheck aria-hidden="true" />
-            <span>검증</span>
+            <Files aria-hidden="true" />
+            <span>전체 라벨 수정</span>
+          </button>
+          <button
+            className="nav-item"
+            data-active={activeView === "individual"}
+            aria-current={activeView === "individual" ? "page" : undefined}
+            type="button"
+            disabled={disabledViews.includes("individual")}
+            onClick={() => onNavigate?.("individual")}
+          >
+            <FileText aria-hidden="true" />
+            <span>개별 라벨 수정</span>
           </button>
           <button
             className="nav-item"

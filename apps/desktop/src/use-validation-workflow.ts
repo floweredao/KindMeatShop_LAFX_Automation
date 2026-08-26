@@ -156,6 +156,20 @@ export function useValidationWorkflow({ api, initialResult, snapshot }: Validati
     resetValidation,
     result,
     runValidation,
+    selectExcludedLabels: (relativePaths: readonly string[]) => {
+      if (validationRunning || scope.labelList.kind !== "loaded") return
+      const availablePaths = new Set(scope.labelList.relativePaths)
+      setScope((current) => ({
+        ...current,
+        excludedLabelPaths: [
+          ...new Set([
+            ...current.excludedLabelPaths,
+            ...relativePaths.filter((relativePath) => availablePaths.has(relativePath)),
+          ]),
+        ],
+      }))
+      resetValidation()
+    },
     setValidationFailure,
     toggleExcludedLabel: (relativePath: string) => {
       if (validationRunning) return

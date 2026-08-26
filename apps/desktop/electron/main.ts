@@ -119,6 +119,39 @@ function registerHandlers() {
     })
     return result.canceled ? null : (result.filePaths[0] ?? null)
   })
+  handle("kindmeat:choose-excluded-labels", async () => {
+    const settings = await readDesktopSettings(settingsPath())
+    const labelList = await listDesktopLabelFiles(settings.labelFolder)
+    if (labelList.kind !== "loaded") {
+      return []
+    }
+    const result = await dialog.showOpenDialog({
+      defaultPath: settings.labelFolder,
+      filters: [{ extensions: ["lafx"], name: "Label Artist-II 라벨" }],
+      properties: ["openFile", "multiSelections"],
+    })
+    if (result.canceled) {
+      return []
+    }
+    const pathKey = (value: string) => {
+      const normalized = path.normalize(path.resolve(value))
+      return process.platform === "win32" ? normalized.toLocaleLowerCase("en-US") : normalized
+    }
+    const allowedRelativePaths = new Map(
+      labelList.relativePaths.map((relativePath) => [
+        pathKey(path.join(settings.labelFolder, ...relativePath.split("/"))),
+        relativePath,
+      ]),
+    )
+    return [
+      ...new Set(
+        result.filePaths.flatMap((selectedPath) => {
+          const relativePath = allowedRelativePaths.get(pathKey(selectedPath))
+          return relativePath === undefined ? [] : [relativePath]
+        }),
+      ),
+    ]
+  })
   handle("kindmeat:save-settings", async (settings: DesktopSettings) => {
     const currentSettings = await readDesktopSettings(settingsPath()).catch(
       () => emptyDesktopSettings,

@@ -108,6 +108,7 @@ export type DesktopValidationResult =
 
 export type KindMeatDesktopApi = {
   readonly chooseArchiveDirectory: () => Promise<string | null>
+  readonly chooseExcludedLabels: () => Promise<readonly string[]>
   readonly chooseIndividualLabel: () => Promise<string | null>
   readonly chooseInventoryWorkbook: () => Promise<string | null>
   readonly chooseLabelFolder: () => Promise<string | null>

@@ -41,7 +41,7 @@ type ConnectionBannerProps = {
 const connectionCopy: Record<ConnectionBannerProps["mode"], string> = {
   approval_pending: "MeatWatch API 사용 승인을 기다리고\u00a0있습니다",
   checking: "MeatWatch API 연결을 확인하고\u00a0있습니다",
-  connected: "MeatWatch API가 연결되었습니다",
+  connected: "이력 조회 준비됨",
   contract_unverified: "승인된 MeatWatch API 계약 확인이\u00a0필요합니다",
   malformed_response: "MeatWatch API 응답을 확인할 수\u00a0없습니다",
   network_failure: "MeatWatch API 네트워크 연결을 확인하세요",

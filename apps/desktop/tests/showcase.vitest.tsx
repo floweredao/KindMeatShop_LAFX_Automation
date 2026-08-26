@@ -5,8 +5,7 @@ import { describe, expect, test } from "vitest"
 import { PrimitiveShowcase } from "../src/showcase/PrimitiveShowcase.tsx"
 
 describe("PrimitiveShowcase", () => {
-  test("documents action and operational feedback states", async () => {
-    const user = userEvent.setup()
+  test("documents action and operational feedback states", () => {
     render(<PrimitiveShowcase />)
 
     expect(screen.getByRole("heading", { level: 1, name: "프리미티브 쇼케이스" })).toBeVisible()
@@ -15,18 +14,18 @@ describe("PrimitiveShowcase", () => {
     expect(idleActions[0]).toBeEnabled()
     expect(idleActions[1]).toBeDisabled()
     expect(screen.getByRole("button", { name: "검증 중입니다" })).toBeDisabled()
-    await user.click(screen.getByRole("button", { name: "다시 시도" }))
+    fireEvent.click(screen.getByRole("button", { name: "다시 시도" }))
     expect(screen.getByText("검증 다시 시도 요청을 확인했습니다.")).toBeVisible()
     expect(screen.getByText("MeatWatch API를 연결하면 이 버튼을 사용할 수 있습니다.")).toBeVisible()
 
     expect(screen.getByRole("button", { name: "설정" })).toBeDisabled()
-    await user.click(screen.getByRole("button", { name: /^검증$/ }))
+    fireEvent.click(screen.getByRole("button", { name: "전체 라벨 수정" }))
     expect(screen.getByText("현재 검증 화면이 선택되어 있습니다.")).toBeVisible()
     expect(screen.getByText("승인된 MeatWatch API 설정이 필요합니다")).toBeVisible()
     expect(screen.getByText("MeatWatch API 사용 승인을 기다리고 있습니다")).toBeVisible()
     expect(screen.getByText("승인된 MeatWatch API 계약 확인이 필요합니다")).toBeVisible()
     expect(screen.getByText("MeatWatch API 연결을 확인하고 있습니다")).toBeVisible()
-    expect(screen.getByText("MeatWatch API가 연결되었습니다")).toBeVisible()
+    expect(screen.getByText("이력 조회 준비됨")).toBeVisible()
 
     expect(screen.getAllByText("바꿔야 할 이력번호")).toHaveLength(3)
     expect(screen.getByText("등록된 경고가 없습니다")).toBeVisible()
@@ -35,7 +34,7 @@ describe("PrimitiveShowcase", () => {
     expect(screen.getByText("아직 선택하지 않았습니다")).toBeVisible()
     expect(screen.getByText("저장되지 않은 변경 사항입니다.")).toBeVisible()
     expect(screen.getByText("경로를 읽을 수 없습니다. 다시 선택하세요.")).toBeVisible()
-    await user.click(screen.getByRole("button", { name: "라벨 폴더 선택" }))
+    fireEvent.click(screen.getByRole("button", { name: "라벨 폴더 선택" }))
     expect(screen.getByText("라벨 폴더 선택 요청을 확인했습니다.")).toBeVisible()
     const outputFieldButton = screen.getByRole("button", { name: "출력 폴더 다시 선택" })
     expect(outputFieldButton).toBeDefined()

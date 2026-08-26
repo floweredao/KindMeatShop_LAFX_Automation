@@ -121,8 +121,8 @@ async function captureState(window, name) {
 async function runBulkScenario(window, writeScenario, resultFile, scenario) {
   await writeScenario(scenario)
   if (await window.locator('.primary-action[data-state="success"]').isVisible()) {
-    await window.getByRole("radio", { name: /개별 라벨 수정/ }).check()
-    await window.getByRole("radio", { name: /전체 라벨 수정/ }).check()
+    await window.getByRole("button", { name: "개별 라벨 수정" }).click()
+    await window.getByRole("button", { name: "전체 라벨 수정" }).click()
   }
   await window.getByRole("button", { name: "라벨 검증 및 수정" }).click()
   await window.locator('.primary-action[data-state="success"]').waitFor()
@@ -189,15 +189,15 @@ try {
   })
   const window = await desktopApp.firstWindow()
   await window.emulateMedia({ reducedMotion: "reduce" })
-  await window.getByRole("heading", { level: 1, name: "라벨 검증" }).waitFor()
+  await window.getByRole("heading", { level: 1, name: "전체 라벨 수정" }).waitFor()
   await window.getByRole("button", { name: "설정" }).click()
   const fields = window.locator(".file-setting-field")
   for (let index = 0; index < 4; index += 1) await fields.nth(index).getByRole("button").click()
   await window.getByLabel("MeatWatch 시스템 ID").fill(baseConfig.meatWatchSystemId)
   await window.getByRole("button", { name: "설정 저장" }).click()
   await window.getByText("설정을 저장했습니다.").waitFor()
-  await window.getByRole("button", { exact: true, name: "검증" }).click()
-  await window.getByRole("heading", { level: 1, name: "라벨 검증" }).waitFor()
+  await window.getByRole("button", { exact: true, name: "전체 라벨 수정" }).click()
+  await window.getByRole("heading", { level: 1, name: "전체 라벨 수정" }).waitFor()
 
   const expiredResult = await runBulkScenario(window, writeScenario, resultFile, {
     sessionId: "expired",
@@ -238,7 +238,7 @@ try {
     "Normal bulk session did not modify all standard and cold labels",
   )
 
-  await window.getByRole("radio", { name: /개별 라벨 수정/ }).check()
+  await window.getByRole("button", { name: "개별 라벨 수정" }).click()
   await window.getByRole("button", { name: "개별 라벨 선택" }).click()
   await window.getByText("냉장 라벨은 XLSX를 사용하지 않습니다").waitFor()
   await writeScenario({ sessionId: "individual-cold", slaughterStartDate: "2025-02-14" })

@@ -36,6 +36,7 @@ function createDesktopApi(snapshot: DesktopSnapshot): KindMeatDesktopApi {
   return {
     chooseIndividualLabel: vi.fn(async () => "C:\\KindMeat\\Labels\\냉장\\등심500g.lafx"),
     chooseArchiveDirectory: vi.fn(async () => "C:\\KindMeat\\Archive"),
+    chooseExcludedLabels: vi.fn(async () => []),
     chooseInventoryWorkbook: vi.fn(async () => "C:\\KindMeat\\inventory.xlsx"),
     chooseLabelFolder: vi.fn(async () => "C:\\KindMeat\\Labels"),
     chooseOutputDirectory: vi.fn(async () => "C:\\KindMeat\\Output"),
@@ -65,7 +66,7 @@ describe("ProductApp", () => {
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
 
-    expect(await screen.findByRole("heading", { level: 1, name: "라벨 검증" })).toBeVisible()
+    expect(await screen.findByRole("heading", { level: 1, name: "전체 라벨 수정" })).toBeVisible()
     expect(screen.getByRole("img", { name: "친절정육점 로고" })).toHaveAttribute(
       "src",
       "./brand/kind-meat-shop-original-square.png",
@@ -103,7 +104,11 @@ describe("ProductApp", () => {
     if (actionBlock === null || readinessPanel === null || workflow === null) {
       throw new Error("Expected one workflow with separate action and readiness containers")
     }
-    expect(workflow).toContainElement(screen.getByRole("group", { name: "라벨 수정 범위" }))
+    expect(screen.getByRole("button", { name: "전체 라벨 수정" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    )
+    expect(screen.queryByRole("group", { name: "라벨 수정 범위" })).not.toBeInTheDocument()
     expect(workflow).toContainElement(readinessPanel)
     expect(workflow).toContainElement(actionBlock)
     expect(readinessPanel).not.toContainElement(runAction)
@@ -112,7 +117,7 @@ describe("ProductApp", () => {
     ).not.toBe(0)
   })
 
-  test("shows_the_archive_folder_as_an_explicit_readiness_requirement", async () => {
+  test("keeps_archive_gating_without_showing_it_in_source_readiness", async () => {
     const api = createDesktopApi({
       connection: { kind: "connected" },
       settings: {
@@ -127,13 +132,12 @@ describe("ProductApp", () => {
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
 
-    await screen.findByRole("heading", { level: 1, name: "라벨 검증" })
-    const archiveStep = screen.getByText("아카이브 폴더").closest<HTMLElement>(".readiness-step")
-    if (archiveStep === null) {
-      throw new Error("Expected archive readiness step")
-    }
-    expect(within(archiveStep).getByText("설정 필요")).toBeVisible()
-    expect(within(archiveStep).getByText("설정에서 아카이브 폴더를 선택하세요")).toBeVisible()
+    await screen.findByRole("heading", { level: 1, name: "전체 라벨 수정" })
+    const readiness = screen
+      .getByRole("heading", { name: "데이터 소스 준비 상태" })
+      .closest<HTMLElement>(".readiness-group")
+    if (readiness === null) throw new Error("Expected readiness group")
+    expect(within(readiness).queryByText("아카이브 폴더")).not.toBeInTheDocument()
     expect(screen.getByText("설정에서 아카이브 폴더를 선택하세요.")).toBeVisible()
     expect(screen.getByRole("button", { name: "라벨 검증 및 수정" })).toBeDisabled()
   })
@@ -148,9 +152,11 @@ describe("ProductApp", () => {
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
 
-    await screen.findByRole("heading", { level: 1, name: "라벨 검증" })
+    await screen.findByRole("heading", { level: 1, name: "전체 라벨 수정" })
     await user.click(screen.getByRole("button", { name: "설정" }))
-    const chooseButtons = screen.getAllByRole("button", { name: / 선택$/ })
+    const settingsFields = document.querySelector<HTMLElement>(".settings-fields")
+    if (settingsFields === null) throw new Error("Expected settings fields")
+    const chooseButtons = within(settingsFields).getAllByRole("button", { name: / 선택$/ })
     expect(chooseButtons).toHaveLength(4)
     for (const button of chooseButtons) await user.click(button)
     await user.type(screen.getByLabelText("MeatWatch 시스템 ID"), "shop2000")
@@ -178,7 +184,7 @@ describe("ProductApp", () => {
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
 
-    await screen.findByRole("heading", { name: "라벨 검증" })
+    await screen.findByRole("heading", { name: "전체 라벨 수정" })
     document.documentElement.scrollTop = 65
     document.body.scrollTop = 65
     await userEvent.setup().click(screen.getByRole("button", { name: "설정" }))
@@ -199,7 +205,7 @@ describe("ProductApp", () => {
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
 
-    await screen.findByRole("heading", { level: 1, name: "라벨 검증" })
+    await screen.findByRole("heading", { level: 1, name: "전체 라벨 수정" })
     await user.click(screen.getByRole("button", { name: "설정" }))
     const labelField = screen.getByText("라벨 폴더").closest(".file-setting-field")
     const outputField = screen.getByText("출력 폴더").closest(".file-setting-field")
@@ -244,7 +250,7 @@ describe("ProductApp", () => {
       ),
     ).toBeVisible()
     expect(screen.getByText("기한 지남")).toBeVisible()
-    expect(screen.getByText("교체 예정")).toBeVisible()
+    expect(screen.getByText("교체 필요")).toBeVisible()
     const summary = screen
       .getByRole("heading", { name: "이번 작업 요약" })
       .closest<HTMLElement>(".work-summary")
@@ -304,8 +310,8 @@ describe("ProductApp", () => {
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
 
-    await screen.findByRole("heading", { name: "라벨 검증" })
-    expect(screen.queryByRole("heading", { name: "이번 작업 요약" })).not.toBeInTheDocument()
+    await screen.findByRole("heading", { name: "전체 라벨 수정" })
+    expect(screen.getByRole("heading", { name: "이번 작업 요약" })).toBeVisible()
   })
 
   test("runs bulk mode with an explicit bulk request", async () => {
@@ -324,7 +330,7 @@ describe("ProductApp", () => {
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
 
-    await screen.findByRole("heading", { level: 1, name: "라벨 검증" })
+    await screen.findByRole("heading", { level: 1, name: "전체 라벨 수정" })
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
     await waitFor(() =>
       expect(api.runValidation).toHaveBeenCalledWith({
@@ -343,13 +349,16 @@ describe("ProductApp", () => {
       .closest<HTMLElement>(".work-summary")
     if (summary === null) throw new Error("Expected work summary section")
     expect(within(summary).getAllByRole("listitem")[0]).toHaveTextContent("이력번호·날짜 수정 3")
-    const completedAction = screen.getByRole("button", { name: "검증을 마쳤습니다" })
+    const completedAction = screen.getByRole("button", { name: "수정을 마쳤습니다" })
     expect(completedAction).toHaveFocus()
     expect(completedAction).toHaveAttribute("aria-disabled", "true")
-    expect(screen.getByText("라벨 검증과 수정이 완료되었습니다.")).toHaveAttribute("role", "status")
+    expect(screen.getByText("수정을 마쳤습니다.", { selector: ".sr-only" })).toHaveAttribute(
+      "role",
+      "status",
+    )
     await user.click(screen.getByRole("button", { name: "새 검증 시작" }))
     expect(screen.getByRole("button", { name: "라벨 검증 및 수정" })).toBeEnabled()
-    expect(screen.queryByRole("heading", { name: "이번 작업 요약" })).not.toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "이번 작업 요약" })).toBeVisible()
   })
 
   test("keeps_execution_available_while_connection_advice_is_pending", async () => {
@@ -394,7 +403,7 @@ describe("ProductApp", () => {
 
     await user.click(await screen.findByRole("button", { name: "설정" }))
     await screen.findByText("돼지고기/갈비살500g.lafx")
-    await user.click(screen.getByRole("button", { name: "검증" }))
+    await user.click(screen.getByRole("button", { name: "전체 라벨 수정" }))
     expect(screen.getByRole("button", { name: "라벨 검증 및 수정" })).toBeDisabled()
     expect(api.runValidation).not.toHaveBeenCalled()
   })
@@ -435,11 +444,11 @@ describe("ProductApp", () => {
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
 
-    await screen.findByRole("heading", { level: 1, name: "라벨 검증" })
-    await user.click(screen.getByRole("radio", { name: /개별 라벨 수정/ }))
+    await screen.findByRole("heading", { level: 1, name: "전체 라벨 수정" })
+    await user.click(screen.getByRole("button", { name: "개별 라벨 수정" }))
     await user.click(screen.getByRole("button", { name: "개별 라벨 선택" }))
     expect(screen.getByText("냉장 라벨은 XLSX를 사용하지 않습니다")).toBeVisible()
-    expect(screen.getByText("라벨에 적힌 이력번호를 승인된 API로 확인합니다")).toBeVisible()
+    expect(screen.queryByText(/MeatWatch API가 연결되었습니다/u)).not.toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
 
     await waitFor(() =>
@@ -466,9 +475,9 @@ describe("ProductApp", () => {
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
 
-    await screen.findByRole("heading", { name: "라벨 검증" })
+    await screen.findByRole("heading", { name: "전체 라벨 수정" })
     expect(screen.queryByRole("heading", { name: "예외 파일 등록" })).toBeNull()
-    expect(screen.getByText("아카이브 폴더")).toBeVisible()
+    expect(screen.queryByText("아카이브 폴더")).not.toBeInTheDocument()
 
     await user.click(screen.getByRole("button", { name: "설정" }))
     expect(await screen.findByRole("heading", { name: "예외 파일 등록" })).toBeVisible()
@@ -478,7 +487,7 @@ describe("ProductApp", () => {
     await user.click(await screen.findByRole("checkbox", { name: "냉장/등심500g.lafx 제외" }))
     expect(screen.getByText("수정에서 제외할 파일 1개")).toBeVisible()
 
-    await user.click(screen.getByRole("button", { name: "검증" }))
+    await user.click(screen.getByRole("button", { name: "전체 라벨 수정" }))
     expect(screen.queryByRole("heading", { name: "예외 파일 등록" })).toBeNull()
     expect(screen.getByText("설정에서 제외한 라벨 1개는 이번 작업에서 건너뜁니다.")).toBeVisible()
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
@@ -523,16 +532,16 @@ describe("ProductApp", () => {
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
 
-    await screen.findByRole("heading", { name: "라벨 검증" })
+    await screen.findByRole("heading", { name: "전체 라벨 수정" })
     await user.click(screen.getByRole("button", { name: "설정" }))
     const excludedCheckbox = await screen.findByRole("checkbox", {
       name: "냉장/등심500g.lafx 제외",
     })
     await user.click(excludedCheckbox)
-    await user.click(screen.getByRole("button", { name: "검증" }))
+    await user.click(screen.getByRole("button", { name: "전체 라벨 수정" }))
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
 
-    expect(screen.getByRole("radio", { name: /개별 라벨 수정/ })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "개별 라벨 수정" })).toBeDisabled()
     expect(screen.getByRole("button", { name: "설정" })).toBeDisabled()
     expect(api.runValidation).toHaveBeenCalledTimes(1)
 
@@ -574,16 +583,18 @@ describe("ProductApp", () => {
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
 
-    await screen.findByRole("heading", { name: "라벨 검증" })
+    await screen.findByRole("heading", { name: "전체 라벨 수정" })
     await user.click(screen.getByRole("button", { name: "설정" }))
     await user.click(screen.getByRole("checkbox", { name: "Windows 시작 시 자동 실행" }))
     await user.click(screen.getByRole("button", { name: "설정 저장" }))
 
-    expect(screen.getByRole("button", { name: "검증" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "전체 라벨 수정" })).toBeDisabled()
     expect(api.runValidation).not.toHaveBeenCalled()
 
     finishSave?.(configuredSnapshot)
-    await waitFor(() => expect(screen.getByRole("button", { name: "검증" })).toBeEnabled())
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "전체 라벨 수정" })).toBeEnabled(),
+    )
   })
 
   test("reloads_the_source_list_after_inventory_drift_is_reported", async () => {
@@ -624,13 +635,16 @@ describe("ProductApp", () => {
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
 
-    await screen.findByRole("heading", { name: "라벨 검증" })
+    await screen.findByRole("heading", { name: "전체 라벨 수정" })
     await user.click(screen.getByRole("button", { name: "설정" }))
     await screen.findByRole("checkbox", { name: "냉장/등심500g.lafx 제외" })
-    await user.click(screen.getByRole("button", { name: "검증" }))
+    await user.click(screen.getByRole("button", { name: "전체 라벨 수정" }))
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
     expect(screen.getByText("원본 라벨 폴더의 파일 목록이 바뀌었습니다.")).toBeVisible()
-    expect(screen.queryByRole("region", { name: "이번 작업 결과" })).not.toBeInTheDocument()
+    expect(screen.getByRole("region", { name: "이번 작업 결과" })).toHaveAttribute(
+      "data-empty",
+      "true",
+    )
 
     await user.click(screen.getByRole("button", { name: "설정" }))
     expect(await screen.findByRole("checkbox", { name: "냉장/새라벨500g.lafx 제외" })).toBeVisible()
@@ -653,15 +667,15 @@ describe("ProductApp", () => {
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     const firstSession = render(<ProductApp />)
 
-    await screen.findByRole("heading", { level: 1, name: "라벨 검증" })
-    await user.click(screen.getByRole("radio", { name: /개별 라벨 수정/ }))
+    await screen.findByRole("heading", { level: 1, name: "전체 라벨 수정" })
+    await user.click(screen.getByRole("button", { name: "개별 라벨 수정" }))
     await user.click(screen.getByRole("button", { name: "개별 라벨 선택" }))
     expect(screen.getByText("Labels › 냉장 › 등심500g.lafx")).toBeVisible()
     firstSession.unmount()
 
     render(<ProductApp />)
-    await screen.findByRole("heading", { level: 1, name: "라벨 검증" })
-    await user.click(screen.getByRole("radio", { name: /개별 라벨 수정/ }))
+    await screen.findByRole("heading", { level: 1, name: "전체 라벨 수정" })
+    await user.click(screen.getByRole("button", { name: "개별 라벨 수정" }))
     expect(screen.getByRole("button", { name: "개별 라벨 선택" })).toBeVisible()
     expect(screen.queryByText("Labels › 냉장 › 등심500g.lafx")).toBeNull()
   })
@@ -691,10 +705,14 @@ describe("ProductApp", () => {
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
 
-    await screen.findByRole("heading", { level: 1, name: "라벨 검증" })
-    await user.click(screen.getByRole("radio", { name: /개별 라벨 수정/ }))
+    await screen.findByRole("heading", { level: 1, name: "전체 라벨 수정" })
+    await user.click(screen.getByRole("button", { name: "개별 라벨 수정" }))
     await user.click(screen.getByRole("button", { name: "개별 라벨 선택" }))
-    expect(screen.getByText("실행할 때 API 연결과 이력번호를 다시 확인합니다")).toBeVisible()
+    expect(
+      screen.getByText(/API 연결은 실행할 때 다시 확인합니다/u, {
+        selector: ".action-guidance",
+      }),
+    ).toBeVisible()
     const runButton = screen.getByRole("button", { name: "라벨 검증 및 수정" })
     expect(runButton).toBeEnabled()
     await user.click(runButton)
@@ -726,7 +744,7 @@ describe("ProductApp", () => {
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
 
-    await screen.findByRole("heading", { name: "라벨 검증" })
+    await screen.findByRole("heading", { name: "전체 라벨 수정" })
     expect(screen.getByText("바탕 화면 › Shop › Labels")).toBeVisible()
     expect(screen.getByText("문서 › inventory.xlsx")).toBeVisible()
     expect(screen.getByText("다운로드 › Output")).toBeVisible()
@@ -754,7 +772,7 @@ describe("ProductApp", () => {
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
 
-    await screen.findByRole("heading", { name: "라벨 검증" })
+    await screen.findByRole("heading", { name: "전체 라벨 수정" })
     expect(
       screen.queryByRole("button", {
         name: "소고기·돼지고기 폴더 나란히 열기",
@@ -787,7 +805,7 @@ describe("ProductApp", () => {
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
 
-    await screen.findByRole("heading", { name: "라벨 검증" })
+    await screen.findByRole("heading", { name: "전체 라벨 수정" })
     expect(
       screen.queryByRole("button", { name: "소고기·돼지고기 폴더 나란히 열기" }),
     ).not.toBeInTheDocument()
@@ -818,7 +836,7 @@ describe("ProductApp", () => {
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
 
-    await screen.findByRole("heading", { name: "라벨 검증" })
+    await screen.findByRole("heading", { name: "전체 라벨 수정" })
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
     const splitButton = screen.getByRole("button", {
       name: "소고기·돼지고기 폴더 나란히 열기",
@@ -859,7 +877,7 @@ describe("ProductApp", () => {
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
 
-    await screen.findByRole("heading", { name: "라벨 검증" })
+    await screen.findByRole("heading", { name: "전체 라벨 수정" })
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
     await waitFor(() =>
       expect(
@@ -869,7 +887,7 @@ describe("ProductApp", () => {
     await user.click(screen.getByRole("button", { name: "소고기·돼지고기 폴더 나란히 열기" }))
 
     expect(screen.getByText("소고기와 돼지고기 폴더를 모두 찾을 수 없습니다.")).toBeVisible()
-    await user.click(screen.getByRole("radio", { name: /개별 라벨 수정/ }))
+    await user.click(screen.getByRole("button", { name: "개별 라벨 수정" }))
     expect(
       screen.queryByText("소고기와 돼지고기 폴더를 모두 찾을 수 없습니다."),
     ).not.toBeInTheDocument()

@@ -84,12 +84,12 @@ try {
     )
 
     await page.goto(targetUrl, { timeout: 60_000, waitUntil: "domcontentloaded" })
-    await page.getByRole("heading", { level: 1, name: "라벨 검증" }).waitFor()
+    await page.getByRole("heading", { level: 1, name: "전체 라벨 수정" }).waitFor()
     await page.getByRole("button", { name: "라벨 검증 및 수정" }).click()
     await page.getByRole("button", { name: "검증 중입니다" }).waitFor()
     const pendingRegionCount = await page.getByRole("region", { name: "이번 작업 결과" }).count()
-    if (pendingRegionCount !== 0) {
-      throw new Error(`Completed results appeared while pending at ${width}px`)
+    if (pendingRegionCount !== 1) {
+      throw new Error(`Always-visible summary was missing while pending at ${width}px`)
     }
     await page.screenshot({
       path: path.join(evidenceDirectory, `pending-${width}.png`),
@@ -97,7 +97,7 @@ try {
     })
     actionLog.push({
       action: "click 라벨 검증 및 수정",
-      observable: "결과 영역 없음 + 검증 중입니다",
+      observable: "빈 작업 요약 표시 + 검증 중입니다",
       pass: true,
       viewport: `${width}x800`,
     })
@@ -115,20 +115,17 @@ try {
         documentClientWidth: document.documentElement.clientWidth,
         height: bounds.height,
         koreanFailureVisible: element.textContent?.includes("외부 이력 조회에 실패") ?? false,
-        maxHeight: computed.maxHeight,
         overflowY: computed.overflowY,
-        precedesWorkbench:
+        followsWorkbench:
           workbench !== null &&
-          Boolean(element.compareDocumentPosition(workbench) & Node.DOCUMENT_POSITION_FOLLOWING),
+          Boolean(workbench.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING),
         scrollHeight: element.scrollHeight,
         viewportHeight: window.innerHeight,
       }
     })
     if (
-      measurement.height > measurement.viewportHeight / 2 + 1 ||
-      measurement.overflowY !== "auto" ||
-      measurement.scrollHeight <= measurement.clientHeight ||
-      !measurement.precedesWorkbench ||
+      measurement.overflowY === "auto" ||
+      !measurement.followsWorkbench ||
       !measurement.koreanFailureVisible ||
       measurement.bodyScrollWidth > measurement.documentClientWidth
     ) {
@@ -141,16 +138,16 @@ try {
       path: path.join(evidenceDirectory, `completed-${width}.png`),
       timeout: 60_000,
     })
-    await region.evaluate((element) => {
-      element.scrollTop = element.scrollHeight
+    await page.evaluate(() => {
+      document.documentElement.scrollTop = document.documentElement.scrollHeight
     })
     await page.screenshot({
       path: path.join(evidenceDirectory, `completed-${width}-scrolled.png`),
       timeout: 60_000,
     })
     actionLog.push({
-      action: "resolve validation and scroll completed results",
-      observable: `top result region <= 400px, overflow auto, long list scrolls`,
+      action: "resolve validation and scroll the page",
+      observable: "results follow workbench, use page scroll, and avoid horizontal overflow",
       pass: true,
       viewport: `${width}x800`,
     })
