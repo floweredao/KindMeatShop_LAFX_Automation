@@ -90,7 +90,7 @@ jobs:
             throw "Expected exactly one Windows setup executable"
           }
           $executables = @(
-            Get-Item "release/win-unpacked/친절정육점 라벨 안전관리.exe"
+            Get-Item "release/win-unpacked/친절정육점 라벨 관리 프로그램.exe"
             $setupExecutables[0]
           )
           foreach ($executable in $executables) {
@@ -103,7 +103,7 @@ jobs:
             }
           }
           $setupHash = (Get-FileHash $setupExecutables[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-          $appHash = (Get-FileHash "release/win-unpacked/친절정육점 라벨 안전관리.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          $appHash = (Get-FileHash "release/win-unpacked/친절정육점 라벨 관리 프로그램.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
           $sourceRoot = (Resolve-Path "release/win-unpacked").Path
           $treeEntries = @(
             Get-ChildItem $sourceRoot -Recurse -File | ForEach-Object {
@@ -119,7 +119,7 @@ jobs:
       - name: Verify packaged Electron fuses
         shell: pwsh
         run: |
-          $fuses = bunx @electron/fuses read --app "release/win-unpacked/친절정육점 라벨 안전관리.exe" | Out-String
+          $fuses = bunx @electron/fuses read --app "release/win-unpacked/친절정육점 라벨 관리 프로그램.exe" | Out-String
           $required = @(
             "RunAsNode is Disabled",
             "EnableCookieEncryption is Enabled",
@@ -137,7 +137,7 @@ jobs:
       - name: Launch packaged application
         shell: pwsh
         run: |
-          $process = Start-Process "release/win-unpacked/친절정육점 라벨 안전관리.exe" -PassThru
+          $process = Start-Process "release/win-unpacked/친절정육점 라벨 관리 프로그램.exe" -PassThru
           try {
             if (-not $process.WaitForInputIdle(15000) -or $process.HasExited) {
               throw "Packaged application did not reach an interactive message loop"
@@ -212,7 +212,7 @@ jobs:
           if ($portableTreeHash -ne "${{ steps.executables.outputs.portableTreeHash }}") {
             throw "Portable archive content does not match the verified unpacked application"
           }
-          $portableExecutable = Join-Path $portableRoot "친절정육점 라벨 안전관리.exe"
+          $portableExecutable = Join-Path $portableRoot "친절정육점 라벨 관리 프로그램.exe"
           if (
             (Get-FileHash $portableExecutable -Algorithm SHA256).Hash.ToLowerInvariant() -ne
             "${{ steps.executables.outputs.appHash }}"
