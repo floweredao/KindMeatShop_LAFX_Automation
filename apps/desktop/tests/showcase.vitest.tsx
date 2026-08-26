@@ -30,7 +30,10 @@ describe("PrimitiveShowcase", () => {
     expect(screen.getAllByText("바꿔야 할 이력번호")).toHaveLength(3)
     expect(screen.getByText("등록된 경고가 없습니다")).toBeVisible()
     expect(screen.getByText("이력번호를 확인하고 있습니다")).toBeVisible()
+  })
 
+  test("documents file and progress states", () => {
+    render(<PrimitiveShowcase />)
     expect(screen.getByText("아직 선택하지 않았습니다")).toBeVisible()
     expect(screen.getByText("저장되지 않은 변경 사항입니다.")).toBeVisible()
     expect(screen.getByText("경로를 읽을 수 없습니다. 다시 선택하세요.")).toBeVisible()

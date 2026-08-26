@@ -196,6 +196,14 @@ try {
   await window.getByLabel("MeatWatch 시스템 ID").fill(baseConfig.meatWatchSystemId)
   await window.getByRole("button", { name: "설정 저장" }).click()
   await window.getByText("설정을 저장했습니다.").waitFor()
+  await window.getByRole("button", { name: "예외 파일 선택" }).click()
+  const selectedExclusion = window.getByRole("checkbox", { name: `${coldLabel} 제외` })
+  await selectedExclusion.waitFor()
+  assertCondition(await selectedExclusion.isChecked(), "Selected exclusion was not retained")
+  await window.locator(".exclusion-label-list").screenshot({
+    path: path.join(evidenceDirectory, "selected-exclusion-visible.png"),
+  })
+  await selectedExclusion.uncheck()
   await window.getByRole("button", { exact: true, name: "전체 라벨 수정" }).click()
   await window.getByRole("heading", { level: 1, name: "전체 라벨 수정" }).waitFor()
 
@@ -346,6 +354,7 @@ try {
         provenance,
         refrigeratedHistoryNumberAccepted: true,
         runtime,
+        selectedExclusionVisible: true,
         sourceHashesPreserved: true,
         splitFolderFeedback,
         warningResult,

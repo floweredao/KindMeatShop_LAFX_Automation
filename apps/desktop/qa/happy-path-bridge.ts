@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from "node:fs"
+import path from "node:path"
 import { Temporal } from "@js-temporal/polyfill"
 import { ipcMain } from "electron"
 import { z } from "zod"
@@ -87,6 +88,10 @@ function installHappyPathQaHandlers(): void {
   replaceHandler("kindmeat:choose-label-folder", async () => readConfig().labelFolder)
   replaceHandler("kindmeat:choose-output-directory", async () => readConfig().outputDirectory)
   replaceHandler("kindmeat:choose-individual-label", async () => readConfig().individualLabelPath)
+  replaceHandler("kindmeat:choose-excluded-labels", async () => {
+    const config = readConfig()
+    return [path.relative(config.labelFolder, config.individualLabelPath).split(path.sep).join("/")]
+  })
   replaceHandler("kindmeat:save-settings", async (_event, settings: DesktopSettings) => {
     qaSettings = { ...settings }
     return snapshot()
