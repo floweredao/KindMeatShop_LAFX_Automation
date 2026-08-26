@@ -14,13 +14,16 @@ type SettingsViewProps = {
   readonly excludedLabelPaths: readonly string[]
   readonly feedback: { readonly message: string; readonly tone: "error" | "success" } | null
   readonly labelList: ExclusionLabelListState
+  readonly onApiCredentialChange: (
+    key: "meatWatchSystemId" | "mtraceServiceKey",
+    value: string,
+  ) => void
   readonly onChoose: (key: PathSettingKey) => void
   readonly onExcludedLabelToggle: (relativePath: string) => void
   readonly onLabelListReload: () => void
   readonly onRefreshConnection: () => void
   readonly onSave: () => void
   readonly onOpenAtLoginChange: (value: boolean) => void
-  readonly onSystemIdChange: (value: string) => void
   readonly savedSettings: DesktopSettings
   readonly saving: boolean
   readonly settings: DesktopSettings
@@ -42,13 +45,13 @@ export function SettingsView({
   excludedLabelPaths,
   feedback,
   labelList,
+  onApiCredentialChange,
   onChoose,
   onExcludedLabelToggle,
   onLabelListReload,
   onRefreshConnection,
   onSave,
   onOpenAtLoginChange,
-  onSystemIdChange,
   savedSettings,
   saving,
   settings,
@@ -161,8 +164,8 @@ export function SettingsView({
 
         <section className="settings-panel connection-panel" aria-labelledby="connection-heading">
           <header>
-            <h2 id="connection-heading">MeatWatch API</h2>
-            <p>공식 조회오픈서비스에 등록된 시스템 ID만 검증에 사용합니다.</p>
+            <h2 id="connection-heading">이력 조회 API</h2>
+            <p>MeatWatch 조회 후 국내 이력은 Mtrace 공식 공공데이터로 확인합니다.</p>
           </header>
           <div
             className="system-id-field"
@@ -174,7 +177,7 @@ export function SettingsView({
               disabled={saving}
               id="meatwatch-system-id"
               maxLength={11}
-              onChange={(event) => onSystemIdChange(event.target.value)}
+              onChange={(event) => onApiCredentialChange("meatWatchSystemId", event.target.value)}
               placeholder="오픈서비스 시스템 ID"
               spellCheck={false}
               type="password"
@@ -183,6 +186,29 @@ export function SettingsView({
             <small>
               MeatWatch 오픈서비스 신청 화면에서 등록한{" "}
               <span className="semantic-nowrap">시스템 ID</span>를 입력하세요.
+            </small>
+          </div>
+          <div
+            className="system-id-field"
+            data-state={fieldState(
+              settings.mtraceServiceKey ?? "",
+              savedSettings.mtraceServiceKey ?? "",
+            )}
+          >
+            <label htmlFor="mtrace-service-key">Mtrace 공공데이터 인증키</label>
+            <input
+              autoComplete="off"
+              disabled={saving}
+              id="mtrace-service-key"
+              maxLength={100}
+              onChange={(event) => onApiCredentialChange("mtraceServiceKey", event.target.value)}
+              placeholder="공공데이터포털 일반 인증키"
+              spellCheck={false}
+              type="password"
+              value={settings.mtraceServiceKey ?? ""}
+            />
+            <small>
+              공공데이터포털 축산물통합이력정보 활용신청 후 받은 일반 인증키를 입력하세요.
             </small>
           </div>
           <ConnectionBanner mode={connectionMode(connection)} />

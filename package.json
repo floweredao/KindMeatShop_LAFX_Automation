@@ -1,6 +1,6 @@
 {
   "name": "kind-meat-shop",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "main": "apps/desktop/dist-electron/main.mjs",

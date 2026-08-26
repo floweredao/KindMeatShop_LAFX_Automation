@@ -296,7 +296,7 @@ describe("ProductApp", () => {
     expect(within(dateOnly).getByText("이력번호 없음 · 날짜만 수정")).toBeVisible()
   })
 
-  test("shows_an_empty_work_summary_before_the_first_run", async () => {
+  test("hides_the_work_summary_before_the_first_run", async () => {
     const api = createDesktopApi({
       connection: { kind: "blocked", reason: "unconfigured" },
       settings: emptySettings,
@@ -304,9 +304,8 @@ describe("ProductApp", () => {
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
 
-    const summary = await screen.findByRole("heading", { name: "이번 작업 요약" })
-    expect(summary).toBeVisible()
-    expect(screen.getByText("아직 실행한 작업이 없습니다.")).toBeVisible()
+    await screen.findByRole("heading", { name: "라벨 검증" })
+    expect(screen.queryByRole("heading", { name: "이번 작업 요약" })).not.toBeInTheDocument()
   })
 
   test("runs bulk mode with an explicit bulk request", async () => {
@@ -350,7 +349,7 @@ describe("ProductApp", () => {
     expect(screen.getByText("라벨 검증과 수정이 완료되었습니다.")).toHaveAttribute("role", "status")
     await user.click(screen.getByRole("button", { name: "새 검증 시작" }))
     expect(screen.getByRole("button", { name: "라벨 검증 및 수정" })).toBeEnabled()
-    expect(screen.getByText("아직 실행한 작업이 없습니다.")).toBeVisible()
+    expect(screen.queryByRole("heading", { name: "이번 작업 요약" })).not.toBeInTheDocument()
   })
 
   test("keeps_execution_available_while_connection_advice_is_pending", async () => {
@@ -630,16 +629,8 @@ describe("ProductApp", () => {
     await screen.findByRole("checkbox", { name: "냉장/등심500g.lafx 제외" })
     await user.click(screen.getByRole("button", { name: "검증" }))
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
-    const blockedSummary = screen
-      .getByRole("heading", { name: "이번 작업 요약" })
-      .closest<HTMLElement>(".work-summary")
-    if (blockedSummary === null) {
-      throw new Error("Expected blocked work summary")
-    }
-    expect(
-      within(blockedSummary).getByText("작업이 중단되었습니다. 안내를 확인한 뒤 다시 실행하세요."),
-    ).toBeVisible()
-    expect(within(blockedSummary).queryByText("아직 실행한 작업이 없습니다.")).toBeNull()
+    expect(screen.getByText("원본 라벨 폴더의 파일 목록이 바뀌었습니다.")).toBeVisible()
+    expect(screen.queryByRole("region", { name: "이번 작업 결과" })).not.toBeInTheDocument()
 
     await user.click(screen.getByRole("button", { name: "설정" }))
     expect(await screen.findByRole("checkbox", { name: "냉장/새라벨500g.lafx 제외" })).toBeVisible()
@@ -764,23 +755,27 @@ describe("ProductApp", () => {
     render(<ProductApp />)
 
     await screen.findByRole("heading", { name: "라벨 검증" })
-    const openFolders = screen.getByRole("button", {
-      name: "소고기·돼지고기 폴더 나란히 열기",
-    })
-    expect(openFolders).toBeDisabled()
+    expect(
+      screen.queryByRole("button", {
+        name: "소고기·돼지고기 폴더 나란히 열기",
+      }),
+    ).not.toBeInTheDocument()
     expect(
       screen.queryByText("원본 라벨을 비교할 수 있도록 두 폴더를 한 화면에 엽니다."),
     ).toBeNull()
 
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
-    await waitFor(() => expect(openFolders).toBeEnabled())
+    const openFolders = await screen.findByRole("button", {
+      name: "소고기·돼지고기 폴더 나란히 열기",
+    })
+    expect(openFolders).toBeEnabled()
     await user.click(openFolders)
 
     expect(api.openSplitLabelFolders).toHaveBeenCalledTimes(1)
     expect(screen.getByText("수정한 소고기·돼지고기 폴더를 나란히 열었습니다.")).toBeVisible()
   })
 
-  test("disables_output_folder_action_until_validation_creates_output", async () => {
+  test("hides_output_folder_action_until_validation_creates_output", async () => {
     const api = createDesktopApi({
       connection: { kind: "connected" },
       settings: {
@@ -793,7 +788,9 @@ describe("ProductApp", () => {
     render(<ProductApp />)
 
     await screen.findByRole("heading", { name: "라벨 검증" })
-    expect(screen.getByRole("button", { name: "소고기·돼지고기 폴더 나란히 열기" })).toBeDisabled()
+    expect(
+      screen.queryByRole("button", { name: "소고기·돼지고기 폴더 나란히 열기" }),
+    ).not.toBeInTheDocument()
   })
 
   test("prevents duplicate output-folder launches while PowerShell is pending", async () => {

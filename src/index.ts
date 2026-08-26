@@ -68,6 +68,14 @@ export {
   createMeatWatchRestGateway,
 } from "./meatwatch-gateway.ts"
 export type {
+  MeatWatchFallbackGatewayOptions,
+  MtraceOpenApiGatewayOptions,
+} from "./mtrace-gateway.ts"
+export {
+  createMeatWatchFallbackGateway,
+  createMtraceOpenApiGateway,
+} from "./mtrace-gateway.ts"
+export type {
   LabelDataWorkbookError,
   LabelDataWorkbookResult,
   LabelWorkbookRecord,

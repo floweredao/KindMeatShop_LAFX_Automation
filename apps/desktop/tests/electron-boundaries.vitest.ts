@@ -337,6 +337,7 @@ describe("desktop settings persistence", () => {
         inventoryWorkbook: "C:\\KindMeat\\legacy.xlsx",
         labelFolder: "C:\\KindMeat\\Legacy-Labels",
         meatWatchSystemId: "",
+        mtraceServiceKey: "",
         openAtLogin: false,
         outputDirectory: "C:\\KindMeat\\Legacy-Output",
       })
@@ -346,6 +347,7 @@ describe("desktop settings persistence", () => {
         inventoryWorkbook: "C:\\KindMeat\\inventory-a.xlsx",
         labelFolder: "C:\\KindMeat\\Labels-A",
         meatWatchSystemId: "shop-a",
+        mtraceServiceKey: "mtrace-a",
         openAtLogin: true,
         outputDirectory: "C:\\KindMeat\\Output-A",
       }
@@ -354,6 +356,7 @@ describe("desktop settings persistence", () => {
         inventoryWorkbook: "C:\\KindMeat\\inventory-b.xlsx",
         labelFolder: "C:\\KindMeat\\Labels-B",
         meatWatchSystemId: "shop-b",
+        mtraceServiceKey: "mtrace-b",
         openAtLogin: false,
         outputDirectory: "C:\\KindMeat\\Output-B",
       }
@@ -381,6 +384,7 @@ describe("desktop settings persistence", () => {
       inventoryWorkbook: "C:\\KindMeat\\inventory-a.xlsx",
       labelFolder: "C:\\KindMeat\\Labels-A",
       meatWatchSystemId: "shop-a",
+      mtraceServiceKey: "mtrace-a",
       openAtLogin: true,
       outputDirectory: "C:\\KindMeat\\Output-A",
     }
@@ -389,6 +393,7 @@ describe("desktop settings persistence", () => {
       inventoryWorkbook: "C:\\KindMeat\\inventory-b.xlsx",
       labelFolder: "C:\\KindMeat\\Labels-B",
       meatWatchSystemId: "shop-b",
+      mtraceServiceKey: "mtrace-b",
       openAtLogin: false,
       outputDirectory: "C:\\KindMeat\\Output-B",
     }

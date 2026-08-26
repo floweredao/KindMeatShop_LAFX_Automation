@@ -48,6 +48,7 @@ export type ValidationNotice = {
 export type ValidationFileFailure = {
   readonly reason:
     | PatchedLabelEditFailureReason
+    | "history_lookup_failed"
     | "history_number_not_registered"
     | "maximum_expiry_too_close"
   readonly relativePath: string

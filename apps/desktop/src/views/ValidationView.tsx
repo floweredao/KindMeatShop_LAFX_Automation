@@ -1,4 +1,3 @@
-import { Columns2 } from "lucide-react"
 import { isColdStorageLabelPath } from "../../../../src/label-processing-policy.ts"
 import type {
   DesktopConnection,
@@ -6,15 +5,13 @@ import type {
   DesktopValidationResult,
 } from "../../electron/contracts.ts"
 import { type ActionState, PrimaryActionButton } from "../components/ActionButton.tsx"
+import { CompletedResults } from "../components/CompletedResults.tsx"
 import type { ExclusionLabelListState } from "../components/ExclusionLabelList.tsx"
 import { InlineAlert } from "../components/Feedback.tsx"
-import { FileResultList } from "../components/FileResultList.tsx"
 import { IndividualLabelPicker } from "../components/IndividualLabelPicker.tsx"
-import { NoticeList } from "../components/NoticeList.tsx"
 import { ReadinessGroup, ReadinessStep } from "../components/Readiness.tsx"
 import { ConnectionBanner } from "../components/Status.tsx"
 import { type ValidationMode, ValidationModeTabs } from "../components/ValidationModeTabs.tsx"
-import { formatDisplayPath } from "../display-path.ts"
 
 type ValidationViewProps = {
   readonly actionState: ActionState
@@ -79,10 +76,6 @@ export function ValidationView({
   const validationRunning = actionState === "loading"
   const actionDisabled = !coreReady || !individualReady || !standardSourcesReady || !listReady
   const completed = result?.kind === "completed" ? result : null
-  const blocked = result?.kind === "blocked"
-  const fullyModifiedCount =
-    completed === null ? 0 : completed.modifiedFiles.length - completed.dateOnlyLabels.length
-  const outputFoldersReady = (completed?.outputPath?.trim().length ?? 0) > 0
   const pathState = completed === null ? "selected" : "ready"
 
   return (
@@ -103,6 +96,16 @@ export function ValidationView({
               ? "라벨 검증을 시작했습니다."
               : ""}
       </p>
+
+      {completed ? (
+        <CompletedResults
+          onOpenSplitLabelFolders={onOpenSplitLabelFolders}
+          onStartNewRun={onStartNewRun}
+          result={completed}
+          splitFolderFeedback={splitFolderFeedback}
+          splitFoldersOpening={splitFoldersOpening}
+        />
+      ) : null}
 
       <section className="validation-workbench" aria-labelledby="validation-workbench-title">
         <header className="validation-workbench-header">
@@ -198,74 +201,6 @@ export function ValidationView({
           ) : null}
         </div>
       </section>
-
-      <section className="work-summary" aria-labelledby="work-summary-title">
-        <header className="work-summary-header">
-          <div>
-            <h2 id="work-summary-title">이번 작업 요약</h2>
-            {completed === null ? (
-              <p>
-                {actionState === "loading"
-                  ? "라벨 파일을 확인하고 있습니다."
-                  : blocked
-                    ? "작업이 중단되었습니다. 안내를 확인한 뒤 다시 실행하세요."
-                    : "아직 실행한 작업이 없습니다."}
-              </p>
-            ) : (
-              <p>아래 요약과 파일별 상세 내역에서 결과를 확인하세요.</p>
-            )}
-          </div>
-          <div className="split-folder-action">
-            {completed ? (
-              <button className="secondary-button" onClick={onStartNewRun} type="button">
-                새 검증 시작
-              </button>
-            ) : null}
-            <button
-              className="secondary-button split-folder-button"
-              disabled={!outputFoldersReady || validationRunning || splitFoldersOpening}
-              onClick={onOpenSplitLabelFolders}
-              type="button"
-            >
-              <Columns2 aria-hidden="true" />
-              {splitFoldersOpening ? "폴더 여는 중" : "소고기·돼지고기 폴더 나란히 열기"}
-            </button>
-          </div>
-        </header>
-        {completed ? (
-          <>
-            <ul>
-              <li>이력번호·날짜 수정 {fullyModifiedCount}</li>
-              <li>날짜만 수정 {completed.dateOnlyLabels.length}</li>
-              <li>수정 제외 {completed.failedFiles.length}</li>
-            </ul>
-            <p className="result-output-path">
-              <strong>생성 폴더</strong>
-              {completed.outputPath === null
-                ? "생성된 파일이 없어 출력 폴더를 만들지 않았습니다."
-                : formatDisplayPath(completed.outputPath)}
-            </p>
-          </>
-        ) : null}
-        {splitFolderFeedback ? (
-          <InlineAlert tone={splitFolderFeedback.tone}>{splitFolderFeedback.message}</InlineAlert>
-        ) : null}
-      </section>
-
-      <div className="notice-grid">
-        <NoticeList
-          emptyMessage="바꿔야 할 이력번호가 없습니다"
-          items={completed?.replacementList ?? []}
-          loading={actionState === "loading"}
-          title="바꿔야 할 이력번호"
-        />
-      </div>
-
-      <FileResultList
-        dateOnlyLabels={completed?.dateOnlyLabels ?? []}
-        failedFiles={completed?.failedFiles ?? []}
-        modifiedFiles={completed?.modifiedFiles ?? []}
-      />
     </section>
   )
 }

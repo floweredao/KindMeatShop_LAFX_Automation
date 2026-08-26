@@ -11,6 +11,17 @@
   border-bottom: 1px solid var(--border);
 }
 
+.completed-results {
+  display: grid;
+  min-height: 0;
+  max-height: 50vh;
+  gap: var(--space-4);
+  padding-right: var(--space-2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
 .work-summary {
   display: grid;
   gap: var(--space-3);
@@ -508,6 +519,15 @@
 }
 
 @media (max-width: 1080px) {
+  .work-summary-header {
+    align-items: stretch;
+    grid-template-columns: 1fr;
+  }
+
+  .split-folder-action {
+    justify-content: flex-start;
+  }
+
   .settings-layout {
     grid-template-columns: 1fr;
   }
@@ -550,6 +570,7 @@
   }
 
   .split-folder-action {
+    flex-direction: column;
     justify-content: stretch;
   }
 

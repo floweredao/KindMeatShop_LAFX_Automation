@@ -5,7 +5,6 @@ import { matchLabelsToInventory } from "./label-matching.ts"
 import type {
   MeatWatchBlockedReason,
   MeatWatchGateway,
-  MeatWatchLookupError,
   SlaughterPeriod,
 } from "./meatwatch-gateway.ts"
 import type { InventoryWorkbookError } from "./xlsx-reader.ts"
@@ -45,18 +44,16 @@ export async function readStandardLabelData(
 
 export type SlaughterPeriodLookupResult =
   | {
+      readonly failedHistoryNumbers: ReadonlySet<string>
       readonly ok: true
       readonly periods: ReadonlyMap<string, SlaughterPeriod>
       readonly unknownHistoryNumbers: ReadonlySet<string>
     }
   | {
-      readonly error:
-        | { readonly kind: "meatwatch_blocked"; readonly reason: MeatWatchBlockedReason }
-        | {
-            readonly cause: MeatWatchLookupError
-            readonly historyNumber: string
-            readonly kind: "meatwatch_lookup_failed"
-          }
+      readonly error: {
+        readonly kind: "meatwatch_blocked"
+        readonly reason: MeatWatchBlockedReason
+      }
       readonly ok: false
     }
 
@@ -65,7 +62,12 @@ export async function lookupSlaughterPeriods(
   meatWatch: MeatWatchGateway,
 ): Promise<SlaughterPeriodLookupResult> {
   if (historyNumbers.length === 0) {
-    return { ok: true, periods: new Map(), unknownHistoryNumbers: new Set() }
+    return {
+      failedHistoryNumbers: new Set(),
+      ok: true,
+      periods: new Map(),
+      unknownHistoryNumbers: new Set(),
+    }
   }
   const connection = await meatWatch.checkConnection()
   if (connection.kind === "blocked") {
@@ -76,6 +78,7 @@ export async function lookupSlaughterPeriods(
     uniqueHistoryNumbers.set(String(historyNumber), historyNumber)
   }
   const periods = new Map<string, SlaughterPeriod>()
+  const failedHistoryNumbers = new Set<string>()
   const unknownHistoryNumbers = new Set<string>()
   for (const [historyNumberText, historyNumber] of uniqueHistoryNumbers) {
     const lookup = await meatWatch.lookupSlaughterPeriod(historyNumber)
@@ -84,16 +87,10 @@ export async function lookupSlaughterPeriods(
         unknownHistoryNumbers.add(historyNumberText)
         continue
       }
-      return {
-        ok: false,
-        error: {
-          cause: lookup.error,
-          historyNumber: historyNumberText,
-          kind: "meatwatch_lookup_failed",
-        },
-      }
+      failedHistoryNumbers.add(historyNumberText)
+      continue
     }
     periods.set(historyNumberText, lookup.slaughterPeriod)
   }
-  return { ok: true, periods, unknownHistoryNumbers }
+  return { failedHistoryNumbers, ok: true, periods, unknownHistoryNumbers }
 }

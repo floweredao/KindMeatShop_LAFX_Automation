@@ -11,6 +11,10 @@ import {
   type MeatWatchGateway,
 } from "../../../src/meatwatch-gateway.ts"
 import {
+  createMeatWatchFallbackGateway,
+  createMtraceOpenApiGateway,
+} from "../../../src/mtrace-gateway.ts"
+import {
   runValidationSession,
   type ValidationSessionError,
 } from "../../../src/validation-session.ts"
@@ -31,7 +35,16 @@ export function createDesktopMeatWatchGateway(
   settings: DesktopSettings,
   fetcher: MeatWatchFetch = fetch,
 ): MeatWatchGateway {
-  return createMeatWatchRestGateway({ fetcher, systemId: settings.meatWatchSystemId })
+  return createMeatWatchFallbackGateway({
+    meatWatch: createMeatWatchRestGateway({
+      fetcher,
+      systemId: settings.meatWatchSystemId,
+    }),
+    mtrace: createMtraceOpenApiGateway({
+      fetcher,
+      serviceKey: settings.mtraceServiceKey ?? "",
+    }),
+  })
 }
 
 function productionDependencies(settings: DesktopSettings): DesktopValidationDependencies {

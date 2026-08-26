@@ -105,7 +105,14 @@ export async function createValidationPatchPlan(
 
   const rejectedDateOnlyPaths = new Set(dateOnlyHistory.invalidRelativePaths)
   for (const history of dateOnlyHistory.histories) {
-    if (lookup.unknownHistoryNumbers.has(String(history.historyNumber))) {
+    const historyNumber = String(history.historyNumber)
+    if (lookup.failedHistoryNumbers.has(historyNumber)) {
+      rejectedDateOnlyPaths.add(history.relativePath)
+      failedFiles.push({
+        reason: "history_lookup_failed",
+        relativePath: history.relativePath,
+      })
+    } else if (lookup.unknownHistoryNumbers.has(historyNumber)) {
       rejectedDateOnlyPaths.add(history.relativePath)
       failedFiles.push({
         reason: "history_number_not_registered",
@@ -133,6 +140,15 @@ export async function createValidationPatchPlan(
       for (const match of relatedMatches) {
         failedFiles.push({
           reason: "history_number_not_registered",
+          relativePath: match.label.relativePath,
+        })
+      }
+      continue
+    }
+    if (lookup.failedHistoryNumbers.has(historyNumber)) {
+      for (const match of relatedMatches) {
+        failedFiles.push({
+          reason: "history_lookup_failed",
           relativePath: match.label.relativePath,
         })
       }

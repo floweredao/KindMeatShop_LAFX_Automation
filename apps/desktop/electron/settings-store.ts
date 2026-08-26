@@ -13,6 +13,7 @@ const desktopSettingsSchema = z.object({
   inventoryWorkbook: SettingsPathSchema,
   labelFolder: SettingsPathSchema,
   meatWatchSystemId: z.string().trim().max(11).default(""),
+  mtraceServiceKey: z.string().trim().max(100).default(""),
   openAtLogin: z.boolean().default(false),
   outputDirectory: SettingsPathSchema,
 })
@@ -24,6 +25,7 @@ export const emptyDesktopSettings: DesktopSettings = {
   inventoryWorkbook: "",
   labelFolder: "",
   meatWatchSystemId: "",
+  mtraceServiceKey: "",
   openAtLogin: false,
   outputDirectory: "",
 }

@@ -3,6 +3,7 @@ export type DesktopSettings = {
   readonly inventoryWorkbook: string
   readonly labelFolder: string
   readonly meatWatchSystemId: string
+  readonly mtraceServiceKey?: string
   readonly openAtLogin: boolean
   readonly outputDirectory: string
 }
@@ -78,6 +79,7 @@ export type DesktopDateOnlyLabel =
 export type DesktopFileFailure = {
   readonly reason:
     | "editable_fields_not_unique"
+    | "history_lookup_failed"
     | "history_number_not_registered"
     | "invalid_history_number"
     | "invalid_source"

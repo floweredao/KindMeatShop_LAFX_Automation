@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { expect, test } from "bun:test"
 import { access, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { Temporal } from "@js-temporal/polyfill"
@@ -10,7 +10,6 @@ import {
   makeLafxTestFixture,
 } from "./lafx-test-fixture.ts"
 import {
-  createFailingGateway,
   createFixtureGateway,
   createSessionFixture,
   removeSessionFixture,
@@ -165,51 +164,6 @@ test("date_only_session_excludes_an_output_edit_failure_from_success_labels", as
     })
   } finally {
     await removeSessionFixture(fixture)
-  }
-})
-
-describe("session lookup failures", () => {
-  const errors = [
-    { kind: "malformed_response" },
-    { kind: "timeout" },
-    { kind: "network_failure" },
-  ] as const
-
-  for (const error of errors) {
-    test(`session_aborts_when_api_${error.kind}`, async () => {
-      // Given
-      const fixture = await createSessionFixture(
-        [["수입 돼지고기", "항정살", "칠레산", "912009700435"]],
-        ["항정살500g.lafx"],
-      )
-
-      try {
-        // When
-        const result = await runValidationSession(
-          {
-            inventoryWorkbook: fixture.inventoryWorkbook,
-            labelFolder: fixture.labelFolder,
-            manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
-            outputDirectory: fixture.outputDirectory,
-            sessionId: "session-001",
-          },
-          { meatWatch: createFailingGateway(error) },
-        )
-
-        // Then
-        expect(result).toEqual({
-          ok: false,
-          error: {
-            cause: error,
-            historyNumber: "912009700435",
-            kind: "meatwatch_lookup_failed",
-          },
-        })
-        expect(await outputExists(fixture.outputDirectory)).toBe(false)
-      } finally {
-        await removeSessionFixture(fixture)
-      }
-    })
   }
 })
 

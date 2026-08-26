@@ -122,6 +122,10 @@ Korean body text never drops below 14px. Long part names and messages wrap; hist
 - Explicit user-requested exception: the settings-screen `예외 파일 등록` checklist owns a
   clearly bounded `320px` maximum-height scroll region with `overflow-y: auto`. This prevents
   a large source folder from pushing the remaining settings out of reach.
+- Explicit user-requested exception: completed validation results appear above the workbench only
+  after the run finishes. The complete summary, notices, and file ledger share one bounded
+  `50vh` region with `overflow-y: auto`, so long work histories never occupy more than half the
+  application viewport.
 - At 200% zoom, content stacks without horizontal scrolling and primary controls remain reachable.
 
 ## 5. Component primitives
@@ -143,7 +147,7 @@ Build and verify these in `/showcase` before product composition:
 | `IndividualLabelPicker` | empty, selected, required, keyboard focus |
 | `ExclusionLabelList` | loading, unavailable, empty, included, excluded, keyboard focus |
 | `FileResultList` | modified, failed, empty, long nested paths |
-| `WorkSummary` | empty, loading, completed, blocked, long output path |
+| `WorkSummary` | completed, long output path |
 | `StartupSetting` | unchecked, checked, keyboard focus |
 | `InlineAlert` | info, warning, error, success |
 | `ProgressSteps` | pending, current, complete, failed |
@@ -152,7 +156,14 @@ Build and verify these in `/showcase` before product composition:
 
 The product screen composes only documented primitives. Icons use one Lucide stroke family at 20px or 24px.
 
-The validation screen keeps one primary action. Mode controls change its scope without creating a second submit path. `바꿔야 할 이력번호` is one mixed-severity list: an expired item uses the forbidden icon and label, while a maximum expiry within three calendar months uses the warning icon and label. Exact day counts remain visible in every row. `WorkSummary` is always visible after the validation workbench and summarizes empty, loading, blocked, and completed states. A completed result exposes an explicit `새 검증 시작` reset while the completed primary action remains focusable and inert. Modified and failed file ledgers remain the final screen region so an operator can confirm the file-level details before leaving the session.
+The validation screen keeps one primary action. Mode controls change its scope without creating a
+second submit path. `바꿔야 할 이력번호` is one mixed-severity list: an expired item uses the
+forbidden icon and label, while a maximum expiry within three calendar months uses the warning icon
+and label. Exact day counts remain visible in every row. Loading and blocked guidance stays in the
+validation workbench without exposing a work-history panel. After successful completion,
+`WorkSummary`, notices, and the modified/failed file ledger appear together before the workbench in
+the bounded completed-results region. A completed result exposes an explicit `새 검증 시작` reset
+while the completed primary action remains focusable and inert.
 
 An exact `냉장` path segment is a date-only workflow. For that selected label, XLSX readiness is
 marked as unnecessary, but MeatWatch remains required because the existing history number printed

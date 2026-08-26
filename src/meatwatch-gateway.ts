@@ -1,6 +1,11 @@
 import { Temporal } from "@js-temporal/polyfill"
 import type { HistoryNumber } from "./inventory-table.ts"
 
+export {
+  createMeatWatchFallbackGateway,
+  createMtraceOpenApiGateway,
+} from "./mtrace-gateway.ts"
+
 export type MeatWatchBlockedReason =
   | "approval_pending"
   | "contract_unverified"

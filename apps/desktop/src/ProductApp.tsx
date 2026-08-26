@@ -294,18 +294,18 @@ export function ProductApp({ scenario }: ProductAppProps) {
           excludedLabelPaths={excludedLabelPaths}
           feedback={settingsFeedback}
           labelList={labelList}
+          onApiCredentialChange={(key, value) => {
+            setSettingsUi((current) => ({
+              ...current,
+              draftSettings: { ...current.draftSettings, [key]: value },
+              settingsFeedback: null,
+            }))
+          }}
           onChoose={choosePath}
           onExcludedLabelToggle={toggleExcludedLabel}
           onLabelListReload={reloadLabelList}
           onRefreshConnection={refreshConnection}
           onSave={saveSettings}
-          onSystemIdChange={(meatWatchSystemId) => {
-            setSettingsUi((current) => ({
-              ...current,
-              draftSettings: { ...current.draftSettings, meatWatchSystemId },
-              settingsFeedback: null,
-            }))
-          }}
           onOpenAtLoginChange={(openAtLogin) => {
             setSettingsUi((current) => ({
               ...current,
