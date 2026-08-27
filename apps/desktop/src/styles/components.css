@@ -433,34 +433,22 @@
   border-top: 1px solid var(--border);
 }
 
-.exclusion-label-list label {
+.exclusion-label-list li {
   display: grid;
   min-height: var(--control-min);
   align-items: center;
-  gap: var(--space-2) var(--space-3);
+  gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
-  cursor: pointer;
-  grid-template-columns: var(--space-5) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
-.exclusion-label-list label:hover {
-  background: var(--surface-muted);
+.exclusion-label-list li > span {
+  min-width: 0;
 }
 
-.exclusion-label-list input {
-  width: var(--space-5);
-  height: var(--space-5);
-  grid-row: 1 / span 2;
-  accent-color: var(--primary);
-}
-
-.exclusion-label-list input:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 3px;
-}
-
-.exclusion-label-list label > span:not(.sr-only),
+.exclusion-label-list li strong,
 .exclusion-label-list small {
+  display: block;
   overflow-wrap: anywhere;
 }
 

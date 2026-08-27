@@ -120,12 +120,21 @@ async function captureState(window, name) {
 
 async function runBulkScenario(window, writeScenario, resultFile, scenario) {
   await writeScenario(scenario)
-  if (await window.locator('.primary-action[data-state="success"]').isVisible()) {
-    await window.getByRole("button", { name: "개별 라벨 수정" }).click()
-    await window.getByRole("button", { name: "전체 라벨 수정" }).click()
+  if (await window.getByRole("status", { name: "수정 완료" }).isVisible()) {
+    await window.getByRole("button", { name: "새 검증 시작" }).click()
+    await window.getByRole("button", { name: "라벨 검증 및 수정" }).waitFor()
   }
   await window.getByRole("button", { name: "라벨 검증 및 수정" }).click()
-  await window.locator('.primary-action[data-state="success"]').waitFor()
+  const completionStatus = window.getByRole("status", { name: "수정 완료" })
+  await completionStatus.waitFor()
+  assertCondition(
+    (await completionStatus.evaluate((element) => element.tagName)) !== "BUTTON",
+    "Completed state remained an inert button",
+  )
+  assertCondition(
+    (await window.getByText("이력 조회 준비됨").count()) === 0,
+    "Connected banner remained visible after completion",
+  )
   await window.locator(".work-summary").waitFor()
   await captureState(window, scenario.sessionId)
   return JSON.parse(await readFile(resultFile, "utf8"))
@@ -197,13 +206,19 @@ try {
   await window.getByRole("button", { name: "설정 저장" }).click()
   await window.getByText("설정을 저장했습니다.").waitFor()
   await window.getByRole("button", { name: "예외 파일 선택" }).click()
-  const selectedExclusion = window.getByRole("checkbox", { name: `${coldLabel} 제외` })
-  await selectedExclusion.waitFor()
-  assertCondition(await selectedExclusion.isChecked(), "Selected exclusion was not retained")
+  const selectedExclusions = window.getByRole("list", { name: "예외 파일 목록" })
+  await selectedExclusions.waitFor()
+  assertCondition(
+    (await selectedExclusions.getByRole("listitem").count()) === 1 &&
+      (await selectedExclusions.getByText(coldLabel, { exact: true }).isVisible()) &&
+      (await selectedExclusions.getByRole("checkbox").count()) === 0,
+    "Settings did not show exactly the native-picker-selected exception",
+  )
   await window.locator(".exclusion-label-list").screenshot({
     path: path.join(evidenceDirectory, "selected-exclusion-visible.png"),
   })
-  await selectedExclusion.uncheck()
+  await selectedExclusions.getByRole("button", { name: `${coldLabel} 선택 해제` }).click()
+  await window.getByText("선택한 예외 파일이 없습니다.").waitFor()
   await window.getByRole("button", { exact: true, name: "전체 라벨 수정" }).click()
   await window.getByRole("heading", { level: 1, name: "전체 라벨 수정" }).waitFor()
 
@@ -251,7 +266,7 @@ try {
   await window.getByText("냉장 라벨은 XLSX를 사용하지 않습니다").waitFor()
   await writeScenario({ sessionId: "individual-cold", slaughterStartDate: "2025-02-14" })
   await window.getByRole("button", { name: "라벨 검증 및 수정" }).click()
-  await window.locator('.primary-action[data-state="success"]').waitFor()
+  await window.getByRole("status", { name: "수정 완료" }).waitFor()
   await captureState(window, "individual-cold")
   const individualResult = JSON.parse(await readFile(resultFile, "utf8"))
   assertCondition(
@@ -354,6 +369,8 @@ try {
         provenance,
         refrigeratedHistoryNumberAccepted: true,
         runtime,
+        completionStatusIsNonButton: true,
+        connectedBannerHiddenAfterCompletion: true,
         selectedExclusionVisible: true,
         sourceHashesPreserved: true,
         splitFolderFeedback,

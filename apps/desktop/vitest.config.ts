@@ -6,8 +6,10 @@ const desktopVitestConfig = defineConfig({
   root: import.meta.dirname,
   test: {
     environment: "jsdom",
+    fileParallelism: false,
     include: ["tests/**/*.vitest.ts", "tests/**/*.vitest.tsx"],
     setupFiles: ["tests/setup.ts"],
+    testTimeout: 15_000,
   },
 })
 

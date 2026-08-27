@@ -171,13 +171,13 @@ export function useValidationWorkflow({ api, initialResult, snapshot }: Validati
       resetValidation()
     },
     setValidationFailure,
-    toggleExcludedLabel: (relativePath: string) => {
+    removeExcludedLabel: (relativePath: string) => {
       if (validationRunning) return
       setScope((current) => ({
         ...current,
-        excludedLabelPaths: current.excludedLabelPaths.includes(relativePath)
-          ? current.excludedLabelPaths.filter((candidate) => candidate !== relativePath)
-          : [...current.excludedLabelPaths, relativePath],
+        excludedLabelPaths: current.excludedLabelPaths.filter(
+          (candidate) => candidate !== relativePath,
+        ),
       }))
       resetValidation()
     },

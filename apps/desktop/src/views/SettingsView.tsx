@@ -20,7 +20,7 @@ type SettingsViewProps = {
   ) => void
   readonly onChoose: (key: PathSettingKey) => void
   readonly onChooseExcludedLabels: () => void
-  readonly onExcludedLabelToggle: (relativePath: string) => void
+  readonly onExcludedLabelRemove: (relativePath: string) => void
   readonly onRefreshConnection: () => void
   readonly onSave: () => void
   readonly onOpenAtLoginChange: (value: boolean) => void
@@ -48,7 +48,7 @@ export function SettingsView({
   onApiCredentialChange,
   onChoose,
   onChooseExcludedLabels,
-  onExcludedLabelToggle,
+  onExcludedLabelRemove,
   onRefreshConnection,
   onSave,
   onOpenAtLoginChange,
@@ -209,7 +209,7 @@ export function SettingsView({
         disabled={saving}
         excludedRelativePaths={excludedLabelPaths}
         onChoose={onChooseExcludedLabels}
-        onToggle={onExcludedLabelToggle}
+        onRemove={onExcludedLabelRemove}
         state={labelList}
       />
 

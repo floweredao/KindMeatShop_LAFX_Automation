@@ -62,7 +62,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
     runValidation,
     selectExcludedLabels,
     setValidationFailure,
-    toggleExcludedLabel,
+    removeExcludedLabel,
     validationRunning,
   } = useValidationWorkflow({
     api,
@@ -329,7 +329,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
           }}
           onChoose={choosePath}
           onChooseExcludedLabels={chooseExcludedLabels}
-          onExcludedLabelToggle={toggleExcludedLabel}
+          onExcludedLabelRemove={removeExcludedLabel}
           onRefreshConnection={refreshConnection}
           onSave={saveSettings}
           onOpenAtLoginChange={(openAtLogin) => {

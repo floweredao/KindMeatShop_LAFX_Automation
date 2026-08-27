@@ -7,7 +7,7 @@ type ExclusionLabelListProps = {
   readonly disabled?: boolean
   readonly excludedRelativePaths: readonly string[]
   readonly onChoose: () => void
-  readonly onToggle: (relativePath: string) => void
+  readonly onRemove: (relativePath: string) => void
   readonly state: ExclusionLabelListState
 }
 
@@ -15,10 +15,9 @@ export function ExclusionLabelList({
   disabled = false,
   excludedRelativePaths,
   onChoose,
-  onToggle,
+  onRemove,
   state,
 }: ExclusionLabelListProps) {
-  const excludedPaths = new Set(excludedRelativePaths)
   return (
     <section className="exclusion-label-list" aria-labelledby="exclusion-label-title">
       <header>
@@ -27,7 +26,7 @@ export function ExclusionLabelList({
         </span>
         <div>
           <h2 id="exclusion-label-title">예외 파일 등록</h2>
-          <p>원본 라벨 폴더에서 이번 작업에 포함하지 않을 파일을 선택하세요.</p>
+          <p>예외 파일 선택 창에서 고른 라벨만 아래에 표시합니다.</p>
         </div>
         <div className="exclusion-header-actions">
           <strong>수정에서 제외할 파일 {excludedRelativePaths.length}개</strong>
@@ -55,29 +54,28 @@ export function ExclusionLabelList({
           {state.message}
         </p>
       ) : null}
-      {state.kind === "loaded" && state.relativePaths.length === 0 ? (
-        <p className="exclusion-list-message">선택 가능한 라벨 파일이 없습니다.</p>
+      {state.kind === "loaded" && excludedRelativePaths.length === 0 ? (
+        <p className="exclusion-list-message">선택한 예외 파일이 없습니다.</p>
       ) : null}
-      {state.kind === "loaded" && state.relativePaths.length > 0 ? (
+      {state.kind === "loaded" && excludedRelativePaths.length > 0 ? (
         <ul aria-label="예외 파일 목록" data-scroll-owner="bounded-exception-list">
-          {state.relativePaths.map((relativePath) => {
-            const checked = excludedPaths.has(relativePath)
-            return (
-              <li key={relativePath}>
-                <label>
-                  <input
-                    aria-label={`${relativePath} 제외`}
-                    checked={checked}
-                    disabled={disabled}
-                    onChange={() => onToggle(relativePath)}
-                    type="checkbox"
-                  />
-                  <span>{relativePath}</span>
-                  <small>{checked ? "이번 작업에서 제외됨" : "수정 대상에 포함됨"}</small>
-                </label>
-              </li>
-            )
-          })}
+          {excludedRelativePaths.map((relativePath) => (
+            <li key={relativePath}>
+              <span>
+                <strong>{relativePath}</strong>
+                <small>이번 작업에서 제외됨</small>
+              </span>
+              <button
+                aria-label={`${relativePath} 선택 해제`}
+                className="secondary-button"
+                disabled={disabled}
+                onClick={() => onRemove(relativePath)}
+                type="button"
+              >
+                선택 해제
+              </button>
+            </li>
+          ))}
         </ul>
       ) : null}
     </section>

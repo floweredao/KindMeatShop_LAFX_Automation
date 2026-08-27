@@ -59,6 +59,7 @@ try {
           configurable: true,
           value: {
             chooseArchiveDirectory: async () => null,
+            chooseExcludedLabels: async () => [],
             chooseIndividualLabel: async () => null,
             chooseInventoryWorkbook: async () => null,
             chooseLabelFolder: async () => null,
@@ -105,39 +106,89 @@ try {
     await page.evaluate(() => window.__completeValidation())
     const region = page.getByRole("region", { name: "이번 작업 결과" })
     await region.waitFor()
+    await page.getByRole("status", { name: "수정 완료" }).waitFor()
+    const hiddenDetailCount = await page
+      .getByRole("heading", { name: "이번 작업 파일 내역" })
+      .count()
+    const connectedCopyCount = await page.getByText("이력 조회 준비됨").count()
     const measurement = await region.evaluate((element) => {
       const workbench = document.querySelector(".validation-workbench")
+      const layout = document.querySelector(".validation-page-layout")
+      const workbenchHeader = document.querySelector(".validation-workbench-header")
+      const action = document.querySelector(".validation-action")
       const bounds = element.getBoundingClientRect()
       const computed = getComputedStyle(element)
       return {
+        actionBorderTopWidth:
+          action === null ? null : Number.parseFloat(getComputedStyle(action).borderTopWidth),
         bodyScrollWidth: document.body.scrollWidth,
         clientHeight: element.clientHeight,
+        containedByWorkbench: workbench?.contains(element) ?? false,
         documentClientWidth: document.documentElement.clientWidth,
         height: bounds.height,
-        koreanFailureVisible: element.textContent?.includes("외부 이력 조회에 실패") ?? false,
+        layoutColumnCount:
+          layout === null
+            ? null
+            : getComputedStyle(layout).gridTemplateColumns.trim().split(/\s+/u).length,
+        layoutChildCount: layout?.children.length ?? null,
         overflowY: computed.overflowY,
-        followsWorkbench:
-          workbench !== null &&
-          Boolean(workbench.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING),
         scrollHeight: element.scrollHeight,
         viewportHeight: window.innerHeight,
+        workbenchHeaderBorderBottomWidth:
+          workbenchHeader === null
+            ? null
+            : Number.parseFloat(getComputedStyle(workbenchHeader).borderBottomWidth),
       }
     })
     if (
       measurement.overflowY === "auto" ||
-      !measurement.followsWorkbench ||
-      !measurement.koreanFailureVisible ||
+      !measurement.containedByWorkbench ||
+      measurement.layoutColumnCount !== 1 ||
+      measurement.layoutChildCount !== 1 ||
+      measurement.actionBorderTopWidth !== 0 ||
+      measurement.workbenchHeaderBorderBottomWidth !== 1 ||
+      hiddenDetailCount !== 0 ||
+      connectedCopyCount !== 0 ||
       measurement.bodyScrollWidth > measurement.documentClientWidth
     ) {
       throw new Error(
         `Completed result contract failed at ${width}px: ${JSON.stringify(measurement)}`,
       )
     }
-    metrics.push({ viewportWidth: width, ...measurement })
     await page.screenshot({
       path: path.join(evidenceDirectory, `completed-${width}.png`),
       timeout: 60_000,
     })
+    await page.getByRole("button", { name: "상세 보기" }).click()
+    const dialog = page.getByRole("dialog", { name: "이번 작업 상세 내역" })
+    await dialog.waitFor()
+    const detailMeasurement = await dialog.evaluate((element) => {
+      const content = element.querySelector(".result-details-content")
+      return {
+        bodyScrollWidth: document.body.scrollWidth,
+        contentOverflowY: content === null ? null : getComputedStyle(content).overflowY,
+        documentClientWidth: document.documentElement.clientWidth,
+        koreanFailureVisible: element.textContent?.includes("외부 이력 조회에 실패") ?? false,
+        open: element instanceof HTMLDialogElement && element.open,
+      }
+    })
+    if (
+      !detailMeasurement.open ||
+      detailMeasurement.contentOverflowY !== "auto" ||
+      !detailMeasurement.koreanFailureVisible ||
+      detailMeasurement.bodyScrollWidth > detailMeasurement.documentClientWidth
+    ) {
+      throw new Error(
+        `Details dialog contract failed at ${width}px: ${JSON.stringify(detailMeasurement)}`,
+      )
+    }
+    metrics.push({ viewportWidth: width, ...measurement, details: detailMeasurement })
+    await page.screenshot({
+      path: path.join(evidenceDirectory, `details-${width}.png`),
+      timeout: 60_000,
+    })
+    await dialog.getByRole("button", { name: "닫기" }).click()
+    await dialog.waitFor({ state: "hidden" })
     await page.evaluate(() => {
       document.documentElement.scrollTop = document.documentElement.scrollHeight
     })
@@ -146,8 +197,15 @@ try {
       timeout: 60_000,
     })
     actionLog.push({
-      action: "resolve validation and scroll the page",
-      observable: "results follow workbench, use page scroll, and avoid horizontal overflow",
+      action: "resolve validation",
+      observable:
+        "single full-width workbench, one divider, inline summary, 수정 완료 status, no connected banner",
+      pass: true,
+      viewport: `${width}x800`,
+    })
+    actionLog.push({
+      action: "click 상세 보기, inspect dialog, click 닫기",
+      observable: "file details hidden inline and visible only in scrollable accessible dialog",
       pass: true,
       viewport: `${width}x800`,
     })

@@ -10,7 +10,6 @@ import type {
   DesktopSnapshot,
   KindMeatDesktopApi,
 } from "../electron/contracts.ts"
-import { PrimaryActionButton } from "../src/components/ActionButton.tsx"
 import { FileResultList } from "../src/components/FileResultList.tsx"
 import { FileSettingField } from "../src/components/FileSettingField.tsx"
 import type { ValidationMode } from "../src/components/ValidationModeTabs.tsx"
@@ -73,18 +72,24 @@ describe("UI and accessibility regressions", () => {
     expect(screen.getByText("KindMeat › Output › 이력번호(라벨지)_26.08.17")).toBeVisible()
   })
 
-  test("keeps the completed validation action inert", async () => {
+  test("renders completed state as status instead of an inert action", async () => {
     const user = userEvent.setup()
-    const onClick = vi.fn()
-    render(<PrimaryActionButton onClick={onClick} state="success" />)
+    const snapshot: DesktopSnapshot = {
+      connection: { kind: "connected" },
+      settings: configuredSettings,
+    }
+    const api = createDesktopApi(snapshot)
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+    await screen.findByRole("heading", { name: "전체 라벨 수정" })
 
-    const action = screen.getByRole("button", { name: "수정을 마쳤습니다" })
-    action.focus()
-    expect(action).not.toBeDisabled()
-    expect(action).toHaveAttribute("aria-disabled", "true")
-    expect(action).toHaveFocus()
-    await user.click(action)
-    expect(onClick).not.toHaveBeenCalled()
+    await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
+
+    const status = await screen.findByRole("status", { name: "수정 완료" })
+    expect(status).toHaveTextContent("수정 완료")
+    expect(screen.queryByRole("button", { name: "수정을 마쳤습니다" })).toBeNull()
+    expect(screen.queryByText("이력 조회 준비됨")).toBeNull()
+    expect(screen.getByRole("button", { name: "새 검증 시작" })).toBeVisible()
   })
 
   test("names every path picker with its field label", () => {
@@ -227,7 +232,7 @@ describe("UI and accessibility regressions", () => {
     expect(systemId).toBeDisabled()
     expect(screen.getByRole("checkbox", { name: "Windows 시작 시 자동 실행" })).toBeDisabled()
     expect(screen.getByRole("button", { name: "연결 상태 새로 확인" })).toBeDisabled()
-    expect(await screen.findByRole("checkbox", { name: "냉장/등심500g.lafx 제외" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "예외 파일 선택" })).toBeDisabled()
 
     finishSave?.({
       connection: { kind: "checking" },

@@ -1,4 +1,4 @@
-import { Columns2 } from "lucide-react"
+import { CircleCheck, Columns2 } from "lucide-react"
 import { isColdStorageLabelPath } from "../../../../src/label-processing-policy.ts"
 import type {
   DesktopConnection,
@@ -116,10 +116,20 @@ export function ValidationView({
           ) : null}
 
           <div className="validation-action">
-            <PrimaryActionButton disabled={actionDisabled} onClick={onRun} state={actionState} />
+            {completed ? (
+              <div aria-label="수정 완료" className="completion-summary" role="status">
+                <CircleCheck aria-hidden="true" />
+                <span>
+                  <strong>수정 완료</strong>
+                  <small>선택한 라벨의 수정 결과를 만들었습니다.</small>
+                </span>
+              </div>
+            ) : (
+              <PrimaryActionButton disabled={actionDisabled} onClick={onRun} state={actionState} />
+            )}
             <p className="action-guidance">
               {completed
-                ? "오른쪽의 새 검증 시작을 누르면 다음 작업을 준비할 수 있습니다."
+                ? "결과를 확인한 뒤 새 검증 시작을 누르면 다음 작업을 준비할 수 있습니다."
                 : actionDisabled
                   ? archiveReady
                     ? "설정에서 필수 폴더와 수정 범위에 필요한 항목을 준비하세요."
@@ -133,7 +143,7 @@ export function ValidationView({
           </div>
 
           <div className="validation-command">
-            {connected ? (
+            {completed ? null : connected ? (
               <ConnectionBanner mode={connectionMode(connection)} />
             ) : (
               <InlineAlert tone="info">
@@ -169,46 +179,48 @@ export function ValidationView({
               <InlineAlert tone="error">{result.message}</InlineAlert>
             ) : null}
           </div>
-        </section>
 
-        <aside className="validation-summary-panel">
-          {completed ? (
-            <>
-              <CompletedResults result={completed} />
-              <fieldset className="validation-result-actions">
-                <legend className="sr-only">수정 완료 후 작업</legend>
-                <button className="secondary-button" onClick={onStartNewRun} type="button">
-                  새 검증 시작
-                </button>
-                <button
-                  className="secondary-button split-folder-button"
-                  disabled={(completed.outputPath?.trim().length ?? 0) === 0 || splitFoldersOpening}
-                  onClick={onOpenSplitLabelFolders}
-                  type="button"
-                >
-                  <Columns2 aria-hidden="true" />
-                  {splitFoldersOpening ? "폴더 여는 중" : "소고기·돼지고기 폴더 나란히 열기"}
-                </button>
-                {splitFolderFeedback ? (
-                  <InlineAlert tone={splitFolderFeedback.tone}>
-                    {splitFolderFeedback.message}
-                  </InlineAlert>
-                ) : null}
-              </fieldset>
-            </>
-          ) : (
-            <section aria-label="이번 작업 결과" className="completed-results" data-empty="true">
-              <section className="work-summary" aria-labelledby="work-summary-title">
-                <header className="work-summary-header">
-                  <div>
-                    <h2 id="work-summary-title">이번 작업 요약</h2>
-                    <p>수정을 시작하면 이곳에 처리 결과와 파일별 내역이 표시됩니다.</p>
-                  </div>
-                </header>
+          <div className="validation-results">
+            {completed ? (
+              <>
+                <CompletedResults result={completed} />
+                <fieldset className="validation-result-actions">
+                  <legend className="sr-only">수정 완료 후 작업</legend>
+                  <button className="secondary-button" onClick={onStartNewRun} type="button">
+                    새 검증 시작
+                  </button>
+                  <button
+                    className="secondary-button split-folder-button"
+                    disabled={
+                      (completed.outputPath?.trim().length ?? 0) === 0 || splitFoldersOpening
+                    }
+                    onClick={onOpenSplitLabelFolders}
+                    type="button"
+                  >
+                    <Columns2 aria-hidden="true" />
+                    {splitFoldersOpening ? "폴더 여는 중" : "소고기·돼지고기 폴더 나란히 열기"}
+                  </button>
+                  {splitFolderFeedback ? (
+                    <InlineAlert tone={splitFolderFeedback.tone}>
+                      {splitFolderFeedback.message}
+                    </InlineAlert>
+                  ) : null}
+                </fieldset>
+              </>
+            ) : (
+              <section aria-label="이번 작업 결과" className="completed-results" data-empty="true">
+                <section className="work-summary" aria-labelledby="work-summary-title">
+                  <header className="work-summary-header">
+                    <div>
+                      <h2 id="work-summary-title">이번 작업 요약</h2>
+                      <p>수정을 시작하면 이곳에 처리 결과와 파일별 내역이 표시됩니다.</p>
+                    </div>
+                  </header>
+                </section>
               </section>
-            </section>
-          )}
-        </aside>
+            )}
+          </div>
+        </section>
       </div>
     </section>
   )

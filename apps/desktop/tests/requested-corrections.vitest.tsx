@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises"
-import { render, screen, waitFor, within } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import "@testing-library/jest-dom/vitest"
 import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, test, vi } from "vitest"
@@ -126,7 +126,7 @@ describe("requested 0.5.0 corrections", () => {
     expect(screen.queryByText(/MeatWatch API가 연결되었습니다/u)).not.toBeInTheDocument()
   })
 
-  test("keeps_the_summary_visible_in_a_five_to_two_layout_without_inner_scroll", async () => {
+  test("shows one divider and a full-width completed summary", async () => {
     const user = userEvent.setup()
     const style = document.createElement("style")
     style.textContent = await readFile("apps/desktop/src/styles/product.css", "utf8")
@@ -138,19 +138,27 @@ describe("requested 0.5.0 corrections", () => {
       render(<ProductApp />)
       const results = await screen.findByRole("region", { name: "이번 작업 결과" })
       expect(within(results).getByRole("heading", { name: "이번 작업 요약" })).toBeVisible()
-      const layout = results.closest<HTMLElement>(".validation-page-layout")
-      if (layout === null) throw new Error("Expected validation page layout")
-      expect(getComputedStyle(layout).gridTemplateColumns).toContain("5fr")
-      expect(getComputedStyle(layout).gridTemplateColumns).toContain("2fr")
+      const workbench = screen
+        .getByRole("heading", { name: "수정 범위와 준비 상태" })
+        .closest<HTMLElement>(".validation-workbench")
+      const rules = Array.from(style.sheet?.cssRules ?? []).filter(
+        (rule): rule is CSSStyleRule => rule instanceof CSSStyleRule,
+      )
+      const workbenchHeaderRule = rules.find(
+        (rule) => rule.selectorText === ".validation-workbench-header",
+      )
+      const actionRule = rules.find(
+        (rule) => rule.selectorText === ".validation-workbench .validation-action",
+      )
+      if (workbench === null || workbenchHeaderRule === undefined || actionRule === undefined) {
+        throw new Error("Expected validation workbench structure")
+      }
+      expect(workbench).toContainElement(results)
+      expect(workbenchHeaderRule.style.borderBottom).not.toBe("")
+      expect(actionRule.style.borderTop).toBe("0px")
 
       await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
-      await waitFor(() =>
-        expect(
-          within(screen.getByRole("region", { name: "이번 작업 결과" })).getByText(
-            "수정을 마쳤습니다.",
-          ),
-        ).toBeVisible(),
-      )
+      await screen.findByRole("button", { name: "상세 보기" })
       expect(
         getComputedStyle(screen.getByRole("region", { name: "이번 작업 결과" })).overflowY,
       ).not.toBe("auto")
@@ -178,7 +186,9 @@ describe("requested 0.5.0 corrections", () => {
         name: "소고기·돼지고기 폴더 나란히 열기",
       }),
     ).toBeVisible()
-    expect(screen.getByText("수정을 마쳤습니다.")).toBeVisible()
+    const details = screen.getByRole("button", { name: "상세 보기" })
+    expect(details).toBeVisible()
+    await userEvent.setup().click(details)
     expect(screen.getByText("교체 필요")).toBeVisible()
     expect(
       screen.queryByText(/이력번호를 바꾸지 않고 날짜만 수정한 라벨 \d+개가 있습니다/u),
@@ -200,7 +210,9 @@ describe("requested 0.5.0 corrections", () => {
     await user.click(screen.getByRole("button", { name: "예외 파일 선택" }))
 
     expect(chooseExcludedLabels).toHaveBeenCalledOnce()
-    expect(screen.getByRole("checkbox", { name: "돼지고기/가브리살500g.lafx 제외" })).toBeChecked()
+    const exceptionList = screen.getByRole("list", { name: "예외 파일 목록" })
+    expect(within(exceptionList).getByText("돼지고기/가브리살500g.lafx")).toBeVisible()
+    expect(within(exceptionList).queryByRole("checkbox")).toBeNull()
   })
 
   test("keeps_api_settings_in_normal_flow_and_save_action_last", async () => {
@@ -219,12 +231,14 @@ describe("requested 0.5.0 corrections", () => {
       const apiPanel = screen
         .getByRole("heading", { name: "이력 조회 API" })
         .closest<HTMLElement>(".connection-panel")
-      const exclusionList = screen.getByRole("list", { name: "예외 파일 목록" })
+      const exclusions = screen
+        .getByRole("heading", { name: "예외 파일 등록" })
+        .closest<HTMLElement>(".exclusion-label-list")
       const save = screen.getByRole("button", { name: "설정 저장" })
-      if (apiPanel === null) throw new Error("Expected API panel")
+      if (apiPanel === null || exclusions === null) throw new Error("Expected settings panels")
       expect(getComputedStyle(apiPanel).position).toBe("static")
       expect(
-        exclusionList.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING,
+        exclusions.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy()
       expect(apiPanel.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     } finally {

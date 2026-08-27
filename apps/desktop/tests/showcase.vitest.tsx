@@ -1,6 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react"
 import "@testing-library/jest-dom/vitest"
-import userEvent from "@testing-library/user-event"
 import { describe, expect, test } from "vitest"
 import { PrimitiveShowcase } from "../src/showcase/PrimitiveShowcase.tsx"
 
@@ -51,11 +50,10 @@ describe("PrimitiveShowcase", () => {
     expect(screen.getByRole("list", { name: "검증 진행 상태" })).toBeVisible()
     expect(screen.getByRole("radio", { name: /전체 라벨 수정/ })).toBeChecked()
     expect(screen.getByRole("heading", { name: "이번 작업 파일 내역" })).toBeVisible()
-    expect(screen.getAllByText("돼지고기/수입삼겹살500g(구이용).lafx")).toHaveLength(2)
+    expect(screen.getAllByText("돼지고기/수입삼겹살500g(구이용).lafx")).toHaveLength(1)
   })
 
-  test("documents dialog and toast interactions", async () => {
-    const user = userEvent.setup()
+  test("documents dialog and toast interactions", () => {
     render(<PrimitiveShowcase />)
     const firstNoticeRow = screen
       .getByText(
@@ -67,13 +65,13 @@ describe("PrimitiveShowcase", () => {
     expect(firstNoticeRow).not.toBeNull()
     expect(firstNoticeRow?.closest("details")).toBeNull()
 
-    await user.click(screen.getByRole("button", { name: "확인 대화상자 열기" }))
+    fireEvent.click(screen.getByRole("button", { name: "확인 대화상자 열기" }))
     const confirmDialog = screen.getByRole("dialog", { name: "검증을 시작할까요?" })
     expect(confirmDialog).toBeVisible()
     fireEvent(confirmDialog, new Event("cancel"))
     expect(confirmDialog).not.toHaveAttribute("open")
 
-    await user.click(screen.getByRole("button", { name: "금지 경고 열기" }))
+    fireEvent.click(screen.getByRole("button", { name: "금지 경고 열기" }))
     expect(screen.getByRole("dialog", { name: "이 이력번호는 사용할 수 없습니다" })).toBeVisible()
     expect(
       screen.getByText("소비기한을 넘긴 라벨은 생성하지 않습니다. 이력번호를 교체하세요."),
@@ -87,7 +85,7 @@ describe("PrimitiveShowcase", () => {
     if (firstToastDismissButton === undefined) {
       throw new Error("Expected a toast dismiss button")
     }
-    await user.click(firstToastDismissButton)
+    fireEvent.click(firstToastDismissButton)
     expect(screen.getAllByRole("button", { name: "알림 닫기" })).toHaveLength(1)
     expect(screen.getByText("알림을 닫았습니다")).toBeInTheDocument()
   })

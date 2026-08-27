@@ -231,12 +231,15 @@ describe("ProductApp", () => {
   })
 
   test("shows the combined replacement list and the final file ledger", async () => {
+    const user = userEvent.setup()
     const api = createDesktopApi({ connection: { kind: "connected" }, settings: emptySettings })
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp scenario="notices" />)
 
+    await screen.findByRole("heading", { name: "이번 작업 요약" })
+    await user.click(screen.getByRole("button", { name: "상세 보기" }))
     expect(
-      await screen.findByText(
+      screen.getByText(
         (_, element) =>
           element?.tagName === "STRONG" &&
           element.textContent === "한우 등심(803003009023), 최대 소비기한 2일 지남",
@@ -270,12 +273,14 @@ describe("ProductApp", () => {
   })
 
   test("separates fully updated and date-only labels in the detailed ledger", async () => {
+    const user = userEvent.setup()
     const api = createDesktopApi({ connection: { kind: "connected" }, settings: emptySettings })
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp scenario="notices" />)
 
     const summaryHeading = await screen.findByRole("heading", { name: "이번 작업 요약" })
     const summary = summaryHeading.closest<HTMLElement>(".work-summary")
+    await user.click(screen.getByRole("button", { name: "상세 보기" }))
     const ledgerHeading = screen.getByRole("heading", { name: "이번 작업 파일 내역" })
     const ledger = ledgerHeading.closest("section")
     if (summary === null || ledger === null) {
@@ -349,9 +354,8 @@ describe("ProductApp", () => {
       .closest<HTMLElement>(".work-summary")
     if (summary === null) throw new Error("Expected work summary section")
     expect(within(summary).getAllByRole("listitem")[0]).toHaveTextContent("이력번호·날짜 수정 3")
-    const completedAction = screen.getByRole("button", { name: "수정을 마쳤습니다" })
-    expect(completedAction).toHaveFocus()
-    expect(completedAction).toHaveAttribute("aria-disabled", "true")
+    expect(screen.getByRole("status", { name: "수정 완료" })).toBeVisible()
+    expect(screen.queryByRole("button", { name: "수정을 마쳤습니다" })).toBeNull()
     expect(screen.getByText("수정을 마쳤습니다.", { selector: ".sr-only" })).toHaveAttribute(
       "role",
       "status",
@@ -402,7 +406,9 @@ describe("ProductApp", () => {
     render(<ProductApp />)
 
     await user.click(await screen.findByRole("button", { name: "설정" }))
-    await screen.findByText("돼지고기/갈비살500g.lafx")
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "예외 파일 선택" })).toBeEnabled(),
+    )
     await user.click(screen.getByRole("button", { name: "전체 라벨 수정" }))
     expect(screen.getByRole("button", { name: "라벨 검증 및 수정" })).toBeDisabled()
     expect(api.runValidation).not.toHaveBeenCalled()
@@ -459,19 +465,22 @@ describe("ProductApp", () => {
     )
   })
 
-  test("registers bulk exceptions only in settings and keeps them wired to validation", async () => {
+  test("shows only chosen exception files in settings", async () => {
     const user = userEvent.setup()
-    const api = createDesktopApi({
-      connection: { kind: "connected" },
-      settings: {
-        archiveDirectory: "C:\\KindMeat\\Archive",
-        inventoryWorkbook: "C:\\KindMeat\\inventory.xlsx",
-        labelFolder: "C:\\KindMeat\\Labels",
-        meatWatchSystemId: "shop2000",
-        openAtLogin: false,
-        outputDirectory: "C:\\KindMeat\\Output",
-      },
-    })
+    const api: KindMeatDesktopApi = {
+      ...createDesktopApi({
+        connection: { kind: "connected" },
+        settings: {
+          archiveDirectory: "C:\\KindMeat\\Archive",
+          inventoryWorkbook: "C:\\KindMeat\\inventory.xlsx",
+          labelFolder: "C:\\KindMeat\\Labels",
+          meatWatchSystemId: "shop2000",
+          openAtLogin: false,
+          outputDirectory: "C:\\KindMeat\\Output",
+        },
+      }),
+      chooseExcludedLabels: vi.fn(async () => ["냉장/등심500g.lafx"]),
+    }
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
 
@@ -481,10 +490,14 @@ describe("ProductApp", () => {
 
     await user.click(screen.getByRole("button", { name: "설정" }))
     expect(await screen.findByRole("heading", { name: "예외 파일 등록" })).toBeVisible()
+    expect(screen.queryByRole("list", { name: "예외 파일 목록" })).toBeNull()
+    expect(screen.getByText("선택한 예외 파일이 없습니다.")).toBeVisible()
+    await user.click(screen.getByRole("button", { name: "예외 파일 선택" }))
     const exceptionList = await screen.findByRole("list", { name: "예외 파일 목록" })
-    expect(exceptionList).toHaveAttribute("data-scroll-owner", "bounded-exception-list")
-
-    await user.click(await screen.findByRole("checkbox", { name: "냉장/등심500g.lafx 제외" }))
+    expect(within(exceptionList).getAllByRole("listitem")).toHaveLength(1)
+    expect(within(exceptionList).getByText("냉장/등심500g.lafx")).toBeVisible()
+    expect(within(exceptionList).queryByRole("checkbox")).toBeNull()
+    expect(within(exceptionList).queryByText("돼지고기/갈비살500g.lafx")).toBeNull()
     expect(screen.getByText("수정에서 제외할 파일 1개")).toBeVisible()
 
     await user.click(screen.getByRole("button", { name: "전체 라벨 수정" }))
@@ -522,6 +535,7 @@ describe("ProductApp", () => {
     let finishValidation: ((result: DesktopValidationResult) => void) | undefined
     const api: KindMeatDesktopApi = {
       ...baseApi,
+      chooseExcludedLabels: vi.fn(async () => ["냉장/등심500g.lafx"]),
       runValidation: vi.fn(
         async () =>
           new Promise<DesktopValidationResult>((resolve) => {
@@ -534,10 +548,8 @@ describe("ProductApp", () => {
 
     await screen.findByRole("heading", { name: "전체 라벨 수정" })
     await user.click(screen.getByRole("button", { name: "설정" }))
-    const excludedCheckbox = await screen.findByRole("checkbox", {
-      name: "냉장/등심500g.lafx 제외",
-    })
-    await user.click(excludedCheckbox)
+    await user.click(screen.getByRole("button", { name: "예외 파일 선택" }))
+    expect(await screen.findByText("냉장/등심500g.lafx")).toBeVisible()
     await user.click(screen.getByRole("button", { name: "전체 라벨 수정" }))
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
 
@@ -637,7 +649,9 @@ describe("ProductApp", () => {
 
     await screen.findByRole("heading", { name: "전체 라벨 수정" })
     await user.click(screen.getByRole("button", { name: "설정" }))
-    await screen.findByRole("checkbox", { name: "냉장/등심500g.lafx 제외" })
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "예외 파일 선택" })).toBeEnabled(),
+    )
     await user.click(screen.getByRole("button", { name: "전체 라벨 수정" }))
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
     expect(screen.getByText("원본 라벨 폴더의 파일 목록이 바뀌었습니다.")).toBeVisible()
@@ -647,7 +661,10 @@ describe("ProductApp", () => {
     )
 
     await user.click(screen.getByRole("button", { name: "설정" }))
-    expect(await screen.findByRole("checkbox", { name: "냉장/새라벨500g.lafx 제외" })).toBeVisible()
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "예외 파일 선택" })).toBeEnabled(),
+    )
+    expect(screen.getByText("선택한 예외 파일이 없습니다.")).toBeVisible()
     expect(listLabelFiles).toHaveBeenCalledTimes(2)
   })
 

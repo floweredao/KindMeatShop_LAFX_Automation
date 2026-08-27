@@ -21,10 +21,10 @@
   display: grid;
   align-items: start;
   gap: var(--space-6);
-  grid-template-columns: minmax(0, 5fr) minmax(18rem, 2fr);
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.validation-summary-panel,
+.validation-results,
 .validation-result-actions {
   display: grid;
   min-width: 0;
@@ -216,7 +216,6 @@
 .validation-workbench .validation-action {
   padding: var(--space-4) 0 0;
   border: 0;
-  border-top: 1px solid var(--border);
   border-radius: 0;
   background: transparent;
 }
@@ -230,6 +229,61 @@
   color: var(--text-muted);
   font-size: var(--font-caption);
   line-height: var(--line-caption);
+}
+
+.result-details-dialog {
+  width: min(calc(100% - var(--space-8)), 1100px);
+  max-width: none;
+  max-height: calc(100vh - var(--space-8));
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+  box-shadow: var(--shadow-shell);
+  color: var(--text);
+}
+
+.result-details-dialog[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.result-details-dialog::backdrop {
+  background: rgb(16 24 40 / 46%);
+}
+
+.result-details-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border-bottom: 1px solid var(--border);
+}
+
+.result-details-header h2,
+.result-details-header p {
+  margin: 0;
+}
+
+.result-details-header h2 {
+  font-size: var(--font-section);
+  line-height: var(--line-section);
+}
+
+.result-details-header p {
+  margin-top: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--font-caption);
+  line-height: var(--line-caption);
+}
+
+.result-details-content {
+  display: grid;
+  min-height: 0;
+  gap: var(--space-5);
+  padding: var(--space-5);
+  overflow-y: auto;
 }
 
 .notice-grid {
@@ -619,6 +673,16 @@
   }
 
   .settings-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .result-details-dialog {
+    width: calc(100% - var(--space-4));
+    max-height: calc(100vh - var(--space-4));
+  }
+
+  .result-details-header {
     align-items: stretch;
     flex-direction: column;
   }
