@@ -43,21 +43,23 @@ function normalizePartKey(value: string): string {
 
 const SHOP_PRODUCT_ALIASES = [
   {
-    categoryKey: "수입소고기",
+    categoryKeys: ["수입소고기"],
     labelKey: "호주갈비살",
     originKey: "호주산",
     productKey: "호주산소갈비살",
   },
+  { categoryKeys: ["수입소고기"], labelKey: "수입스지", productKey: "스지" },
+  { categoryKeys: ["수입소고기"], labelKey: "알꼬리", productKey: "소알꼬리" },
   {
-    categoryKey: "수입소고기",
-    labelKey: "호주앞다리살",
-    originKey: "호주산",
-    productKey: "소앞다리살",
+    categoryKeys: ["소고기", "수입소고기"],
+    labelKey: "선물세트la갈비",
+    productKey: "la갈비",
   },
-  { categoryKey: "수입소고기", labelKey: "수입스지", productKey: "스지" },
-  { categoryKey: "수입소고기", labelKey: "알꼬리", productKey: "소알꼬리" },
-  { labelKey: "선물세트la갈비", productKey: "la갈비" },
-  { labelKey: "선물세트소찜갈비", productKey: "소찜갈비" },
+  {
+    categoryKeys: ["소고기", "수입소고기"],
+    labelKey: "선물세트소찜갈비",
+    productKey: "소찜갈비",
+  },
 ] as const
 
 function isRequestedShopAlias(labelKey: string, inventory: InventoryRow): boolean {
@@ -68,7 +70,7 @@ function isRequestedShopAlias(labelKey: string, inventory: InventoryRow): boolea
     (alias) =>
       alias.labelKey === labelKey &&
       alias.productKey === productKey &&
-      (!("categoryKey" in alias) || alias.categoryKey === categoryKey) &&
+      alias.categoryKeys.some((candidate) => candidate === categoryKey) &&
       (!("originKey" in alias) || alias.originKey === originKey),
   )
 }

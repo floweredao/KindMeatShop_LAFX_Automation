@@ -89,6 +89,43 @@ test("standard_date_only_session_reports_an_unregistered_embedded_history", asyn
   }
 })
 
+test("cold_session_reports_an_unregistered_embedded_history", async () => {
+  const relativePath = "냉장/호주 앞다리살500g.lafx"
+  const embeddedHistoryNumber = "130000000999"
+  const fixture = await createSessionFixture([], [relativePath], embeddedHistoryNumber)
+  const { gateway, lookups } = createFixtureGateway({})
+
+  try {
+    const result = await runValidationSession(
+      {
+        inventoryWorkbook: join(fixture.root, "missing.xlsx"),
+        labelFolder: fixture.labelFolder,
+        manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
+        outputDirectory: fixture.outputDirectory,
+        sessionId: "session-cold-unknown-history",
+      },
+      { meatWatch: gateway },
+    )
+
+    expect(result).toMatchObject({
+      dateOnlyLabels: [],
+      failedFiles: [
+        {
+          reason: "history_number_not_registered",
+          relativePath,
+        },
+      ],
+      modifiedFiles: [],
+      ok: true,
+      output: null,
+    })
+    expect(lookups).toEqual([embeddedHistoryNumber])
+    expect(await outputExists(fixture.outputDirectory)).toBe(false)
+  } finally {
+    await removeSessionFixture(fixture)
+  }
+})
+
 test("standard_date_only_session_reports_an_invalid_embedded_history", async () => {
   const relativePath = "꽃등심500g.lafx"
   const fixture = await createSessionFixture([], [relativePath], "invalid history")

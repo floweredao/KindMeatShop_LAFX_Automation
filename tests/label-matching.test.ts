@@ -192,12 +192,12 @@ describe("matchLabelsToInventory", () => {
       ["선물세트 LA갈비(찜용)500g.lafx", "803003009025"],
       ["선물세트 소찜갈비500g.lafx", "803003009026"],
       ["수입 스지500g.lafx", "801085300203"],
-      ["호주 앞다리살500g.lafx", "801085300202"],
       ["호주갈비살500g.lafx", "801085300201"],
     ])
     for (const fileName of expectedHistoryByFile.keys()) {
       await writeFile(join(root, fileName), makeLafxTestFixture(fileName))
     }
+    await writeFile(join(root, "호주 앞다리살500g.lafx"), makeLafxTestFixture("refrigerated pork"))
     const inventory = inventoryRows([
       ["품목", "상품명", "원산지", "이력번호"],
       ["수입 소고기", "호주산 소갈비살", "호주산", "801085300201"],
@@ -221,7 +221,9 @@ describe("matchLabelsToInventory", () => {
       // Then
       expect(result.ok).toBe(true)
       if (result.ok) {
-        expect(result.unmatchedLabels).toEqual([])
+        expect(result.unmatchedLabels.map((label) => label.fileName)).toEqual([
+          "호주 앞다리살500g.lafx",
+        ])
         expect(
           new Map(
             result.matches.map((match) => [
@@ -237,6 +239,39 @@ describe("matchLabelsToInventory", () => {
               match.inventory.productName === "미국산 갈비살",
           ),
         ).toBe(false)
+      }
+    } finally {
+      await rm(root, { force: true, recursive: true })
+    }
+  })
+
+  test("gift_set_beef_aliases_reject_pork_inventory_categories", async () => {
+    const root = await createTemporaryLabelFolder()
+    await writeFile(
+      join(root, "선물세트 LA갈비(구이용)500g.lafx"),
+      makeLafxTestFixture("beef gift"),
+    )
+    await writeFile(join(root, "선물세트 소찜갈비500g.lafx"), makeLafxTestFixture("beef gift"))
+    const inventory = inventoryRows([
+      ["품목", "상품명", "원산지", "이력번호"],
+      ["수입 돼지고기", "LA갈비", "미국산", "903003009025"],
+      ["수입 돼지고기", "소찜갈비", "미국산", "903003009026"],
+    ])
+
+    try {
+      const labels = await scanLabelFolder(root)
+      if (!labels.ok) {
+        throw new Error(JSON.stringify(labels.error))
+      }
+
+      const result = matchLabelsToInventory(labels.labels, inventory)
+
+      expect(result.ok).toBe(true)
+      if (result.ok) {
+        expect(result.matches).toEqual([])
+        expect(result.unmatchedLabels.map((label) => label.fileName).toSorted()).toEqual(
+          ["선물세트 LA갈비(구이용)500g.lafx", "선물세트 소찜갈비500g.lafx"].toSorted(),
+        )
       }
     } finally {
       await rm(root, { force: true, recursive: true })

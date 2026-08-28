@@ -86,9 +86,6 @@ export async function createValidationPatchPlan(
   }
 
   const dateOnlyLabelFiles = dateOnlyLabels.flatMap((dateOnlyLabel) => {
-    if (coldLabelPaths.has(dateOnlyLabel.relativePath)) {
-      return []
-    }
     const label = selectedByPath.get(dateOnlyLabel.relativePath)
     return label === undefined ? [] : [label]
   })

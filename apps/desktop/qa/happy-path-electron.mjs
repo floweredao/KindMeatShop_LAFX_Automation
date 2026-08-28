@@ -6,7 +6,7 @@ import path from "node:path"
 import { promisify } from "node:util"
 import { Temporal } from "@js-temporal/polyfill"
 import { _electron as electron } from "@playwright/test"
-import { editLafxCopy } from "../../../src/lafx-copy-editor.ts"
+import { editLafxCopy, editLafxDates } from "../../../src/lafx-copy-editor.ts"
 import { inspectLafx } from "../../../src/lafx-inspection.ts"
 import {
   INDIVIDUAL_PATCHED_LABEL_DIRECTORY_NAME,
@@ -22,6 +22,7 @@ const evidenceDirectory =
   ".omo/evidence/kindmeat/product-ui/real-session-happy-path"
 const refrigeratedEvidenceDirectory = path.join(evidenceDirectory, "refrigerated-history")
 const bridgePath = path.resolve(process.argv[3] ?? ".omo/qa/happy-path-bridge.mjs")
+const coldHistoryNumber = "130000000001"
 const historyNumber = "915047900063"
 const manufacturingDate = Temporal.PlainDate.from("2026-07-30")
 const standardLabels = ["항정살(구이용)500g.lafx", "항정살(수육용)500g.lafx"]
@@ -157,19 +158,17 @@ async function runBulkScenario(window, writeScenario, resultFile, scenario) {
 await mkdir(evidenceDirectory, { recursive: true })
 await mkdir(refrigeratedEvidenceDirectory, { recursive: true })
 const fixture = await createSessionFixture(
-  [
-    ["돼지고기", "항정살", "국내산", historyNumber],
-    ["수입 소고기", "소앞다리살", "호주산", historyNumber],
-  ],
+  [["돼지고기", "항정살", "국내산", historyNumber]],
   labelNames,
-  historyNumber,
+  coldHistoryNumber,
 )
 await writeFile(
   path.join(fixture.labelFolder, ...coldLabel.split("/")),
-  makeEditableLafxWithHistoryHeadingFixture("이력번호(묶음번호)", historyNumber),
+  makeEditableLafxWithHistoryHeadingFixture("이력번호(묶음번호)", coldHistoryNumber),
 )
 const userDataDirectory = await mkdtemp(path.join(tmpdir(), "kindmeat-happy-path-electron-"))
 const configFile = path.join(fixture.root, "qa-config.json")
+const lookupFile = path.join(fixture.root, "qa-lookups.json")
 const resultFile = path.join(fixture.root, "qa-result.json")
 const individualLabelPath = path.join(fixture.labelFolder, ...coldLabel.split("/"))
 let desktopApp
@@ -177,10 +176,12 @@ let desktopApp
 try {
   const baseConfig = {
     archiveDirectory: path.join(fixture.root, "selected-archive"),
+    coldHistoryNumber,
     historyNumber,
     individualLabelPath,
     inventoryWorkbook: fixture.inventoryWorkbook,
     labelFolder: fixture.labelFolder,
+    lookupFile,
     manufacturingDate: manufacturingDate.toString(),
     meatWatchSystemId: "qa-local",
     outputDirectory: fixture.outputDirectory,
@@ -245,10 +246,11 @@ try {
   })
   assertCondition(
     expiredResult.kind === "completed" &&
-      expiredResult.editedCount === 0 &&
+      expiredResult.editedCount === 1 &&
+      expiredResult.dateOnlyLabels.length === 1 &&
       expiredResult.replacementList[0]?.severity === "expired" &&
-      expiredResult.failedFiles.length === 3,
-    `Expired fully matched labels were not all excluded and reported: ${JSON.stringify(expiredResult)}`,
+      expiredResult.failedFiles.length === 2,
+    `Expired standard labels were not excluded while cold embedded history continued: ${JSON.stringify(expiredResult)}`,
   )
 
   const warningResult = await runBulkScenario(window, writeScenario, resultFile, {
@@ -267,12 +269,15 @@ try {
     sessionId: "normal",
     slaughterStartDate: "2025-02-14",
   })
+  const normalLookups = JSON.parse(await readFile(lookupFile, "utf8"))
   assertCondition(
     normalResult.kind === "completed" &&
       normalResult.editedCount === 3 &&
-      normalResult.dateOnlyLabels.length === 0 &&
+      normalResult.dateOnlyLabels.length === 1 &&
+      JSON.stringify(normalLookups.toSorted()) ===
+        JSON.stringify([coldHistoryNumber, historyNumber].toSorted()) &&
       normalResult.replacementList.length === 0,
-    "Normal bulk session did not fully update all standard and matched refrigerated labels",
+    "Normal bulk session did not look up the cold embedded history beside standard XLSX histories",
   )
   await window.getByRole("button", { name: "소고기·돼지고기 폴더 나란히 열기" }).click()
   const splitFolderFeedback =
@@ -297,11 +302,14 @@ try {
   await window.getByRole("status", { name: "라벨 수정 완료" }).waitFor()
   await captureState(window, "individual-cold")
   const individualResult = JSON.parse(await readFile(resultFile, "utf8"))
+  const individualLookups = JSON.parse(await readFile(lookupFile, "utf8"))
   assertCondition(
     individualResult.kind === "completed" &&
       individualResult.editedCount === 1 &&
+      individualResult.dateOnlyLabels.length === 1 &&
+      JSON.stringify(individualLookups) === JSON.stringify([coldHistoryNumber]) &&
       individualResult.modifiedFiles[0] === coldLabel,
-    "Individual cold session did not modify exactly the chosen label",
+    "Individual cold session did not look up and date-edit exactly the chosen embedded history",
   )
   await window.locator(".main-content").evaluate((element) => {
     element.scrollTop = 0
@@ -324,11 +332,17 @@ try {
   for (const labelName of labelNames) {
     const source = await readFile(path.join(fixture.labelFolder, ...labelName.split("/")))
     const output = await readFile(path.join(bulkOutput, ...labelName.split("/")))
-    const expected = editLafxCopy(source, {
-      historyNumber,
-      manufacturingDate,
-      practicalExpiry: manufacturingDate.add({ months: 6 }),
-    })
+    const expected =
+      labelName === coldLabel
+        ? editLafxDates(source, {
+            manufacturingDate,
+            practicalExpiry: manufacturingDate.add({ days: 6 }),
+          })
+        : editLafxCopy(source, {
+            historyNumber,
+            manufacturingDate,
+            practicalExpiry: manufacturingDate.add({ months: 6 }),
+          })
     assertCondition(expected.ok, `Expected editor rejected ${labelName}`)
     if (!expected.ok) continue
     assertCondition(output.equals(expected.bytes), `Desktop output bytes diverged for ${labelName}`)
@@ -387,9 +401,12 @@ try {
         comparisons,
         expiredResult,
         individualResult,
+        individualLookups,
+        normalLookups,
         normalResult,
         provenance,
         refrigeratedHistoryNumberAccepted: true,
+        refrigeratedHistoryNumberLookedUpFromLabel: true,
         runtime,
         completionStatusIsNonButton: true,
         connectedBannerHiddenAfterCompletion: true,

@@ -15,10 +15,12 @@ import { runDesktopValidation } from "../electron/validation-adapter.ts"
 
 const HappyPathQaConfigSchema = z.object({
   archiveDirectory: z.string().min(1),
+  coldHistoryNumber: z.string().min(1),
   historyNumber: z.string().min(1),
   individualLabelPath: z.string().min(1),
   inventoryWorkbook: z.string().min(1),
   labelFolder: z.string().min(1),
+  lookupFile: z.string().min(1),
   manufacturingDate: z.iso.date(),
   meatWatchSystemId: z.string().min(1),
   outputDirectory: z.string().min(1),
@@ -39,6 +41,7 @@ const emptySettings: DesktopSettings = {
 }
 
 let qaSettings: DesktopSettings = emptySettings
+let lookupHistoryNumbers: string[] = []
 
 function readConfig(): HappyPathQaConfig {
   const configPath = process.env["KINDMEAT_DESKTOP_QA_CONFIG"]
@@ -58,8 +61,10 @@ function snapshot(): DesktopSnapshot {
 function gateway(config: HappyPathQaConfig): MeatWatchGateway {
   return {
     checkConnection: async () => ({ kind: "connected" }),
-    lookupSlaughterPeriod: async (historyNumber: HistoryNumber) =>
-      String(historyNumber) === config.historyNumber
+    lookupSlaughterPeriod: async (historyNumber: HistoryNumber) => {
+      const value = String(historyNumber)
+      lookupHistoryNumbers.push(value)
+      return value === config.historyNumber || value === config.coldHistoryNumber
         ? {
             ok: true,
             slaughterPeriod: {
@@ -67,7 +72,8 @@ function gateway(config: HappyPathQaConfig): MeatWatchGateway {
               startDate: Temporal.PlainDate.from(config.slaughterStartDate),
             },
           }
-        : { ok: false, error: { kind: "unknown_record" } },
+        : { ok: false, error: { kind: "unknown_record" } }
+    },
   }
 }
 
@@ -98,12 +104,18 @@ function installHappyPathQaHandlers(): void {
   })
   replaceHandler("kindmeat:run-validation", async (_event, request: DesktopValidationRequest) => {
     const currentConfig = readConfig()
+    lookupHistoryNumbers = []
     const result = await runDesktopValidation(qaSettings, request, {
       manufacturingDate: Temporal.PlainDate.from(currentConfig.manufacturingDate),
       meatWatch: gateway(currentConfig),
       sessionId: currentConfig.sessionId,
     })
     writeFileSync(currentConfig.resultFile, `${JSON.stringify(result, null, 2)}\n`, "utf8")
+    writeFileSync(
+      currentConfig.lookupFile,
+      `${JSON.stringify(lookupHistoryNumbers, null, 2)}\n`,
+      "utf8",
+    )
     return result
   })
 }
