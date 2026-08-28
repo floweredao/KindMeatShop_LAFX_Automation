@@ -341,6 +341,47 @@ test("cold_label_uses_inventory_history_and_meatwatch_when_workbook_matches", as
   }
 })
 
+test("cold_australian_forequarter_uses_xlsx_bundle_and_mtrace_dates", async () => {
+  const embeddedHistoryNumber = "130000000001"
+  const workbookHistoryNumber = "801085300202"
+  const relativePath = "냉장/호주 앞다리살500g.lafx"
+  const fixture = await createSessionFixture(
+    [["수입 소고기", "소앞다리살", "호주산", workbookHistoryNumber]],
+    [relativePath],
+    embeddedHistoryNumber,
+  )
+  const { gateway, lookups } = createFixtureGateway({
+    [workbookHistoryNumber]: "2025-05-01",
+  })
+
+  try {
+    const result = await runValidationSession(
+      {
+        inventoryWorkbook: fixture.inventoryWorkbook,
+        labelFolder: fixture.labelFolder,
+        manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
+        outputDirectory: fixture.outputDirectory,
+        sessionId: "session-cold-australian-forequarter",
+      },
+      { meatWatch: gateway },
+    )
+
+    expect(result.ok).toBe(true)
+    if (!result.ok || result.output === null || result.output.currentPath === null) {
+      throw new Error("Expected the refrigerated forequarter label to be published")
+    }
+    expect(result.dateOnlyLabels).toEqual([])
+    expect(lookups).toEqual([workbookHistoryNumber])
+    expect(await editableValues(join(result.output.currentPath, relativePath))).toEqual({
+      historyNumber: `이력번호: ${workbookHistoryNumber}`,
+      manufacturingDate: "2026.09.01",
+      practicalExpiry: "2027.03.01",
+    })
+  } finally {
+    await removeSessionFixture(fixture)
+  }
+})
+
 test("accepts a refrigerated label with a legacy history heading without lookup", async () => {
   const relativePath = "돼지고기/냉장/돈갈비1kg(구이용).lafx"
   const historyNumber = "951089200145"

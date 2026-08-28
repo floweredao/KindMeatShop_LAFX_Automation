@@ -183,6 +183,66 @@ describe("matchLabelsToInventory", () => {
     }
   })
 
+  test("requested_shop_aliases_match_exact_inventory_names_without_cross_origin", async () => {
+    // Given
+    const root = await createTemporaryLabelFolder()
+    const expectedHistoryByFile = new Map([
+      ["알꼬리500g.lafx", "801085300204"],
+      ["선물세트 LA갈비(구이용)500g.lafx", "803003009025"],
+      ["선물세트 LA갈비(찜용)500g.lafx", "803003009025"],
+      ["선물세트 소찜갈비500g.lafx", "803003009026"],
+      ["수입 스지500g.lafx", "801085300203"],
+      ["호주 앞다리살500g.lafx", "801085300202"],
+      ["호주갈비살500g.lafx", "801085300201"],
+    ])
+    for (const fileName of expectedHistoryByFile.keys()) {
+      await writeFile(join(root, fileName), makeLafxTestFixture(fileName))
+    }
+    const inventory = inventoryRows([
+      ["품목", "상품명", "원산지", "이력번호"],
+      ["수입 소고기", "호주산 소갈비살", "호주산", "801085300201"],
+      ["수입 소고기", "미국산 갈비살", "미국산", "803003009023"],
+      ["수입 소고기", "소앞다리살", "호주산", "801085300202"],
+      ["수입 소고기", "스지", "호주산", "801085300203"],
+      ["수입 소고기", "소알꼬리", "호주산", "801085300204"],
+      ["수입 소고기", "LA갈비", "미국산", "803003009025"],
+      ["수입 소고기", "소찜갈비", "미국산", "803003009026"],
+    ])
+
+    try {
+      const labels = await scanLabelFolder(root)
+      if (!labels.ok) {
+        throw new Error(JSON.stringify(labels.error))
+      }
+
+      // When
+      const result = matchLabelsToInventory(labels.labels, inventory)
+
+      // Then
+      expect(result.ok).toBe(true)
+      if (result.ok) {
+        expect(result.unmatchedLabels).toEqual([])
+        expect(
+          new Map(
+            result.matches.map((match) => [
+              match.label.fileName,
+              String(match.inventory.historyNumber),
+            ]),
+          ),
+        ).toEqual(expectedHistoryByFile)
+        expect(
+          result.matches.some(
+            (match) =>
+              match.label.fileName === "호주갈비살500g.lafx" &&
+              match.inventory.productName === "미국산 갈비살",
+          ),
+        ).toBe(false)
+      }
+    } finally {
+      await rm(root, { force: true, recursive: true })
+    }
+  })
+
   test("imported_beef_alias_requires_the_category_origin_and_exact_cut_suffix", async () => {
     // Given
     const root = await createTemporaryLabelFolder()

@@ -41,6 +41,38 @@ function normalizePartKey(value: string): string {
     .toLocaleLowerCase("ko-KR")
 }
 
+const SHOP_PRODUCT_ALIASES = [
+  {
+    categoryKey: "수입소고기",
+    labelKey: "호주갈비살",
+    originKey: "호주산",
+    productKey: "호주산소갈비살",
+  },
+  {
+    categoryKey: "수입소고기",
+    labelKey: "호주앞다리살",
+    originKey: "호주산",
+    productKey: "소앞다리살",
+  },
+  { categoryKey: "수입소고기", labelKey: "수입스지", productKey: "스지" },
+  { categoryKey: "수입소고기", labelKey: "알꼬리", productKey: "소알꼬리" },
+  { labelKey: "선물세트la갈비", productKey: "la갈비" },
+  { labelKey: "선물세트소찜갈비", productKey: "소찜갈비" },
+] as const
+
+function isRequestedShopAlias(labelKey: string, inventory: InventoryRow): boolean {
+  const categoryKey = normalizePartKey(inventory.category)
+  const originKey = normalizePartKey(inventory.origin)
+  const productKey = normalizePartKey(inventory.productName)
+  return SHOP_PRODUCT_ALIASES.some(
+    (alias) =>
+      alias.labelKey === labelKey &&
+      alias.productKey === productKey &&
+      (!("categoryKey" in alias) || alias.categoryKey === categoryKey) &&
+      (!("originKey" in alias) || alias.originKey === originKey),
+  )
+}
+
 function isQualifiedImportedBeefAlias(labelKey: string, inventory: InventoryRow): boolean {
   if (normalizePartKey(inventory.category) !== "수입소고기") {
     return false
@@ -74,6 +106,7 @@ function isUnqualifiedImportedPorkAlias(labelKey: string, inventory: InventoryRo
 function inventoryMatchesLabel(labelKey: string, inventory: InventoryRow): boolean {
   return (
     normalizePartKey(inventory.productName) === labelKey ||
+    isRequestedShopAlias(labelKey, inventory) ||
     isQualifiedImportedBeefAlias(labelKey, inventory) ||
     isUnqualifiedImportedPorkAlias(labelKey, inventory)
   )
