@@ -162,15 +162,19 @@ forbidden icon and label, while a maximum expiry within three calendar months us
 and label. Exact day counts remain visible in every row. Loading and blocked guidance stays in the
 validation workbench without exposing a work-history panel. After successful completion,
 `WorkSummary`, notices, and the modified/failed file ledger appear together before the workbench in
-the bounded completed-results region. A completed result exposes an explicit `새 검증 시작` reset
-while the completed primary action remains focusable and inert.
+the bounded completed-results region. The connection-ready position changes to the non-interactive
+`라벨 수정 완료` status, while the primary action changes to `새 라벨 수정 시작`. Completed history
+survives bulk, individual, and settings navigation and all scope edits; only that explicit action or
+the next validation request clears it. The output beef/pork split-folder action appears at the bottom
+of the sidebar only while a completed output directory exists.
 
-An exact `냉장` path segment is a date-only workflow. For that selected label, XLSX readiness is
-marked as unnecessary, but MeatWatch remains required because the existing history number printed
-on the label must be verified before dates are changed. Labels missing from XLSX or with a blank
-XLSX history number follow the same printed-history verification rule. Bulk mode lists every LAFX
-file from the saved source folder and lets the operator mark session-only exclusions without opening
-another file dialog. Exclusions reset when the source folder changes and are never copied or edited.
+An exact `냉장` path segment may run without XLSX. When a configured workbook matches its product,
+the workbook bundle/history number follows the normal MeatWatch/Mtrace lookup and full history/date
+edit. An unmatched cold label keeps the six-day date-only fallback without replacing the printed
+history number. Bulk mode lists every LAFX file from the saved source folder and lets the operator
+mark session-only exclusions without opening another file dialog. Exclusions reset when the source
+folder changes and are never copied or edited. Readiness source cards pair the source icon with one
+label/status row; selected paths use a check icon and `선택 완료`, never an unlabeled circle.
 The connection snapshot is advisory and never disables the primary action by itself. Starting a
 validation retries the API lookup through the privileged fail-closed workflow; if verification still
 fails, publication stops before any source or output file is changed and the operator receives the

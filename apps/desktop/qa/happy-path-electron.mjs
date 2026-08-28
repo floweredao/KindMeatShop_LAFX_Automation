@@ -6,7 +6,7 @@ import path from "node:path"
 import { promisify } from "node:util"
 import { Temporal } from "@js-temporal/polyfill"
 import { _electron as electron } from "@playwright/test"
-import { editLafxCopy, editLafxDates } from "../../../src/lafx-copy-editor.ts"
+import { editLafxCopy } from "../../../src/lafx-copy-editor.ts"
 import { inspectLafx } from "../../../src/lafx-inspection.ts"
 import {
   INDIVIDUAL_PATCHED_LABEL_DIRECTORY_NAME,
@@ -25,7 +25,7 @@ const bridgePath = path.resolve(process.argv[3] ?? ".omo/qa/happy-path-bridge.mj
 const historyNumber = "915047900063"
 const manufacturingDate = Temporal.PlainDate.from("2026-07-30")
 const standardLabels = ["항정살(구이용)500g.lafx", "항정살(수육용)500g.lafx"]
-const coldLabel = "냉장/한우등심500g.lafx"
+const coldLabel = "냉장/호주 앞다리살500g.lafx"
 const labelNames = [...standardLabels, coldLabel]
 const captureMetrics = []
 
@@ -120,12 +120,12 @@ async function captureState(window, name) {
 
 async function runBulkScenario(window, writeScenario, resultFile, scenario) {
   await writeScenario(scenario)
-  if (await window.getByRole("status", { name: "수정 완료" }).isVisible()) {
-    await window.getByRole("button", { name: "새 검증 시작" }).click()
+  if (await window.getByRole("status", { name: "라벨 수정 완료" }).isVisible()) {
+    await window.getByRole("button", { name: "새 라벨 수정 시작" }).click()
     await window.getByRole("button", { name: "라벨 검증 및 수정" }).waitFor()
   }
   await window.getByRole("button", { name: "라벨 검증 및 수정" }).click()
-  const completionStatus = window.getByRole("status", { name: "수정 완료" })
+  const completionStatus = window.getByRole("status", { name: "라벨 수정 완료" })
   await completionStatus.waitFor()
   assertCondition(
     (await completionStatus.evaluate((element) => element.tagName)) !== "BUTTON",
@@ -136,6 +136,20 @@ async function runBulkScenario(window, writeScenario, resultFile, scenario) {
     "Connected banner remained visible after completion",
   )
   await window.locator(".work-summary").waitFor()
+  assertCondition(
+    await window.evaluate(() => {
+      const summary = document.querySelector(".validation-results")
+      const workbenchHeading = document.querySelector(".validation-workbench-header")
+      return (
+        summary !== null &&
+        workbenchHeading !== null &&
+        Boolean(
+          summary.compareDocumentPosition(workbenchHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+        )
+      )
+    }),
+    "Completed work summary did not appear above the workbench",
+  )
   await captureState(window, scenario.sessionId)
   return JSON.parse(await readFile(resultFile, "utf8"))
 }
@@ -143,7 +157,10 @@ async function runBulkScenario(window, writeScenario, resultFile, scenario) {
 await mkdir(evidenceDirectory, { recursive: true })
 await mkdir(refrigeratedEvidenceDirectory, { recursive: true })
 const fixture = await createSessionFixture(
-  [["돼지고기", "항정살", "국내산", historyNumber]],
+  [
+    ["돼지고기", "항정살", "국내산", historyNumber],
+    ["수입 소고기", "소앞다리살", "호주산", historyNumber],
+  ],
   labelNames,
   historyNumber,
 )
@@ -226,16 +243,12 @@ try {
     sessionId: "expired",
     slaughterStartDate: "2024-07-29",
   })
-  await window.getByRole("button", { name: "소고기·돼지고기 폴더 나란히 열기" }).click()
-  const splitFolderFeedback =
-    "수정한 소고기와 돼지고기 폴더를 좌우로 열 수 없습니다. 검증 결과에 두 폴더가 있는지 확인하세요."
-  await window.getByText(splitFolderFeedback).waitFor()
   assertCondition(
     expiredResult.kind === "completed" &&
-      expiredResult.editedCount === 1 &&
+      expiredResult.editedCount === 0 &&
       expiredResult.replacementList[0]?.severity === "expired" &&
-      expiredResult.failedFiles.length === 2,
-    `Expired standard labels were not red, excluded, and reported while cold output continued: ${JSON.stringify(expiredResult)}`,
+      expiredResult.failedFiles.length === 3,
+    `Expired fully matched labels were not all excluded and reported: ${JSON.stringify(expiredResult)}`,
   )
 
   const warningResult = await runBulkScenario(window, writeScenario, resultFile, {
@@ -257,16 +270,31 @@ try {
   assertCondition(
     normalResult.kind === "completed" &&
       normalResult.editedCount === 3 &&
+      normalResult.dateOnlyLabels.length === 0 &&
       normalResult.replacementList.length === 0,
-    "Normal bulk session did not modify all standard and cold labels",
+    "Normal bulk session did not fully update all standard and matched refrigerated labels",
   )
+  await window.getByRole("button", { name: "소고기·돼지고기 폴더 나란히 열기" }).click()
+  const splitFolderFeedback =
+    "수정한 소고기와 돼지고기 폴더를 좌우로 열 수 없습니다. 검증 결과에 두 폴더가 있는지 확인하세요."
+  await window.getByText(splitFolderFeedback).waitFor()
 
+  await window.getByRole("button", { name: "개별 라벨 수정" }).click()
+  await window.getByRole("status", { name: "라벨 수정 완료" }).waitFor()
+  await window.getByRole("heading", { name: "이번 작업 요약" }).waitFor()
+  const sidebar = window.getByRole("complementary", { name: "주요 메뉴" })
+  await sidebar.getByRole("button", { name: "소고기·돼지고기 폴더 나란히 열기" }).waitFor()
+  await window.getByRole("button", { name: "설정" }).click()
+  await sidebar.getByRole("button", { name: "소고기·돼지고기 폴더 나란히 열기" }).waitFor()
+  await window.getByRole("button", { exact: true, name: "전체 라벨 수정" }).click()
+  await window.getByRole("heading", { name: "이번 작업 요약" }).waitFor()
+  await window.getByRole("button", { name: "새 라벨 수정 시작" }).click()
   await window.getByRole("button", { name: "개별 라벨 수정" }).click()
   await window.getByRole("button", { name: "개별 라벨 선택" }).click()
   await window.getByText("냉장 라벨은 XLSX를 사용하지 않습니다").waitFor()
   await writeScenario({ sessionId: "individual-cold", slaughterStartDate: "2025-02-14" })
   await window.getByRole("button", { name: "라벨 검증 및 수정" }).click()
-  await window.getByRole("status", { name: "수정 완료" }).waitFor()
+  await window.getByRole("status", { name: "라벨 수정 완료" }).waitFor()
   await captureState(window, "individual-cold")
   const individualResult = JSON.parse(await readFile(resultFile, "utf8"))
   assertCondition(
@@ -296,17 +324,11 @@ try {
   for (const labelName of labelNames) {
     const source = await readFile(path.join(fixture.labelFolder, ...labelName.split("/")))
     const output = await readFile(path.join(bulkOutput, ...labelName.split("/")))
-    const expected =
-      labelName === coldLabel
-        ? editLafxDates(source, {
-            manufacturingDate,
-            practicalExpiry: manufacturingDate.add({ days: 6 }),
-          })
-        : editLafxCopy(source, {
-            historyNumber,
-            manufacturingDate,
-            practicalExpiry: manufacturingDate.add({ months: 6 }),
-          })
+    const expected = editLafxCopy(source, {
+      historyNumber,
+      manufacturingDate,
+      practicalExpiry: manufacturingDate.add({ months: 6 }),
+    })
     assertCondition(expected.ok, `Expected editor rejected ${labelName}`)
     if (!expected.ok) continue
     assertCondition(output.equals(expected.bytes), `Desktop output bytes diverged for ${labelName}`)
@@ -330,7 +352,7 @@ try {
   }
   const individualNames = await readdir(path.join(individualOutput, "냉장"))
   assertCondition(
-    individualNames.length === 1 && individualNames[0] === "한우등심500g.lafx",
+    individualNames.length === 1 && individualNames[0] === "호주 앞다리살500g.lafx",
     "Individual output contains files other than the selected cold label",
   )
   const sourceHashesAfter = await fixture.sourceHashes()
@@ -371,6 +393,8 @@ try {
         runtime,
         completionStatusIsNonButton: true,
         connectedBannerHiddenAfterCompletion: true,
+        completedHistoryPersistedAcrossTabs: true,
+        completedSummaryAboveWorkbench: true,
         selectedExclusionVisible: true,
         sourceHashesPreserved: true,
         splitFolderFeedback,

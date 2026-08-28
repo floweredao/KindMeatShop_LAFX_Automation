@@ -106,7 +106,7 @@ try {
     await page.evaluate(() => window.__completeValidation())
     const region = page.getByRole("region", { name: "이번 작업 결과" })
     await region.waitFor()
-    await page.getByRole("status", { name: "수정 완료" }).waitFor()
+    await page.getByRole("status", { name: "라벨 수정 완료" }).waitFor()
     const hiddenDetailCount = await page
       .getByRole("heading", { name: "이번 작업 파일 내역" })
       .count()
