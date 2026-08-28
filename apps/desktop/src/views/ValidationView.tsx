@@ -1,47 +1,49 @@
-import { CircleCheck } from "lucide-react"
-import { isColdStorageLabelPath } from "../../../../src/label-processing-policy.ts"
+import { CircleCheck, CircleX, TriangleAlert } from "lucide-react"
 import type {
+  DesktopCompletionHistoryEntry,
   DesktopConnection,
   DesktopSettings,
   DesktopValidationResult,
 } from "../../electron/contracts.ts"
 import { type ActionState, PrimaryActionButton } from "../components/ActionButton.tsx"
 import { CompletedResults } from "../components/CompletedResults.tsx"
+import { CompletionHistory } from "../components/CompletionHistory.tsx"
 import type { ExclusionLabelListState } from "../components/ExclusionLabelList.tsx"
 import { InlineAlert } from "../components/Feedback.tsx"
 import { IndividualLabelPicker } from "../components/IndividualLabelPicker.tsx"
 import { ReadinessGroup, ReadinessStep } from "../components/Readiness.tsx"
-import { ConnectionBanner } from "../components/Status.tsx"
 import type { ValidationMode } from "../components/ValidationModeTabs.tsx"
 
 type ValidationViewProps = {
   readonly actionState: ActionState
   readonly connection: DesktopConnection
+  readonly completionHistory: readonly DesktopCompletionHistoryEntry[]
+  readonly completionHistoryError: string | null
   readonly excludedLabelCount: number
-  readonly excludedLabelPaths: readonly string[]
   readonly individualLabelPath: string
   readonly labelList: ExclusionLabelListState
   readonly mode: ValidationMode
   readonly onChooseIndividualLabel: () => void
+  readonly onClearHistory: () => Promise<void>
+  readonly onOpenHistoryOutput: (entryId: string) => void
   readonly onRun: () => void
   readonly onStartNewRun: () => void
   readonly result: DesktopValidationResult | null
   readonly settings: DesktopSettings
 }
 
-function connectionMode(connection: DesktopConnection) {
-  return connection.kind === "blocked" ? connection.reason : connection.kind
-}
-
 export function ValidationView({
   actionState,
   connection,
+  completionHistory,
+  completionHistoryError,
   excludedLabelCount,
-  excludedLabelPaths,
   individualLabelPath,
   labelList,
   mode,
   onChooseIndividualLabel,
+  onClearHistory,
+  onOpenHistoryOutput,
   onRun,
   onStartNewRun,
   result,
@@ -49,24 +51,17 @@ export function ValidationView({
 }: ValidationViewProps) {
   const connected = connection.kind === "connected"
   const archiveReady = settings.archiveDirectory.trim() !== ""
-  const individualCold =
-    mode === "individual" && isColdStorageLabelPath(settings.labelFolder, individualLabelPath)
   const coreReady =
     archiveReady && settings.labelFolder.trim() !== "" && settings.outputDirectory.trim() !== ""
   const individualReady = mode === "bulk" || individualLabelPath.trim() !== ""
-  const bulkWorkbookOptional =
-    mode === "bulk" &&
-    labelList.kind === "loaded" &&
-    labelList.relativePaths
-      .filter((relativePath) => !excludedLabelPaths.includes(relativePath))
-      .every((relativePath) => isColdStorageLabelPath(settings.labelFolder, relativePath))
-  const workbookOptional = individualCold || bulkWorkbookOptional
-  const standardSourcesReady = workbookOptional || settings.inventoryWorkbook.trim() !== ""
   const listReady = mode === "individual" || labelList.kind === "loaded"
   const validationRunning = actionState === "loading"
   const completed = result?.kind === "completed" ? result : null
-  const actionDisabled =
-    completed !== null || !coreReady || !individualReady || !standardSourcesReady || !listReady
+  const allExcluded =
+    completed !== null && completed.editedCount === 0 && completed.failedFiles.length > 0
+  const replacementWarning =
+    completed !== null && !allExcluded && completed.replacementList.length > 0
+  const actionDisabled = completed !== null || !coreReady || !individualReady || !listReady
   const pathState = completed === null ? "selected" : "ready"
   const actionGuidance = completed
     ? "완료 내역은 새 라벨 수정을 시작할 때까지 유지됩니다."
@@ -101,6 +96,12 @@ export function ValidationView({
 
       <div className="validation-page-layout">
         <section className="validation-workbench" aria-labelledby="validation-workbench-title">
+          <CompletionHistory
+            entries={completionHistory}
+            error={completionHistoryError}
+            onClear={onClearHistory}
+            onOpenOutput={onOpenHistoryOutput}
+          />
           <div className="validation-results">
             {completed ? (
               <CompletedResults result={completed} />
@@ -147,18 +148,39 @@ export function ValidationView({
 
           <div className="validation-command">
             {completed ? (
-              <div aria-label="라벨 수정 완료" className="completion-summary" role="status">
-                <CircleCheck aria-hidden="true" />
+              <div
+                aria-label={allExcluded ? "수정된 라벨 없음" : "라벨 수정 완료"}
+                className="completion-summary"
+                data-tone={allExcluded ? "error" : replacementWarning ? "warning" : "success"}
+                role="status"
+              >
+                {allExcluded ? (
+                  <CircleX aria-hidden="true" />
+                ) : replacementWarning ? (
+                  <TriangleAlert aria-hidden="true" />
+                ) : (
+                  <CircleCheck aria-hidden="true" />
+                )}
                 <span>
-                  <strong>라벨 수정 완료</strong>
-                  <small>전체 수정 내역은 다른 탭에서도 그대로 확인할 수 있습니다.</small>
+                  <strong>
+                    {allExcluded
+                      ? "수정된 라벨 없음"
+                      : replacementWarning
+                        ? "라벨 수정 완료 · 교체 확인 필요"
+                        : "라벨 수정 완료"}
+                  </strong>
+                  <small>
+                    {allExcluded
+                      ? "모든 라벨이 제외되었습니다. 위 작업 요약에서 대상과 상세 이유를 확인하세요."
+                      : replacementWarning
+                        ? "위 작업 요약에서 이력번호별 남은 기간을 확인하세요."
+                        : "전체 수정 내역은 다른 탭에서도 그대로 확인할 수 있습니다."}
+                  </small>
                 </span>
               </div>
-            ) : connected ? (
-              <ConnectionBanner mode={connectionMode(connection)} />
             ) : (
               <InlineAlert tone="info">
-                날짜만 수정하는 라벨도 라벨에 적힌 이력번호를 MeatWatch에서 확인합니다.
+                실행 시 이력번호 유형에 맞는 MeatWatch 또는 Mtrace 연결을 다시 확인합니다.
               </InlineAlert>
             )}
             <ReadinessGroup>
@@ -170,13 +192,12 @@ export function ValidationView({
               />
               <ReadinessStep
                 detail={
-                  workbookOptional
-                    ? "냉장 라벨은 XLSX를 사용하지 않습니다"
-                    : settings.inventoryWorkbook || "냉장 외 라벨은 XLSX가 필요합니다"
+                  settings.inventoryWorkbook ||
+                  "선택하지 않으면 라벨에 적힌 기존 이력번호를 사용합니다"
                 }
                 kind="workbook"
                 label="이력번호 XLSX"
-                state={workbookOptional || settings.inventoryWorkbook ? pathState : "required"}
+                state={settings.inventoryWorkbook ? pathState : "optional"}
               />
               <ReadinessStep
                 detail={settings.outputDirectory || "설정에서 출력 폴더를 선택하세요"}

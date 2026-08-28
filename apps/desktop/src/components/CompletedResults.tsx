@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import type { DesktopValidationResult } from "../../electron/contracts.ts"
 import { formatDisplayPath } from "../display-path.ts"
+import { InlineAlert } from "./Feedback.tsx"
 import { FileResultList } from "./FileResultList.tsx"
 import { NoticeList } from "./NoticeList.tsx"
 
@@ -11,7 +12,11 @@ type CompletedResultsProps = {
 }
 
 export function CompletedResults({ result }: CompletedResultsProps) {
-  const fullyModifiedCount = result.modifiedFiles.length - result.dateOnlyLabels.length
+  const xlsxCount = result.historySources.filter((item) => item.source === "xlsx").length
+  const embeddedCount = result.historySources.filter((item) => item.source === "embedded").length
+  const allExcluded = result.editedCount === 0 && result.failedFiles.length > 0
+  const highlightedFailures = result.failedFiles.slice(0, 3)
+  const highlightedNotices = result.replacementList.slice(0, 3)
   const [detailsOpen, setDetailsOpen] = useState(false)
   const dialogRef = useRef<HTMLDialogElement>(null)
 
@@ -48,9 +53,47 @@ export function CompletedResults({ result }: CompletedResultsProps) {
             상세 보기
           </button>
         </header>
+        {allExcluded ? (
+          <InlineAlert tone="error">
+            <strong>수정된 라벨이 없습니다</strong>
+            <p>안전 기준을 통과하지 못해 모든 라벨이 제외되었습니다.</p>
+            <ul className="result-highlight-list">
+              {highlightedFailures.map((failure) => (
+                <li key={failure.relativePath}>{failure.relativePath}</li>
+              ))}
+            </ul>
+            {result.failedFiles.length > highlightedFailures.length ? (
+              <small>외 {result.failedFiles.length - highlightedFailures.length}개</small>
+            ) : null}
+          </InlineAlert>
+        ) : highlightedNotices.length > 0 ? (
+          <InlineAlert tone="warning">
+            <strong>이력번호 교체 시점을 확인하세요</strong>
+            <ul className="result-highlight-list">
+              {highlightedNotices.map((notice) => (
+                <li key={`${notice.historyNumber}-${notice.practicalExpiry}`}>
+                  <span className="result-highlight-product">
+                    {notice.partName}({notice.historyNumber})
+                  </span>
+                  <span>
+                    최대 소비기한{" "}
+                    <span className="result-highlight-days">
+                      {notice.daysRemaining < 0
+                        ? `${Math.abs(notice.daysRemaining)}일 지남`
+                        : `${notice.daysRemaining}일 남음`}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {result.replacementList.length > highlightedNotices.length ? (
+              <small>외 {result.replacementList.length - highlightedNotices.length}건</small>
+            ) : null}
+          </InlineAlert>
+        ) : null}
         <ul>
-          <li>이력번호·날짜 수정 {fullyModifiedCount}</li>
-          <li>날짜만 수정 {result.dateOnlyLabels.length}</li>
+          <li>XLSX 이력번호 사용 {xlsxCount}</li>
+          <li>라벨 기존 번호 사용 {embeddedCount}</li>
           <li>수정 제외 {result.failedFiles.length}</li>
         </ul>
         <p className="result-output-path">
@@ -87,8 +130,8 @@ export function CompletedResults({ result }: CompletedResultsProps) {
             />
           </div>
           <FileResultList
-            dateOnlyLabels={result.dateOnlyLabels}
             failedFiles={result.failedFiles}
+            historySources={result.historySources}
             modifiedFiles={result.modifiedFiles}
           />
         </div>

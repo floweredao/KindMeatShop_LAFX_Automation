@@ -1,5 +1,13 @@
 import type { HistoryNumber, InventoryRow } from "./inventory-table.ts"
 import type { LabelFile } from "./label-inventory.ts"
+import { inventoryCategorySpecies, labelSpecies } from "./label-species.ts"
+import {
+  type MappingRequired,
+  type ProductMappingBinding,
+  selectInventoryCandidate,
+} from "./product-mapping.ts"
+
+export type { MappingRequired } from "./product-mapping.ts"
 
 export type MatchedInventoryRow = Omit<InventoryRow, "historyNumber"> & {
   readonly historyNumber: HistoryNumber
@@ -17,6 +25,13 @@ export type SkippedLabel = {
   readonly sourceRow: number
 }
 
+export type FallbackLabel = {
+  readonly label: LabelFile
+  readonly partName: string
+  readonly reason: "missing_history_number" | "no_candidate" | "species_mismatch"
+  readonly relativePath: string
+}
+
 export type LabelMatchError = {
   readonly kind: "ambiguous_product_mapping"
   readonly partName: string
@@ -27,6 +42,8 @@ export type LabelMatchError = {
 export type LabelMatchResult =
   | {
       readonly matches: readonly LabelMatch[]
+      readonly fallbackLabels: readonly FallbackLabel[]
+      readonly mappingRequired: readonly MappingRequired[]
       readonly ok: true
       readonly skippedLabels: readonly SkippedLabel[]
       readonly unmatchedLabels: readonly LabelFile[]
@@ -48,6 +65,13 @@ const SHOP_PRODUCT_ALIASES = [
     originKey: "호주산",
     productKey: "호주산소갈비살",
   },
+  {
+    categoryKeys: ["수입소고기"],
+    labelKey: "호주앞다리살",
+    originKey: "호주산",
+    productKey: "소앞다리살",
+    requiresNonCold: true,
+  },
   { categoryKeys: ["수입소고기"], labelKey: "수입스지", productKey: "스지" },
   { categoryKeys: ["수입소고기"], labelKey: "알꼬리", productKey: "소알꼬리" },
   {
@@ -62,7 +86,11 @@ const SHOP_PRODUCT_ALIASES = [
   },
 ] as const
 
-function isRequestedShopAlias(labelKey: string, inventory: InventoryRow): boolean {
+function isRequestedShopAlias(
+  label: LabelFile,
+  labelKey: string,
+  inventory: InventoryRow,
+): boolean {
   const categoryKey = normalizePartKey(inventory.category)
   const originKey = normalizePartKey(inventory.origin)
   const productKey = normalizePartKey(inventory.productName)
@@ -71,7 +99,12 @@ function isRequestedShopAlias(labelKey: string, inventory: InventoryRow): boolea
       alias.labelKey === labelKey &&
       alias.productKey === productKey &&
       alias.categoryKeys.some((candidate) => candidate === categoryKey) &&
-      (!("originKey" in alias) || alias.originKey === originKey),
+      (!("originKey" in alias) || alias.originKey === originKey) &&
+      (!("requiresNonCold" in alias) ||
+        !label.relativePath
+          .normalize("NFKC")
+          .split(/[\\/]+/u)
+          .includes("냉장")),
   )
 }
 
@@ -105,10 +138,14 @@ function isUnqualifiedImportedPorkAlias(labelKey: string, inventory: InventoryRo
   )
 }
 
-function inventoryMatchesLabel(labelKey: string, inventory: InventoryRow): boolean {
+function inventoryMatchesLabel(
+  label: LabelFile,
+  labelKey: string,
+  inventory: InventoryRow,
+): boolean {
   return (
     normalizePartKey(inventory.productName) === labelKey ||
-    isRequestedShopAlias(labelKey, inventory) ||
+    isRequestedShopAlias(label, labelKey, inventory) ||
     isQualifiedImportedBeefAlias(labelKey, inventory) ||
     isUnqualifiedImportedPorkAlias(labelKey, inventory)
   )
@@ -117,30 +154,76 @@ function inventoryMatchesLabel(labelKey: string, inventory: InventoryRow): boole
 export function matchLabelsToInventory(
   labels: readonly LabelFile[],
   inventoryRows: readonly InventoryRow[],
+  bindings: readonly ProductMappingBinding[] = [],
 ): LabelMatchResult {
   const matches: LabelMatch[] = []
+  const fallbackLabels: FallbackLabel[] = []
+  const mappingRequired: MappingRequired[] = []
   const skippedLabels: SkippedLabel[] = []
   const unmatchedLabels: LabelFile[] = []
   for (const label of labels) {
     const partKey = normalizePartKey(label.partName)
-    const candidates = inventoryRows.filter((inventory) =>
-      inventoryMatchesLabel(partKey, inventory),
+    const species = labelSpecies(label)
+    const rawCandidates = inventoryRows.filter((inventory) =>
+      inventoryMatchesLabel(label, partKey, inventory),
     )
+    const candidates =
+      species === "unknown"
+        ? rawCandidates
+        : species === "conflict"
+          ? []
+          : rawCandidates.filter(
+              (inventory) => inventoryCategorySpecies(inventory.category) === species,
+            )
     const candidate = candidates.at(0)
     if (candidate === undefined) {
       unmatchedLabels.push(label)
+      fallbackLabels.push({
+        label,
+        partName: label.partName,
+        reason: rawCandidates.length === 0 ? "no_candidate" : "species_mismatch",
+        relativePath: label.relativePath,
+      })
       continue
     }
     if (candidates.length > 1) {
-      return {
-        ok: false,
-        error: {
-          kind: "ambiguous_product_mapping",
+      const selection = selectInventoryCandidate(label, species, candidates, bindings)
+      if (selection.kind === "duplicate") {
+        return {
+          ok: false,
+          error: {
+            kind: "ambiguous_product_mapping",
+            partName: label.partName,
+            relativePath: label.relativePath,
+            sourceRows: selection.sourceRows,
+          },
+        }
+      }
+      if (selection.kind === "mapping_required") {
+        mappingRequired.push(selection.mapping)
+        continue
+      }
+      const selected = selection.inventory
+      if (selected.historyNumber === null) {
+        skippedLabels.push({
+          kind: "missing_history_number",
           partName: label.partName,
           relativePath: label.relativePath,
-          sourceRows: candidates.map((inventory) => inventory.sourceRow),
-        },
+          sourceRow: selected.sourceRow,
+        })
+        fallbackLabels.push({
+          label,
+          partName: label.partName,
+          reason: "missing_history_number",
+          relativePath: label.relativePath,
+        })
+        continue
       }
+      matches.push({
+        inventory: { ...selected, historyNumber: selected.historyNumber },
+        label,
+      })
+      continue
     }
     if (candidate.historyNumber === null) {
       skippedLabels.push({
@@ -148,6 +231,12 @@ export function matchLabelsToInventory(
         partName: label.partName,
         relativePath: label.relativePath,
         sourceRow: candidate.sourceRow,
+      })
+      fallbackLabels.push({
+        label,
+        partName: label.partName,
+        reason: "missing_history_number",
+        relativePath: label.relativePath,
       })
       continue
     }
@@ -158,5 +247,5 @@ export function matchLabelsToInventory(
     })
   }
 
-  return { ok: true, matches, skippedLabels, unmatchedLabels }
+  return { fallbackLabels, mappingRequired, matches, ok: true, skippedLabels, unmatchedLabels }
 }

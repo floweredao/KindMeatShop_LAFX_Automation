@@ -24,13 +24,9 @@ const configuredSnapshot: DesktopSnapshot = {
 
 const completedResult: DesktopValidationResult = {
   archivedCount: 1,
-  dateOnlyLabels: [
-    {
-      kind: "missing_history_number",
-      partName: "가브리살",
-      relativePath: "돼지고기/가브리살500g.lafx",
-      sourceRow: 2,
-    },
+  historySources: [
+    { relativePath: "돼지고기/항정살500g.lafx", source: "xlsx" },
+    { relativePath: "돼지고기/가브리살500g.lafx", source: "embedded" },
   ],
   editedCount: 2,
   failedFiles: [],
@@ -229,14 +225,14 @@ describe("requested 0.5.0 corrections", () => {
 
     await user.click(screen.getByRole("button", { name: "개별 라벨 수정" }))
     expect(screen.getByRole("heading", { name: "이번 작업 요약" })).toBeVisible()
-    expect(screen.getByText("이력번호·날짜 수정 1")).toBeVisible()
+    expect(screen.getByText("XLSX 이력번호 사용 1")).toBeVisible()
 
     await user.click(screen.getByRole("button", { name: "설정" }))
     expect(screen.getByRole("button", { name: "소고기·돼지고기 폴더 나란히 열기" })).toBeEnabled()
 
     await user.click(screen.getByRole("button", { name: "전체 라벨 수정" }))
     expect(screen.getByRole("heading", { name: "이번 작업 요약" })).toBeVisible()
-    expect(screen.getByText("이력번호·날짜 수정 1")).toBeVisible()
+    expect(screen.getByText("XLSX 이력번호 사용 1")).toBeVisible()
 
     await user.click(screen.getByRole("button", { name: "새 라벨 수정 시작" }))
     expect(screen.queryByRole("status", { name: "라벨 수정 완료" })).toBeNull()
@@ -277,7 +273,7 @@ describe("requested 0.5.0 corrections", () => {
       await user.click(screen.getByRole("button", { name: "설정" }))
 
       const apiPanel = screen
-        .getByRole("heading", { name: "이력 조회 API" })
+        .getByRole("heading", { name: "이력 조회 설정" })
         .closest<HTMLElement>(".connection-panel")
       const exclusions = screen
         .getByRole("heading", { name: "예외 파일 등록" })

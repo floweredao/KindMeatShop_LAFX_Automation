@@ -1,28 +1,37 @@
 import type { Temporal } from "@js-temporal/polyfill"
-import { validateDateOnlyHistoryNumbers } from "./date-only-history-validation.ts"
-import { classifyExpiry } from "./expiry-policy.ts"
+import { validateEmbeddedHistories } from "./embedded-history-validation.ts"
+import { classifyExpiry, type ExpiryPolicy } from "./expiry-policy.ts"
+import type { RoutedHistoryGateway } from "./history-provider-routing.ts"
+import type { HistoryNumber } from "./inventory-table.ts"
 import type { LabelFile } from "./label-inventory.ts"
-import type { LabelMatch } from "./label-matching.ts"
 import type { LabelPatch } from "./label-patch.ts"
-import { LABEL_DATE_POLICY } from "./label-processing-policy.ts"
-import type { MeatWatchGateway } from "./meatwatch-gateway.ts"
 import { lookupSlaughterPeriods, type StandardLabelMatches } from "./validation-data.ts"
-import type { DateOnlyLabel, ValidationFileFailure, ValidationNotice } from "./validation-plan.ts"
-import { createDateOnlyPatch, createReplacementNotice } from "./validation-plan.ts"
+import type {
+  LabelHistorySource,
+  ValidationFileFailure,
+  ValidationNotice,
+} from "./validation-plan.ts"
+import { createReplacementNotice } from "./validation-plan.ts"
 import type { ValidationSessionError } from "./validation-session.ts"
+
+type ResolvedLabelHistory = {
+  readonly historyNumber: HistoryNumber
+  readonly label: LabelFile
+  readonly source: "embedded" | "xlsx"
+  readonly sourceRow?: number
+}
 
 type ValidationPatchPlanInput = {
   readonly coldLabels: readonly LabelFile[]
   readonly manufacturingDate: Temporal.PlainDate
   readonly matching: StandardLabelMatches
-  readonly meatWatch: MeatWatchGateway
-  readonly selectedLabels: readonly LabelFile[]
+  readonly historyGateway: RoutedHistoryGateway
 }
 
 type ValidationPatchPlanResult =
   | {
-      readonly acceptedDateOnlyLabels: readonly DateOnlyLabel[]
       readonly failedFiles: readonly ValidationFileFailure[]
+      readonly historySources: readonly LabelHistorySource[]
       readonly normalCount: number
       readonly ok: true
       readonly patches: readonly LabelPatch[]
@@ -30,132 +39,80 @@ type ValidationPatchPlanResult =
     }
   | { readonly error: ValidationSessionError; readonly ok: false }
 
-function uniqueMatchesBySourceRow(matches: readonly LabelMatch[]): readonly LabelMatch[] {
-  const unique = new Map<number, LabelMatch>()
-  for (const match of matches) {
-    if (!unique.has(match.inventory.sourceRow)) {
-      unique.set(match.inventory.sourceRow, match)
-    }
-  }
-  return [...unique.values()]
+function policyFor(label: LabelFile, coldPaths: ReadonlySet<string>): ExpiryPolicy {
+  return coldPaths.has(label.relativePath) ? "cold" : "standard"
 }
 
 export async function createValidationPatchPlan(
   input: ValidationPatchPlanInput,
 ): Promise<ValidationPatchPlanResult> {
-  const patches: LabelPatch[] = []
-  const dateOnlyPatchCandidates: LabelPatch[] = []
-  const dateOnlyLabels: DateOnlyLabel[] = []
-  const matchedLabelPaths = new Set(input.matching.matches.map((match) => match.label.relativePath))
-  for (const label of input.coldLabels) {
-    if (matchedLabelPaths.has(label.relativePath)) {
-      continue
+  if (input.matching.mappingRequired.length > 0) {
+    return {
+      ok: false,
+      error: { kind: "mapping_required", mappings: input.matching.mappingRequired },
     }
-    dateOnlyPatchCandidates.push(
-      createDateOnlyPatch(label, input.manufacturingDate, LABEL_DATE_POLICY.cold),
-    )
-    dateOnlyLabels.push({
-      kind: "cold_storage",
-      partName: label.partName,
-      relativePath: label.relativePath,
-    })
-  }
-  const selectedByPath = new Map(input.selectedLabels.map((label) => [label.relativePath, label]))
-  const coldLabelPaths = new Set(input.coldLabels.map((label) => label.relativePath))
-  for (const skipped of input.matching.skippedLabels) {
-    const label = selectedByPath.get(skipped.relativePath)
-    if (label !== undefined && !coldLabelPaths.has(skipped.relativePath)) {
-      dateOnlyPatchCandidates.push(
-        createDateOnlyPatch(label, input.manufacturingDate, LABEL_DATE_POLICY.standard),
-      )
-      dateOnlyLabels.push(skipped)
-    }
-  }
-  for (const label of input.matching.unmatchedLabels) {
-    if (coldLabelPaths.has(label.relativePath)) {
-      continue
-    }
-    dateOnlyPatchCandidates.push(
-      createDateOnlyPatch(label, input.manufacturingDate, LABEL_DATE_POLICY.standard),
-    )
-    dateOnlyLabels.push({
-      kind: "not_in_inventory",
-      partName: label.partName,
-      relativePath: label.relativePath,
-    })
   }
 
-  const dateOnlyLabelFiles = dateOnlyLabels.flatMap((dateOnlyLabel) => {
-    const label = selectedByPath.get(dateOnlyLabel.relativePath)
-    return label === undefined ? [] : [label]
-  })
-  const dateOnlyHistory = await validateDateOnlyHistoryNumbers(dateOnlyLabelFiles)
-  if (!dateOnlyHistory.ok) {
+  const fallbackLabels = input.matching.fallbackLabels.map((fallback) => fallback.label)
+  const embedded = await validateEmbeddedHistories(fallbackLabels)
+  if (!embedded.ok) {
     return { ok: false, error: { kind: "source_changed", source: "labels" } }
   }
-  const failedFiles: ValidationFileFailure[] = dateOnlyHistory.invalidRelativePaths.map(
-    (relativePath) => ({ reason: "invalid_history_number", relativePath }),
-  )
+
+  const failedFiles: ValidationFileFailure[] = embedded.invalidLabels.map((label) => ({
+    reason: "invalid_history_number",
+    relativePath: label.relativePath,
+  }))
+  const resolved: ResolvedLabelHistory[] = [
+    ...input.matching.matches.map((match) => ({
+      historyNumber: match.inventory.historyNumber,
+      label: match.label,
+      source: "xlsx" as const,
+      sourceRow: match.inventory.sourceRow,
+    })),
+    ...embedded.histories.map((history) => ({
+      historyNumber: history.historyNumber,
+      label: history.label,
+      source: "embedded" as const,
+    })),
+  ]
+
   const lookup = await lookupSlaughterPeriods(
-    [
-      ...input.matching.matches.map((match) => match.inventory.historyNumber),
-      ...dateOnlyHistory.histories.map((history) => history.historyNumber),
-    ],
-    input.meatWatch,
+    resolved.map((item) => item.historyNumber),
+    input.historyGateway,
   )
   if (!lookup.ok) {
-    return { ok: false, error: lookup.error }
-  }
-
-  const rejectedDateOnlyPaths = new Set(dateOnlyHistory.invalidRelativePaths)
-  for (const history of dateOnlyHistory.histories) {
-    const historyNumber = String(history.historyNumber)
-    if (lookup.failedHistoryNumbers.has(historyNumber)) {
-      rejectedDateOnlyPaths.add(history.relativePath)
-      failedFiles.push({
-        reason: "history_lookup_failed",
-        relativePath: history.relativePath,
-      })
-    } else if (lookup.unknownHistoryNumbers.has(historyNumber)) {
-      rejectedDateOnlyPaths.add(history.relativePath)
-      failedFiles.push({
-        reason: "history_number_not_registered",
-        relativePath: history.relativePath,
-      })
+    return {
+      ok: false,
+      error: { failures: lookup.error.failures, kind: "trace_sources_blocked" },
     }
   }
-  patches.push(
-    ...dateOnlyPatchCandidates.filter(
-      (patch) => !rejectedDateOnlyPaths.has(patch.label.relativePath),
-    ),
-  )
-  const acceptedDateOnlyLabels = dateOnlyLabels.filter(
-    (label) => !rejectedDateOnlyPaths.has(label.relativePath),
-  )
 
+  const coldPaths = new Set(input.coldLabels.map((label) => label.relativePath))
+  const historySources: LabelHistorySource[] = []
+  const patches: LabelPatch[] = []
   const replacementList: ValidationNotice[] = []
+  const countedHistories = new Set<string>()
   let normalCount = 0
-  for (const representative of uniqueMatchesBySourceRow(input.matching.matches)) {
-    const historyNumber = String(representative.inventory.historyNumber)
-    const relatedMatches = input.matching.matches.filter(
-      (match) => match.inventory.sourceRow === representative.inventory.sourceRow,
-    )
+
+  for (const item of resolved) {
+    const historyNumber = String(item.historyNumber)
     if (lookup.unknownHistoryNumbers.has(historyNumber)) {
-      for (const match of relatedMatches) {
-        failedFiles.push({
-          reason: "history_number_not_registered",
-          relativePath: match.label.relativePath,
-        })
-      }
+      const provider = lookup.historyProviders.get(historyNumber)
+      failedFiles.push({
+        ...(provider === undefined ? {} : { provider }),
+        reason: "history_number_not_registered",
+        relativePath: item.label.relativePath,
+      })
       continue
     }
     if (lookup.failedHistoryNumbers.has(historyNumber)) {
-      for (const match of relatedMatches) {
-        failedFiles.push({
-          reason: "history_lookup_failed",
-          relativePath: match.label.relativePath,
-        })
-      }
+      const provider = lookup.historyProviders.get(historyNumber)
+      failedFiles.push({
+        ...(provider === undefined ? {} : { provider }),
+        reason: "history_lookup_failed",
+        relativePath: item.label.relativePath,
+      })
       continue
     }
     const slaughterPeriod = lookup.periods.get(historyNumber)
@@ -171,37 +128,54 @@ export async function createValidationPatchPlan(
     }
     const decision = classifyExpiry({
       manufacturingDate: input.manufacturingDate,
+      policy: policyFor(item.label, coldPaths),
       slaughterStartDate: slaughterPeriod.startDate,
     })
-    const notice = createReplacementNotice({ ...representative.inventory, historyNumber }, decision)
-    if (notice === null) {
-      normalCount += 1
-    } else {
-      replacementList.push(notice)
-    }
-    for (const match of relatedMatches) {
-      if (!decision.writable) {
-        failedFiles.push({
-          reason: "maximum_expiry_too_close",
-          relativePath: match.label.relativePath,
-        })
-        continue
-      }
-      patches.push({
-        label: match.label,
-        values: {
-          historyNumber,
-          kind: "history_and_dates",
-          manufacturingDate: input.manufacturingDate,
-          practicalExpiry: decision.practicalExpiry,
-        },
+    if (decision.rejectionReason === "manufacturing_before_slaughter") {
+      failedFiles.push({
+        reason: "manufacturing_before_slaughter",
+        relativePath: item.label.relativePath,
       })
+      continue
     }
+    if (!countedHistories.has(historyNumber)) {
+      countedHistories.add(historyNumber)
+      const notice = createReplacementNotice(
+        {
+          historyNumber,
+          partName: item.label.partName,
+          ...(item.sourceRow === undefined ? {} : { sourceRow: item.sourceRow }),
+        },
+        decision,
+      )
+      if (notice === null) {
+        normalCount += 1
+      } else {
+        replacementList.push(notice)
+      }
+    }
+    if (!decision.writable) {
+      failedFiles.push({
+        reason: "maximum_expiry_too_close",
+        relativePath: item.label.relativePath,
+      })
+      continue
+    }
+    patches.push({
+      label: item.label,
+      values: {
+        historyNumber,
+        kind: "history_and_dates",
+        manufacturingDate: input.manufacturingDate,
+        practicalExpiry: decision.practicalExpiry,
+      },
+    })
+    historySources.push({ relativePath: item.label.relativePath, source: item.source })
   }
 
   return {
-    acceptedDateOnlyLabels,
     failedFiles,
+    historySources,
     normalCount,
     ok: true,
     patches,

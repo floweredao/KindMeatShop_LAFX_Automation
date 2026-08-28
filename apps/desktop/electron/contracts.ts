@@ -22,9 +22,42 @@ export type DesktopConnection =
         | "unconfigured"
     }
 
+export type DesktopSourceConnectionRequest =
+  | { readonly source: "meatwatch_import"; readonly systemId: string }
+  | { readonly serviceKey: string; readonly source: "mtrace_domestic" }
+
+export type DesktopSourceConnection =
+  | {
+      readonly kind: "configured"
+      readonly source: "mtrace_domestic"
+    }
+  | {
+      readonly kind: "ready"
+      readonly source: "meatwatch_import" | "mtrace_domestic"
+    }
+  | {
+      readonly kind: "unavailable"
+      readonly reason:
+        | "approval_pending"
+        | "contract_unverified"
+        | "malformed_response"
+        | "network_failure"
+        | "timeout"
+        | "unconfigured"
+      readonly source: "meatwatch_import" | "mtrace_domestic"
+    }
+
+export type DesktopTraceReadiness = {
+  readonly meatwatchImport: DesktopSourceConnection | { readonly kind: "unchecked" }
+  readonly mtraceDomestic: DesktopSourceConnection | { readonly kind: "unchecked" }
+}
+
 export type DesktopSnapshot = {
+  readonly completionHistory?: readonly DesktopCompletionHistoryEntry[]
   readonly connection: DesktopConnection
+  readonly mappings?: readonly DesktopProductMappingBinding[]
   readonly settings: DesktopSettings
+  readonly traceReadiness?: DesktopTraceReadiness
 }
 
 export type DesktopLabelListResult =
@@ -58,47 +91,73 @@ export type DesktopNotice = {
   readonly severity: "expired" | "warning"
 }
 
-export type DesktopDateOnlyLabel =
-  | {
-      readonly kind: "cold_storage"
-      readonly partName: string
-      readonly relativePath: string
-    }
-  | {
-      readonly kind: "missing_history_number"
-      readonly partName: string
-      readonly relativePath: string
-      readonly sourceRow: number
-    }
-  | {
-      readonly kind: "not_in_inventory"
-      readonly partName: string
-      readonly relativePath: string
-    }
+export type DesktopHistorySource = {
+  readonly relativePath: string
+  readonly source: "embedded" | "xlsx"
+}
+
+export type DesktopProductMappingBinding = {
+  readonly label: {
+    readonly partName: string
+    readonly species: "beef" | "pork" | "unknown"
+  }
+  readonly target: {
+    readonly category: string
+    readonly origin: string
+    readonly productName: string
+  }
+}
 
 export type DesktopFileFailure = {
+  readonly provider?: "meatwatch_import" | "mtrace_domestic"
   readonly reason:
     | "editable_fields_not_unique"
     | "history_lookup_failed"
     | "history_number_not_registered"
     | "invalid_history_number"
     | "invalid_source"
+    | "manufacturing_before_slaughter"
     | "maximum_expiry_too_close"
     | "post_edit_validation_failed"
     | "value_too_long"
   readonly relativePath: string
 }
 
+export type DesktopCompletedValidationResult = {
+  readonly archivedCount: number
+  readonly archivedPath?: string | null
+  readonly editedCount: number
+  readonly failedFiles: readonly DesktopFileFailure[]
+  readonly historySources: readonly DesktopHistorySource[]
+  readonly historyPersistenceWarning?: string
+  readonly kind: "completed"
+  readonly modifiedFiles: readonly string[]
+  readonly outputPath: string | null
+  readonly replacementList: readonly DesktopNotice[]
+}
+
+export type DesktopCompletionHistoryEntry = {
+  readonly archivedPath: string | null
+  readonly completedAt: string
+  readonly id: string
+  readonly mode: "bulk" | "individual"
+  readonly result: DesktopCompletedValidationResult
+}
+
 export type DesktopValidationResult =
+  | DesktopCompletedValidationResult
   | {
-      readonly dateOnlyLabels: readonly DesktopDateOnlyLabel[]
-      readonly archivedCount: number
-      readonly editedCount: number
-      readonly failedFiles: readonly DesktopFileFailure[]
-      readonly kind: "completed"
-      readonly modifiedFiles: readonly string[]
-      readonly outputPath: string | null
-      readonly replacementList: readonly DesktopNotice[]
+      readonly kind: "mapping_required"
+      readonly mappings: readonly {
+        readonly candidates: readonly {
+          readonly category: string
+          readonly origin: string
+          readonly productName: string
+        }[]
+        readonly partName: string
+        readonly relativePath: string
+        readonly species: "beef" | "pork" | "unknown"
+      }[]
     }
   | {
       readonly kind: "blocked"
@@ -107,6 +166,10 @@ export type DesktopValidationResult =
     }
 
 export type KindMeatDesktopApi = {
+  readonly clearCompletionHistory?: () => Promise<DesktopSnapshot>
+  readonly checkSourceConnection?: (
+    request: DesktopSourceConnectionRequest,
+  ) => Promise<DesktopSourceConnection>
   readonly chooseArchiveDirectory: () => Promise<string | null>
   readonly chooseExcludedLabels: () => Promise<readonly string[]>
   readonly chooseIndividualLabel: () => Promise<string | null>
@@ -116,7 +179,8 @@ export type KindMeatDesktopApi = {
   readonly getSnapshot: () => Promise<DesktopSnapshot>
   readonly getConnection: (meatWatchSystemId: string) => Promise<DesktopConnection>
   readonly listLabelFiles: () => Promise<DesktopLabelListResult>
-  readonly openSplitLabelFolders: () => Promise<DesktopSplitLabelFolderResult>
+  readonly openSplitLabelFolders: (entryId?: string) => Promise<DesktopSplitLabelFolderResult>
   readonly runValidation: (request: DesktopValidationRequest) => Promise<DesktopValidationResult>
+  readonly saveProductMapping?: (binding: DesktopProductMappingBinding) => Promise<DesktopSnapshot>
   readonly saveSettings: (settings: DesktopSettings) => Promise<DesktopSnapshot>
 }

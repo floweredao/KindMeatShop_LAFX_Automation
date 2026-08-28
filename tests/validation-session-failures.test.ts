@@ -45,7 +45,10 @@ test("session_blocks_before_output_when_meatwatch_is_unconfigured", async () => 
     // Then
     expect(result).toEqual({
       ok: false,
-      error: { kind: "meatwatch_blocked", reason: "unconfigured" },
+      error: {
+        failures: [{ provider: "meatwatch_import", reason: "unconfigured" }],
+        kind: "trace_sources_blocked",
+      },
     })
     expect(await outputExists(fixture.outputDirectory)).toBe(false)
   } finally {
@@ -53,7 +56,7 @@ test("session_blocks_before_output_when_meatwatch_is_unconfigured", async () => 
   }
 })
 
-test("standard_date_only_session_reports_an_unregistered_embedded_history", async () => {
+test("standard_embedded_history_session_reports_an_unregistered_number", async () => {
   const relativePath = "꽃등심500g.lafx"
   const fixture = await createSessionFixture([], [relativePath], "900000000999")
   const { gateway, lookups } = createFixtureGateway({})
@@ -65,13 +68,13 @@ test("standard_date_only_session_reports_an_unregistered_embedded_history", asyn
         labelFolder: fixture.labelFolder,
         manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
         outputDirectory: fixture.outputDirectory,
-        sessionId: "session-date-only-unknown-history",
+        sessionId: "session-embedded-unknown-history",
       },
       { meatWatch: gateway },
     )
 
     expect(result).toMatchObject({
-      dateOnlyLabels: [],
+      historySources: [],
       failedFiles: [
         {
           reason: "history_number_not_registered",
@@ -98,7 +101,7 @@ test("cold_session_reports_an_unregistered_embedded_history", async () => {
   try {
     const result = await runValidationSession(
       {
-        inventoryWorkbook: join(fixture.root, "missing.xlsx"),
+        inventoryWorkbook: "",
         labelFolder: fixture.labelFolder,
         manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
         outputDirectory: fixture.outputDirectory,
@@ -108,7 +111,7 @@ test("cold_session_reports_an_unregistered_embedded_history", async () => {
     )
 
     expect(result).toMatchObject({
-      dateOnlyLabels: [],
+      historySources: [],
       failedFiles: [
         {
           reason: "history_number_not_registered",
@@ -126,7 +129,7 @@ test("cold_session_reports_an_unregistered_embedded_history", async () => {
   }
 })
 
-test("standard_date_only_session_reports_an_invalid_embedded_history", async () => {
+test("standard_embedded_history_session_reports_an_invalid_number", async () => {
   const relativePath = "꽃등심500g.lafx"
   const fixture = await createSessionFixture([], [relativePath], "invalid history")
   const { gateway, lookups } = createFixtureGateway({})
@@ -138,13 +141,13 @@ test("standard_date_only_session_reports_an_invalid_embedded_history", async () 
         labelFolder: fixture.labelFolder,
         manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
         outputDirectory: fixture.outputDirectory,
-        sessionId: "session-date-only-invalid-history",
+        sessionId: "session-embedded-invalid-history",
       },
       { meatWatch: gateway },
     )
 
     expect(result).toMatchObject({
-      dateOnlyLabels: [],
+      historySources: [],
       failedFiles: [
         {
           reason: "invalid_history_number",
@@ -162,7 +165,7 @@ test("standard_date_only_session_reports_an_invalid_embedded_history", async () 
   }
 })
 
-test("date_only_session_excludes_an_output_edit_failure_from_success_labels", async () => {
+test("embedded_history_session_excludes_an_output_edit_failure_from_success_labels", async () => {
   const fixture = await createSessionFixture([], ["냉장/실패500g.lafx", "냉장/성공500g.lafx"])
   await writeFile(
     join(fixture.labelFolder, "냉장", "실패500g.lafx"),
@@ -173,23 +176,17 @@ test("date_only_session_excludes_an_output_edit_failure_from_success_labels", as
   try {
     const result = await runValidationSession(
       {
-        inventoryWorkbook: join(fixture.root, "missing.xlsx"),
+        inventoryWorkbook: "",
         labelFolder: fixture.labelFolder,
         manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
         outputDirectory: fixture.outputDirectory,
-        sessionId: "session-date-only-partial-edit",
+        sessionId: "session-embedded-partial-edit",
       },
       { meatWatch: gateway },
     )
 
     expect(result).toMatchObject({
-      dateOnlyLabels: [
-        {
-          kind: "cold_storage",
-          partName: "성공",
-          relativePath: "냉장/성공500g.lafx",
-        },
-      ],
+      historySources: [{ relativePath: "냉장/성공500g.lafx", source: "embedded" }],
       failedFiles: [
         {
           reason: "editable_fields_not_unique",
@@ -300,7 +297,7 @@ test("session_reports_a_matched_label_with_no_unique_edit_targets_without_publis
 
     // Then
     expect(result).toMatchObject({
-      dateOnlyLabels: [],
+      historySources: [],
       failedFiles: [
         {
           reason: "editable_fields_not_unique",

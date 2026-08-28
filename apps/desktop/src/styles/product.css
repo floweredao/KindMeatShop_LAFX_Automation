@@ -294,6 +294,18 @@
   color: var(--success);
 }
 
+.completion-summary[data-tone="warning"] {
+  border-color: color-mix(in srgb, var(--warning) 42%, var(--border));
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.completion-summary[data-tone="error"] {
+  border-color: color-mix(in srgb, var(--forbidden) 42%, var(--border));
+  background: var(--forbidden-soft);
+  color: var(--forbidden);
+}
+
 .completion-summary svg {
   width: var(--space-6);
   height: var(--space-6);
@@ -696,5 +708,175 @@
 
   .individual-label-picker .secondary-button {
     grid-column: 1 / -1;
+  }
+}
+
+.completion-history {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+}
+
+.completion-history h2,
+.completion-history p,
+.completion-history ol {
+  margin: 0;
+}
+
+.completion-history h2 {
+  font-size: var(--font-section);
+  line-height: var(--line-section);
+}
+
+.completion-history .work-summary-header p,
+.completion-history .work-summary-header small {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--font-caption);
+  line-height: var(--line-caption);
+}
+
+.completion-history-list {
+  display: grid;
+  padding: 0;
+  border-top: 1px solid var(--border);
+  list-style-position: inside;
+}
+
+.completion-history-list > li {
+  padding: var(--space-4) 0;
+}
+
+.completion-history-list > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.completion-history-list article {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.completion-history-list header {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.completion-history-list header small {
+  padding: 0 var(--space-2);
+  border-radius: 999px;
+  background: var(--success-soft);
+  color: var(--success);
+  font-weight: var(--weight-strong);
+}
+
+.completion-history-list header small[data-tone="warning"] {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.completion-history-list header small[data-tone="error"] {
+  background: var(--forbidden-soft);
+  color: var(--forbidden);
+}
+
+.completion-history-list time {
+  color: var(--text-muted);
+  font-size: var(--font-caption);
+  line-height: var(--line-caption);
+}
+
+.completion-history-list p {
+  overflow-wrap: anywhere;
+}
+
+.completion-history-list .secondary-button {
+  justify-self: start;
+}
+
+.result-highlight-list {
+  display: grid;
+  gap: var(--space-1);
+  padding-left: var(--space-5);
+  margin: var(--space-2) 0 0;
+}
+
+.work-summary .result-highlight-list {
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+}
+
+.work-summary .result-highlight-list li + li {
+  border-top: 1px solid var(--border);
+  border-left: 0;
+}
+
+.result-highlight-product {
+  display: block;
+}
+
+.result-highlight-days {
+  white-space: nowrap;
+}
+
+.mapping-candidate-list {
+  display: grid;
+  gap: var(--space-4);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.mapping-candidate-list > li {
+  display: grid;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.mapping-candidate-list > li:focus-within {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 28%, transparent);
+}
+
+.mapping-candidate-list dl {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.mapping-candidate-list dl > div {
+  min-width: 0;
+}
+
+.mapping-candidate-list dt {
+  color: var(--text-muted);
+  font-size: var(--font-caption);
+  line-height: var(--line-caption);
+}
+
+.mapping-candidate-list dd {
+  margin: var(--space-1) 0 0;
+  overflow-wrap: anywhere;
+  font-weight: var(--weight-strong);
+}
+
+@media (max-width: 600px) {
+  .work-summary .result-highlight-list {
+    grid-template-columns: 1fr;
+  }
+
+  .mapping-candidate-list > li,
+  .mapping-candidate-list dl {
+    grid-template-columns: 1fr;
   }
 }

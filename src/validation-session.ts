@@ -1,20 +1,27 @@
 import type { Temporal } from "@js-temporal/polyfill"
+import { archivePathsShareVolume } from "./archive-volume-preflight.ts"
+import type {
+  HistoryProvider,
+  RequiredProviderCheck,
+  RoutedHistoryGateway,
+} from "./history-provider-routing.ts"
 import type { LabelFolderError } from "./label-inventory.ts"
 import { scanLabelFolder } from "./label-inventory.ts"
-import type { LabelMatchError } from "./label-matching.ts"
+import {
+  type LabelMatchError,
+  type MappingRequired,
+  matchLabelsToInventory,
+} from "./label-matching.ts"
 import { isColdStorageLabelPath } from "./label-processing-policy.ts"
-import type {
-  MeatWatchBlockedReason,
-  MeatWatchGateway,
-  MeatWatchLookupError,
-} from "./meatwatch-gateway.ts"
+import type { MeatWatchGateway, MeatWatchLookupError } from "./meatwatch-gateway.ts"
 import type { PatchedLabelOutputError, PatchedLabelOutputResult } from "./patched-label-output.ts"
 import { PATCHED_LABEL_OUTPUT_KIND, writePatchedLabelDirectory } from "./patched-label-output.ts"
+import type { ProductMappingBinding } from "./product-mapping.ts"
 import { labelInventoriesMatch, readFileSha256 } from "./source-integrity.ts"
 import { readStandardLabelData, type StandardLabelMatches } from "./validation-data.ts"
 import { createValidationPatchPlan } from "./validation-patch-planning.ts"
 import type {
-  DateOnlyLabel,
+  LabelHistorySource,
   ValidationFileFailure,
   ValidationNotice,
   ValidationSelection,
@@ -23,7 +30,7 @@ import { selectValidationLabels } from "./validation-plan.ts"
 import type { InventoryWorkbookError } from "./xlsx-reader.ts"
 
 export type {
-  DateOnlyLabel,
+  LabelHistorySource,
   ValidationFileFailure,
   ValidationNotice,
   ValidationSelection,
@@ -39,19 +46,29 @@ export type ValidationSessionInput = {
   readonly sessionId: string
 }
 
-export type ValidationSessionDependencies = {
+type ValidationSessionDependencyBase = {
   readonly beforePublicationSourceVerification?: () => Promise<void>
-  readonly meatWatch: MeatWatchGateway
+  readonly mappingBindings?: readonly ProductMappingBinding[]
 }
 
+export type ValidationSessionDependencies = ValidationSessionDependencyBase &
+  (
+    | { readonly historyGateway: RoutedHistoryGateway; readonly meatWatch?: never }
+    | { readonly historyGateway?: never; readonly meatWatch: MeatWatchGateway }
+  )
+
 export type ValidationSessionError =
-  | { readonly kind: "meatwatch_blocked"; readonly reason: MeatWatchBlockedReason }
+  | {
+      readonly failures: Extract<RequiredProviderCheck, { readonly ok: false }>["failures"]
+      readonly kind: "trace_sources_blocked"
+    }
   | { readonly cause: InventoryWorkbookError; readonly kind: "inventory_workbook_failed" }
   | { readonly cause: LabelFolderError; readonly kind: "label_folder_failed" }
   | { readonly cause: LabelMatchError; readonly kind: "label_matching_failed" }
   | { readonly kind: "excluded_label_not_in_folder" }
   | { readonly kind: "individual_label_not_in_folder" }
   | { readonly kind: "label_inventory_changed" }
+  | { readonly kind: "mapping_required"; readonly mappings: readonly MappingRequired[] }
   | {
       readonly cause: MeatWatchLookupError
       readonly historyNumber: string
@@ -62,9 +79,31 @@ export type ValidationSessionError =
 
 type SuccessfulPatchedLabelOutput = Extract<PatchedLabelOutputResult, { readonly ok: true }>
 
+function compatibilityHistoryGateway(meatWatch: MeatWatchGateway): RoutedHistoryGateway {
+  return {
+    checkConnections: async (providers) => {
+      if (providers.length === 0) return { ok: true }
+      const connection = await meatWatch.checkConnection()
+      if (connection.kind === "connected") return { ok: true }
+      return {
+        failures: [...new Set<HistoryProvider>(providers)].map((provider) => ({
+          provider,
+          reason: connection.reason,
+        })),
+        ok: false,
+      }
+    },
+    lookupSlaughterPeriod: meatWatch.lookupSlaughterPeriod,
+  }
+}
+
+function historyGatewayFor(dependencies: ValidationSessionDependencies): RoutedHistoryGateway {
+  return dependencies.historyGateway ?? compatibilityHistoryGateway(dependencies.meatWatch)
+}
+
 export type ValidationSessionResult =
   | {
-      readonly dateOnlyLabels: readonly DateOnlyLabel[]
+      readonly historySources: readonly LabelHistorySource[]
       readonly failedFiles: readonly ValidationFileFailure[]
       readonly modifiedFiles: readonly string[]
       readonly normalCount: number
@@ -87,22 +126,35 @@ export async function runValidationSession(
   if (!selected.ok) {
     return { ok: false, error: { kind: selected.reason } }
   }
+  if (
+    input.archiveDirectory !== undefined &&
+    !(await archivePathsShareVolume(input.outputDirectory, input.archiveDirectory))
+  ) {
+    return {
+      ok: false,
+      error: { cause: { kind: "cross_volume_archive" }, kind: "output_failed" },
+    }
+  }
   const coldLabels = selected.labels.filter((label) =>
     isColdStorageLabelPath(initialScan.rootPath, label.relativePath),
   )
-  const standardLabels = selected.labels.filter(
-    (label) => !isColdStorageLabelPath(initialScan.rootPath, label.relativePath),
-  )
   let inventoryHash: string | null = null
-  let matching: StandardLabelMatches = {
-    matches: [],
-    ok: true,
-    skippedLabels: [],
-    unmatchedLabels: [],
+  const noInventoryMatching = matchLabelsToInventory(
+    selected.labels,
+    [],
+    dependencies.mappingBindings,
+  )
+  if (!noInventoryMatching.ok) {
+    return { ok: false, error: { cause: noInventoryMatching.error, kind: "label_matching_failed" } }
   }
-  const labelsForInventory = standardLabels
+  let matching: StandardLabelMatches = noInventoryMatching
+  const labelsForInventory = input.inventoryWorkbook.trim() === "" ? [] : selected.labels
   if (labelsForInventory.length > 0) {
-    const standardData = await readStandardLabelData(input.inventoryWorkbook, labelsForInventory)
+    const standardData = await readStandardLabelData(
+      input.inventoryWorkbook,
+      labelsForInventory,
+      dependencies.mappingBindings,
+    )
     if (!standardData.ok) {
       return { ok: false, error: standardData.error }
     }
@@ -112,15 +164,14 @@ export async function runValidationSession(
 
   const plan = await createValidationPatchPlan({
     coldLabels,
+    historyGateway: historyGatewayFor(dependencies),
     manufacturingDate: input.manufacturingDate,
     matching,
-    meatWatch: dependencies.meatWatch,
-    selectedLabels: selected.labels,
   })
   if (!plan.ok) {
     return plan
   }
-  const { acceptedDateOnlyLabels, failedFiles, normalCount, patches, replacementList } = plan
+  const { failedFiles, historySources, normalCount, patches, replacementList } = plan
 
   if (inventoryHash !== null && (await readFileSha256(input.inventoryWorkbook)) !== inventoryHash) {
     return { ok: false, error: { kind: "source_changed", source: "inventory_workbook" } }
@@ -141,7 +192,7 @@ export async function runValidationSession(
 
   if (patches.length === 0) {
     return {
-      dateOnlyLabels: acceptedDateOnlyLabels,
+      historySources,
       failedFiles,
       modifiedFiles: [],
       normalCount,
@@ -186,9 +237,7 @@ export async function runValidationSession(
   }
   const outputFailedPaths = new Set(output.failedFiles.map((failure) => failure.relativePath))
   return {
-    dateOnlyLabels: acceptedDateOnlyLabels.filter(
-      (label) => !outputFailedPaths.has(label.relativePath),
-    ),
+    historySources: historySources.filter((item) => !outputFailedPaths.has(item.relativePath)),
     failedFiles: [...failedFiles, ...output.failedFiles],
     modifiedFiles: output.modifiedFiles,
     normalCount,

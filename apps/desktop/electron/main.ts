@@ -1,8 +1,21 @@
+import { randomUUID } from "node:crypto"
 import path from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { app, BrowserWindow, dialog, ipcMain } from "electron"
-import type { DesktopSettings, DesktopSnapshot } from "./contracts.ts"
-import { parseDesktopValidationRequest, parseMeatWatchSystemId } from "./ipc-contract.ts"
+import { createAppStateStore } from "./app-state-store.ts"
+import type {
+  DesktopCompletionHistoryEntry,
+  DesktopSettings,
+  DesktopSnapshot,
+  DesktopSourceConnection,
+} from "./contracts.ts"
+import {
+  parseCompletionEntryId,
+  parseDesktopValidationRequest,
+  parseMeatWatchSystemId,
+  parseProductMappingBinding,
+  parseSourceConnectionRequest,
+} from "./ipc-contract.ts"
 import { listDesktopLabelFiles } from "./label-list-adapter.ts"
 import {
   isAllowedRendererNavigation,
@@ -18,17 +31,25 @@ import {
 } from "./settings-store.ts"
 import { openSplitLabelFolders, runWindowsPowerShell } from "./split-label-folders.ts"
 import { applyWindowsStartupRegistration } from "./startup-registration.ts"
-import { createDesktopMeatWatchGateway, runDesktopValidation } from "./validation-adapter.ts"
+import {
+  createDesktopHistoryGateway,
+  createDesktopValidationDependencies,
+  runDesktopValidation,
+} from "./validation-adapter.ts"
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url))
+const appStateFileName = "app-state.json"
 const settingsFileName = "settings.json"
 const localRendererUrl = pathToFileURL(path.join(currentDirectory, "../dist/index.html")).toString()
 const developmentUrl = resolveDevelopmentRendererUrl(
   process.env.KINDMEAT_DESKTOP_DEV_URL,
   app.isPackaged,
 )
-let completedOutputPath: string | null = null
 let validationRunning = false
+
+function appStatePath() {
+  return path.join(app.getPath("userData"), appStateFileName)
+}
 
 function settingsPath() {
   return path.join(app.getPath("userData"), settingsFileName)
@@ -36,8 +57,16 @@ function settingsPath() {
 
 async function snapshot(): Promise<DesktopSnapshot> {
   const settings = await readDesktopSettings(settingsPath())
+  const state = await createAppStateStore(appStatePath()).read()
   return {
+    completionHistory: state.completionHistory.map(
+      (entry): DesktopCompletionHistoryEntry => ({
+        ...entry,
+        result: { ...entry.result, kind: "completed" },
+      }),
+    ),
     connection: { kind: "checking" },
+    mappings: state.mappings,
     settings,
   }
 }
@@ -47,8 +76,35 @@ async function connection(rawMeatWatchSystemId: unknown) {
   if (meatWatchSystemId === null) {
     throw new TypeError("Invalid MeatWatch system ID")
   }
+  const result = await sourceConnection({ source: "meatwatch_import", systemId: meatWatchSystemId })
+  return result.kind === "ready"
+    ? { kind: "connected" as const }
+    : {
+        kind: "blocked" as const,
+        reason: result.kind === "unavailable" ? result.reason : ("contract_unverified" as const),
+      }
+}
+
+async function sourceConnection(rawRequest: unknown): Promise<DesktopSourceConnection> {
+  const request = parseSourceConnectionRequest(rawRequest)
+  if (request === null) {
+    throw new TypeError("Invalid source connection request")
+  }
+  if (request.source === "mtrace_domestic") {
+    return request.serviceKey.length === 0
+      ? { kind: "unavailable", reason: "unconfigured", source: request.source }
+      : { kind: "configured", source: request.source }
+  }
   const settings = await readDesktopSettings(settingsPath())
-  return createDesktopMeatWatchGateway({ ...settings, meatWatchSystemId }).checkConnection()
+  const gateway = createDesktopHistoryGateway({ ...settings, meatWatchSystemId: request.systemId })
+  const readiness = await gateway.checkConnections(["meatwatch_import"])
+  return readiness.ok
+    ? { kind: "ready", source: request.source }
+    : {
+        kind: "unavailable",
+        reason: readiness.failures[0]?.reason ?? "contract_unverified",
+        source: request.source,
+      }
 }
 
 async function choosePath(properties: NonNullable<Electron.OpenDialogOptions["properties"]>) {
@@ -84,15 +140,35 @@ function registerHandlers() {
 
   handle("kindmeat:get-snapshot", snapshot)
   handle("kindmeat:get-connection", connection)
+  handle("kindmeat:check-source-connection", sourceConnection)
   handle("kindmeat:list-label-files", async () => {
     const settings = await readDesktopSettings(settingsPath())
     return listDesktopLabelFiles(settings.labelFolder)
   })
-  handle("kindmeat:open-split-label-folders", async () => {
-    return openSplitLabelFolders(completedOutputPath ?? "", {
+  handle("kindmeat:open-split-label-folders", async (rawEntryId: unknown) => {
+    const entryId = parseCompletionEntryId(rawEntryId)
+    const state = await createAppStateStore(appStatePath()).read()
+    const entry =
+      entryId === null
+        ? state.completionHistory[0]
+        : state.completionHistory.find((candidate) => candidate.id === entryId)
+    return openSplitLabelFolders(entry?.result.outputPath ?? "", {
       platform: process.platform,
       runPowerShell: runWindowsPowerShell,
     })
+  })
+  handle("kindmeat:save-product-mapping", async (rawBinding: unknown) => {
+    const binding = parseProductMappingBinding(rawBinding)
+    if (binding === null) throw new TypeError("Invalid product mapping binding")
+    await createAppStateStore(appStatePath()).upsertMapping(binding)
+    return snapshot()
+  })
+  handle("kindmeat:clear-completion-history", async () => {
+    if (validationRunning) {
+      throw new Error("Validation is in progress")
+    }
+    await createAppStateStore(appStatePath()).clearCompletionHistory()
+    return snapshot()
   })
   handle("kindmeat:choose-archive-directory", () =>
     chooseSettingsPath("archiveDirectory", ["openDirectory", "createDirectory"]),
@@ -161,7 +237,6 @@ function registerHandlers() {
     }
     const savedSettings = await writeDesktopSettings(settingsPath(), settings)
     approvedSettingsPaths.clear()
-    completedOutputPath = null
     applyWindowsStartupRegistration(
       process.platform,
       savedSettings.openAtLogin,
@@ -170,7 +245,6 @@ function registerHandlers() {
     return snapshot()
   })
   handle("kindmeat:run-validation", async (rawRequest: unknown) => {
-    completedOutputPath = null
     const request = parseDesktopValidationRequest(rawRequest)
     if (request === null) {
       return {
@@ -188,9 +262,33 @@ function registerHandlers() {
     }
     validationRunning = true
     try {
-      const result = await runDesktopValidation(await readDesktopSettings(settingsPath()), request)
-      completedOutputPath = result.kind === "completed" ? result.outputPath : null
-      return result
+      const settings = await readDesktopSettings(settingsPath())
+      const store = createAppStateStore(appStatePath())
+      const state = await store.read()
+      const result = await runDesktopValidation(settings, request, {
+        ...createDesktopValidationDependencies(settings),
+        mappingBindings: state.mappings,
+      })
+      if (result.kind !== "completed") return result
+      try {
+        if (result.archivedPath !== null && result.archivedPath !== undefined) {
+          await store.relocateCompletionOutputs(result.archivedPath)
+        }
+        await store.appendCompletion({
+          archivedPath: result.archivedPath ?? null,
+          completedAt: new Date().toISOString(),
+          id: randomUUID(),
+          mode: request.mode,
+          result,
+        })
+        return result
+      } catch {
+        return {
+          ...result,
+          historyPersistenceWarning:
+            "라벨 수정은 완료했지만 완료 내역을 저장하지 못했습니다. 생성된 파일은 그대로 유지됩니다.",
+        }
+      }
     } finally {
       validationRunning = false
     }

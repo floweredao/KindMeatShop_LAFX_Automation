@@ -1,10 +1,12 @@
 import { Temporal } from "@js-temporal/polyfill"
+import { classifyHistoryProvider } from "./history-provider-routing.ts"
 import type { HistoryNumber } from "./inventory-table.ts"
 
 export {
-  createMeatWatchFallbackGateway,
-  createMtraceOpenApiGateway,
-} from "./mtrace-gateway.ts"
+  classifyHistoryProvider,
+  createRoutedHistoryGateway,
+} from "./history-provider-routing.ts"
+export { createMtraceOpenApiGateway } from "./mtrace-gateway.ts"
 
 export type MeatWatchBlockedReason =
   | "approval_pending"
@@ -75,7 +77,7 @@ export function createMeatWatchRestGateway(options: MeatWatchRestGatewayOptions)
   }
 
   const lookup = (historyNumber: string) =>
-    isDomesticTraceNumber(historyNumber)
+    classifyHistoryProvider(historyNumber) === "mtrace_domestic"
       ? Promise.resolve({
           ok: false,
           error: { kind: "unsupported_domestic_record" },
@@ -102,17 +104,6 @@ export function createMeatWatchRestGateway(options: MeatWatchRestGatewayOptions)
     },
     lookupSlaughterPeriod: (historyNumber) => lookup(String(historyNumber)),
   }
-}
-
-function isDomesticTraceNumber(historyNumber: string): boolean {
-  const normalized = historyNumber.normalize("NFKC").trim().toUpperCase()
-  return (
-    (normalized.length === 12 && (normalized.startsWith("0") || normalized.startsWith("1"))) ||
-    normalized.startsWith("L0") ||
-    normalized.startsWith("L1") ||
-    normalized.startsWith("LOT0") ||
-    normalized.startsWith("LOT1")
-  )
 }
 
 async function lookupOfficialMeatWatchRecord(

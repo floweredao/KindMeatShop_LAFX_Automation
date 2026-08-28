@@ -145,9 +145,10 @@ export function SettingsView({
 
         <section className="settings-panel connection-panel" aria-labelledby="connection-heading">
           <header>
-            <h2 id="connection-heading">이력 조회 API</h2>
-            <p>MeatWatch 조회 후 국내 이력은 Mtrace 공식 공공데이터로 확인합니다.</p>
+            <h2 id="connection-heading">이력 조회 설정</h2>
+            <p>수입 이력과 국내·묶음번호 조회 상태를 각각 확인합니다.</p>
           </header>
+          <h3>MeatWatch (수입 이력)</h3>
           <div
             className="system-id-field"
             data-state={fieldState(settings.meatWatchSystemId, savedSettings.meatWatchSystemId)}
@@ -169,6 +170,17 @@ export function SettingsView({
               <span className="semantic-nowrap">시스템 ID</span>를 입력하세요.
             </small>
           </div>
+          <ConnectionBanner mode={connectionMode(connection)} />
+          <button
+            aria-busy={connection.kind === "checking"}
+            className="secondary-button"
+            disabled={saving || connection.kind === "checking"}
+            onClick={onRefreshConnection}
+            type="button"
+          >
+            {connection.kind === "checking" ? "MeatWatch 확인 중" : "MeatWatch 연결 확인"}
+          </button>
+          <h3>Mtrace (국내 이력)</h3>
           <div
             className="system-id-field"
             data-state={fieldState(
@@ -192,16 +204,17 @@ export function SettingsView({
               공공데이터포털 축산물통합이력정보 활용신청 후 받은 일반 인증키를 입력하세요.
             </small>
           </div>
-          <ConnectionBanner mode={connectionMode(connection)} />
-          <button
-            aria-busy={connection.kind === "checking"}
-            className="secondary-button"
-            disabled={saving || connection.kind === "checking"}
-            onClick={onRefreshConnection}
-            type="button"
+          <div
+            className="connection-banner"
+            data-mode={
+              (settings.mtraceServiceKey ?? "").trim() === "" ? "unconfigured" : "connected"
+            }
+            role="status"
           >
-            {connection.kind === "checking" ? "연결 확인 중" : "연결 상태 새로 확인"}
-          </button>
+            {(settings.mtraceServiceKey ?? "").trim() === ""
+              ? "Mtrace 인증키가 필요합니다"
+              : "Mtrace 인증키 설정됨 · 실제 조회 전 미확인"}
+          </div>
         </section>
       </div>
 
@@ -228,7 +241,7 @@ export function SettingsView({
           ) : null}
           {complete ? (
             <small>
-              냉장 라벨만 처리한다면 XLSX는 생략할 수 있지만 MeatWatch 시스템 ID는 필요합니다.
+              검증할 번호에 따라 필요한 MeatWatch 또는 Mtrace를 실행 시 다시 확인합니다.
             </small>
           ) : null}
         </div>

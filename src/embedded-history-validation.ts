@@ -4,13 +4,13 @@ import type { HistoryNumber } from "./inventory-table.ts"
 import type { LabelFile } from "./label-inventory.ts"
 import { locateLafxHistoryNumber } from "./lafx-editable-fields.ts"
 
-export type DateOnlyHistoryValidationResult =
+export type EmbeddedHistoryValidationResult =
   | {
       readonly histories: readonly {
         readonly historyNumber: HistoryNumber
-        readonly relativePath: string
+        readonly label: LabelFile
       }[]
-      readonly invalidRelativePaths: readonly string[]
+      readonly invalidLabels: readonly LabelFile[]
       readonly ok: true
     }
   | {
@@ -18,33 +18,27 @@ export type DateOnlyHistoryValidationResult =
       readonly ok: false
     }
 
-export async function validateDateOnlyHistoryNumbers(
+export async function validateEmbeddedHistories(
   labels: readonly LabelFile[],
-): Promise<DateOnlyHistoryValidationResult> {
-  const histories: {
-    historyNumber: HistoryNumber
-    relativePath: string
-  }[] = []
-  const invalidRelativePaths: string[] = []
+): Promise<EmbeddedHistoryValidationResult> {
+  const histories: { historyNumber: HistoryNumber; label: LabelFile }[] = []
+  const invalidLabels: LabelFile[] = []
   for (const label of labels) {
     let bytes: Buffer
     try {
       bytes = await readFile(label.absolutePath)
-    } catch (error) {
-      if (error instanceof Error) {
-        return { ok: false, error: { kind: "source_changed" } }
-      }
-      throw error
+    } catch {
+      return { ok: false, error: { kind: "source_changed" } }
     }
     if (createHash("sha256").update(bytes).digest("hex") !== label.sha256) {
       return { ok: false, error: { kind: "source_changed" } }
     }
     const historyNumber = locateLafxHistoryNumber(bytes)
     if (historyNumber === null) {
-      invalidRelativePaths.push(label.relativePath)
+      invalidLabels.push(label)
       continue
     }
-    histories.push({ historyNumber, relativePath: label.relativePath })
+    histories.push({ historyNumber, label })
   }
-  return { histories, invalidRelativePaths, ok: true }
+  return { histories, invalidLabels, ok: true }
 }

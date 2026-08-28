@@ -11,6 +11,9 @@ import {
   type PatchedLabelOutputResult,
   type WritePatchedLabelDirectoryInput,
 } from "./patched-label-output-contract.ts"
+
+export { archivePathsShareVolume } from "./archive-volume-preflight.ts"
+
 import {
   preparedDirectoryMatches,
   restoreArchivedDirectories,

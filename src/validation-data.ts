@@ -1,12 +1,14 @@
+import {
+  classifyHistoryProvider,
+  type HistoryProvider,
+  type RoutedHistoryGateway,
+} from "./history-provider-routing.ts"
 import type { HistoryNumber } from "./inventory-table.ts"
 import type { LabelFile } from "./label-inventory.ts"
 import type { LabelMatchError } from "./label-matching.ts"
 import { matchLabelsToInventory } from "./label-matching.ts"
-import type {
-  MeatWatchBlockedReason,
-  MeatWatchGateway,
-  SlaughterPeriod,
-} from "./meatwatch-gateway.ts"
+import type { SlaughterPeriod } from "./meatwatch-gateway.ts"
+import type { ProductMappingBinding } from "./product-mapping.ts"
 import type { InventoryWorkbookError } from "./xlsx-reader.ts"
 import { readInventoryWorkbook } from "./xlsx-reader.ts"
 
@@ -31,12 +33,13 @@ export type StandardLabelDataResult =
 export async function readStandardLabelData(
   inventoryWorkbook: string,
   labels: readonly LabelFile[],
+  bindings: readonly ProductMappingBinding[] = [],
 ): Promise<StandardLabelDataResult> {
   const inventory = await readInventoryWorkbook(inventoryWorkbook)
   if (!inventory.ok) {
     return { ok: false, error: { cause: inventory.error, kind: "inventory_workbook_failed" } }
   }
-  const matching = matchLabelsToInventory(labels, inventory.rows)
+  const matching = matchLabelsToInventory(labels, inventory.rows, bindings)
   return matching.ok
     ? { inventoryHash: inventory.sha256, matching, ok: true }
     : { ok: false, error: { cause: matching.error, kind: "label_matching_failed" } }
@@ -45,43 +48,48 @@ export async function readStandardLabelData(
 export type SlaughterPeriodLookupResult =
   | {
       readonly failedHistoryNumbers: ReadonlySet<string>
+      readonly historyProviders: ReadonlyMap<string, HistoryProvider>
       readonly ok: true
       readonly periods: ReadonlyMap<string, SlaughterPeriod>
       readonly unknownHistoryNumbers: ReadonlySet<string>
     }
   | {
-      readonly error: {
-        readonly kind: "meatwatch_blocked"
-        readonly reason: MeatWatchBlockedReason
-      }
+      readonly error: Extract<
+        Awaited<ReturnType<RoutedHistoryGateway["checkConnections"]>>,
+        { readonly ok: false }
+      >
       readonly ok: false
     }
 
 export async function lookupSlaughterPeriods(
   historyNumbers: readonly HistoryNumber[],
-  meatWatch: MeatWatchGateway,
+  historyGateway: RoutedHistoryGateway,
 ): Promise<SlaughterPeriodLookupResult> {
   if (historyNumbers.length === 0) {
     return {
       failedHistoryNumbers: new Set(),
+      historyProviders: new Map(),
       ok: true,
       periods: new Map(),
       unknownHistoryNumbers: new Set(),
     }
   }
-  const connection = await meatWatch.checkConnection()
-  if (connection.kind === "blocked") {
-    return { ok: false, error: { kind: "meatwatch_blocked", reason: connection.reason } }
-  }
   const uniqueHistoryNumbers = new Map<string, HistoryNumber>()
   for (const historyNumber of historyNumbers) {
     uniqueHistoryNumbers.set(String(historyNumber), historyNumber)
+  }
+  const historyProviders = new Map(
+    [...uniqueHistoryNumbers].map(([value]) => [value, classifyHistoryProvider(value)] as const),
+  )
+  const connections = await historyGateway.checkConnections([...new Set(historyProviders.values())])
+  if (!connections.ok) {
+    return { ok: false, error: connections }
   }
   const periods = new Map<string, SlaughterPeriod>()
   const failedHistoryNumbers = new Set<string>()
   const unknownHistoryNumbers = new Set<string>()
   for (const [historyNumberText, historyNumber] of uniqueHistoryNumbers) {
-    const lookup = await meatWatch.lookupSlaughterPeriod(historyNumber)
+    const lookup = await historyGateway.lookupSlaughterPeriod(historyNumber)
     if (!lookup.ok) {
       if (lookup.error.kind === "unknown_record") {
         unknownHistoryNumbers.add(historyNumberText)
@@ -92,5 +100,5 @@ export async function lookupSlaughterPeriods(
     }
     periods.set(historyNumberText, lookup.slaughterPeriod)
   }
-  return { failedHistoryNumbers, ok: true, periods, unknownHistoryNumbers }
+  return { failedHistoryNumbers, historyProviders, ok: true, periods, unknownHistoryNumbers }
 }

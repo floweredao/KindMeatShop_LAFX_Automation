@@ -5,6 +5,8 @@ import { z } from "zod"
 import { readRegularFileWithinLimit } from "../../../src/bounded-file-read.ts"
 import type { DesktopSettings } from "./contracts.ts"
 
+export { createAppStateStore } from "./app-state-store.ts"
+
 const maximumSettingsFileBytes = 64 * 1024
 const maximumSettingsPathCharacters = 4096
 const SettingsPathSchema = z.string().max(maximumSettingsPathCharacters)

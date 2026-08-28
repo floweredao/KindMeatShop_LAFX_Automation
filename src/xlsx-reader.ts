@@ -171,6 +171,7 @@ export async function readInventoryWorkbook(input: unknown): Promise<InventoryWo
     }
 
     switch (result.error.kind) {
+      case "ambiguous_header":
       case "duplicate_header":
       case "invalid_row":
         return { kind: "invalid", error: result.error, sheetName: sheet.name }

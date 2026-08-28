@@ -1,5 +1,5 @@
-import { CalendarDays, CircleCheck, CircleX } from "lucide-react"
-import type { DesktopDateOnlyLabel, DesktopFileFailure } from "../../electron/contracts.ts"
+import { CircleX, FileSpreadsheet, Tag } from "lucide-react"
+import type { DesktopFileFailure, DesktopHistorySource } from "../../electron/contracts.ts"
 
 const failureReasonLabels: Readonly<Record<DesktopFileFailure["reason"], string>> = {
   editable_fields_not_unique: "수정할 날짜·이력번호 위치를 하나씩 확인할 수 없습니다",
@@ -7,6 +7,7 @@ const failureReasonLabels: Readonly<Record<DesktopFileFailure["reason"], string>
   history_number_not_registered: "MeatWatch에 등록되지 않은 이력번호입니다",
   invalid_history_number: "라벨의 이력번호 제목과 숫자 값을 확인하세요",
   invalid_source: "지원되는 LAFX 구조로 확인할 수 없습니다",
+  manufacturing_before_slaughter: "가공일이 도축일보다 빨라 이 파일을 수정하지 않았습니다",
   maximum_expiry_too_close: "최대 소비기한 7일 전의 미래 날짜를 만들 수 없습니다",
   post_edit_validation_failed: "수정 후 안전 검사를 통과하지 못했습니다",
   value_too_long: "기록할 값이 라벨 필드 길이를 넘습니다",
@@ -33,45 +34,40 @@ function FailureReason({ reason }: { readonly reason: string }) {
 }
 
 type FileResultListProps = {
-  readonly dateOnlyLabels: readonly DesktopDateOnlyLabel[]
   readonly failedFiles: readonly DesktopFileFailure[]
+  readonly historySources: readonly DesktopHistorySource[]
   readonly modifiedFiles: readonly string[]
 }
 
-const dateOnlyReasonLabels = {
-  cold_storage: "냉장 라벨 · 날짜만 수정",
-  missing_history_number: "이력번호 없음 · 날짜만 수정",
-  not_in_inventory: "이력번호 XLSX에 없음 · 날짜만 수정",
-} as const satisfies Readonly<Record<DesktopDateOnlyLabel["kind"], string>>
-
 export function FileResultList({
-  dateOnlyLabels,
   failedFiles,
+  historySources,
   modifiedFiles,
 }: FileResultListProps) {
-  const dateOnlyPaths = new Set(dateOnlyLabels.map((label) => label.relativePath))
-  const fullyModifiedFiles = modifiedFiles.filter((file) => !dateOnlyPaths.has(file))
+  const sourceByPath = new Map(historySources.map((item) => [item.relativePath, item.source]))
+  const xlsxFiles = modifiedFiles.filter((file) => sourceByPath.get(file) === "xlsx")
+  const embeddedFiles = modifiedFiles.filter((file) => sourceByPath.get(file) === "embedded")
 
   return (
     <section className="file-result-ledger" aria-labelledby="file-result-title">
       <header>
         <h2 id="file-result-title">이번 작업 파일 내역</h2>
         <p>
-          수정 완료 및 날짜만 수정 파일은 출력 폴더에 만들었고,{" "}
+          API 검증과 도축일 계산을 통과한 파일은 출력 폴더에 만들었고,{" "}
           <span className="semantic-nowrap">수정 제외</span> 파일은 만들지 않았습니다.
         </p>
       </header>
       <div className="file-result-columns">
         <section data-tone="success">
           <h3>
-            <CircleCheck aria-hidden="true" />
-            이력번호·날짜 수정 완료 <strong>{fullyModifiedFiles.length}</strong>
+            <FileSpreadsheet aria-hidden="true" />
+            XLSX 이력번호 사용 <strong>{xlsxFiles.length}</strong>
           </h3>
-          {fullyModifiedFiles.length === 0 ? (
-            <p>이력번호와 날짜를 함께 수정한 파일이 없습니다.</p>
+          {xlsxFiles.length === 0 ? (
+            <p>XLSX 이력번호를 사용한 파일이 없습니다.</p>
           ) : (
             <ul>
-              {fullyModifiedFiles.map((file) => (
+              {xlsxFiles.map((file) => (
                 <li key={file}>{file}</li>
               ))}
             </ul>
@@ -79,18 +75,15 @@ export function FileResultList({
         </section>
         <section data-tone="info">
           <h3>
-            <CalendarDays aria-hidden="true" />
-            날짜만 수정 <strong>{dateOnlyLabels.length}</strong>
+            <Tag aria-hidden="true" />
+            라벨 기존 번호 사용 <strong>{embeddedFiles.length}</strong>
           </h3>
-          {dateOnlyLabels.length === 0 ? (
-            <p>날짜만 수정한 파일이 없습니다.</p>
+          {embeddedFiles.length === 0 ? (
+            <p>라벨 기존 번호를 사용한 파일이 없습니다.</p>
           ) : (
             <ul>
-              {dateOnlyLabels.map((label) => (
-                <li key={label.relativePath}>
-                  <span>{label.relativePath}</span>
-                  <small>{dateOnlyReasonLabels[label.kind]}</small>
-                </li>
+              {embeddedFiles.map((file) => (
+                <li key={file}>{file}</li>
               ))}
             </ul>
           )}

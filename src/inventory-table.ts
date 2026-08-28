@@ -24,6 +24,7 @@ export type InventoryRow = {
 }
 
 export type InventoryTableError =
+  | { readonly kind: "ambiguous_header"; readonly sourceRows: readonly number[] }
   | { readonly kind: "duplicate_header"; readonly header: string }
   | { readonly kind: "header_not_found"; readonly missingHeaders: readonly string[] }
   | { readonly field: string; readonly kind: "invalid_row"; readonly sourceRow: number }
@@ -53,19 +54,33 @@ export function parseInventoryTable(input: unknown): InventoryTableResult {
   }
 
   const normalizedRows = parsedTable.data.map((row) => row.map(normalizeCell))
-  const headerCandidate = normalizedRows.reduce(
-    (best, row, rowIndex) => {
-      const score = REQUIRED_HEADERS.filter((header) => row.includes(header)).length
-      return score > best.score ? { rowIndex, score } : best
-    },
-    { rowIndex: -1, score: 0 },
-  )
+  const headerScores = normalizedRows.map((row, rowIndex) => ({
+    rowIndex,
+    score: REQUIRED_HEADERS.filter((header) => row.includes(header)).length,
+  }))
+  const maximumScore = Math.max(...headerScores.map(({ score }) => score))
+  const tiedHeaderRows = headerScores.filter(({ score }) => score === maximumScore)
 
-  if (headerCandidate.rowIndex < 0) {
+  if (maximumScore === 0) {
     return {
       ok: false,
       error: { kind: "header_not_found", missingHeaders: REQUIRED_HEADERS },
     }
+  }
+
+  if (tiedHeaderRows.length > 1) {
+    return {
+      ok: false,
+      error: {
+        kind: "ambiguous_header",
+        sourceRows: tiedHeaderRows.map(({ rowIndex }) => rowIndex + 1),
+      },
+    }
+  }
+
+  const headerCandidate = tiedHeaderRows[0]
+  if (headerCandidate === undefined) {
+    return { ok: false, error: { kind: "invalid_table" } }
   }
 
   const headerRow = normalizedRows[headerCandidate.rowIndex]

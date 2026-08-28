@@ -1,0 +1,115 @@
+import { Trash2 } from "lucide-react"
+import { useState } from "react"
+import type { DesktopCompletionHistoryEntry } from "../../electron/contracts.ts"
+import { formatDisplayPath } from "../display-path.ts"
+import { ClearHistoryDialog } from "./ClearHistoryDialog.tsx"
+import { InlineAlert } from "./Feedback.tsx"
+
+type CompletionHistoryProps = {
+  readonly entries: readonly DesktopCompletionHistoryEntry[]
+  readonly error: string | null
+  readonly onClear: () => Promise<void>
+  readonly onOpenOutput: (entryId: string) => void
+}
+
+export function CompletionHistory({
+  entries,
+  error,
+  onClear,
+  onOpenOutput,
+}: CompletionHistoryProps) {
+  const [confirming, setConfirming] = useState(false)
+  const [pending, setPending] = useState(false)
+
+  return (
+    <section aria-labelledby="completion-history-title" className="completion-history">
+      <header className="work-summary-header">
+        <div>
+          <h2 id="completion-history-title" tabIndex={-1}>
+            완료 내역
+          </h2>
+          <p>이 기기에 저장된 완료 작업입니다. 최신 작업부터 표시됩니다.</p>
+          <small>총 {entries.length}건</small>
+        </div>
+        {entries.length === 0 ? null : (
+          <button
+            className="secondary-button destructive-trigger"
+            onClick={() => setConfirming(true)}
+            type="button"
+          >
+            <Trash2 aria-hidden="true" />
+            완료 내역 초기화
+          </button>
+        )}
+      </header>
+      {error === null ? null : (
+        <InlineAlert tone="error">
+          <strong>완료 내역 확인 필요</strong>
+          <p>{error}</p>
+        </InlineAlert>
+      )}
+      {entries.length === 0 ? (
+        <p>저장된 완료 내역이 없습니다.</p>
+      ) : (
+        <ol className="completion-history-list">
+          {entries.map((entry, index) => (
+            <li key={entry.id}>
+              <article>
+                <header>
+                  <strong>{entry.mode === "bulk" ? "전체 라벨 수정" : "개별 라벨 수정"}</strong>
+                  {index === 0 ? (
+                    <small
+                      data-tone={
+                        entry.result.editedCount === 0 && entry.result.failedFiles.length > 0
+                          ? "error"
+                          : entry.result.replacementList.length > 0
+                            ? "warning"
+                            : "success"
+                      }
+                    >
+                      최근 작업
+                    </small>
+                  ) : null}
+                  <time dateTime={entry.completedAt}>
+                    {new Date(entry.completedAt).toLocaleString("ko-KR")}
+                  </time>
+                </header>
+                <p>
+                  수정 {entry.result.editedCount} · 제외 {entry.result.failedFiles.length}
+                </p>
+                <p>
+                  {entry.result.outputPath === null
+                    ? "생성된 출력 폴더 없음"
+                    : formatDisplayPath(entry.result.outputPath)}
+                </p>
+                {entry.result.outputPath === null ? null : (
+                  <button
+                    className="secondary-button"
+                    onClick={() => onOpenOutput(entry.id)}
+                    type="button"
+                  >
+                    출력 폴더 열기
+                  </button>
+                )}
+              </article>
+            </li>
+          ))}
+        </ol>
+      )}
+      {confirming ? (
+        <ClearHistoryDialog
+          count={entries.length}
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => {
+            setPending(true)
+            void onClear().finally(() => {
+              setPending(false)
+              setConfirming(false)
+            })
+          }}
+          pending={pending}
+        />
+      ) : null}
+    </section>
+  )
+}

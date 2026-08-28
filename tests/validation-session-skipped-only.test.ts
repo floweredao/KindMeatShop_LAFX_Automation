@@ -32,7 +32,7 @@ test("session_validates_embedded_history_before_updating_an_only_blank_history_l
 
     expect(result.ok).toBe(true)
     if (result.ok) {
-      expect(result.dateOnlyLabels).toHaveLength(1)
+      expect(result.historySources).toEqual([{ relativePath: labelName, source: "embedded" }])
       expect(result.output?.editedCount).toBe(1)
       expect(result.output?.copiedCount).toBe(0)
       if (result.output?.currentPath !== null && result.output !== null) {

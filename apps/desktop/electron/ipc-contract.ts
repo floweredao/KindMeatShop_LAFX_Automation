@@ -1,6 +1,7 @@
 import path from "node:path"
 import { z } from "zod"
-import type { DesktopValidationRequest } from "./contracts.ts"
+import type { ProductMappingBinding } from "../../../src/product-mapping.ts"
+import type { DesktopSourceConnectionRequest, DesktopValidationRequest } from "./contracts.ts"
 
 const maximumIpcPathCharacters = 4096
 const maximumRelativeLabelPathCharacters = 1024
@@ -65,6 +66,28 @@ const DesktopValidationRequestSchema = z.discriminatedUnion("mode", [
 ])
 
 const MeatWatchSystemIdSchema = z.string().trim().max(11)
+const SourceConnectionRequestSchema = z.discriminatedUnion("source", [
+  z.strictObject({
+    source: z.literal("meatwatch_import"),
+    systemId: MeatWatchSystemIdSchema,
+  }),
+  z.strictObject({
+    serviceKey: z.string().trim().max(100),
+    source: z.literal("mtrace_domestic"),
+  }),
+])
+const ProductMappingBindingSchema = z.strictObject({
+  label: z.strictObject({
+    partName: z.string().trim().min(1).max(200),
+    species: z.enum(["beef", "pork", "unknown"]),
+  }),
+  target: z.strictObject({
+    category: z.string().trim().min(1).max(200),
+    origin: z.string().trim().min(1).max(200),
+    productName: z.string().trim().min(1).max(200),
+  }),
+})
+const CompletionEntryIdSchema = z.uuid()
 
 export function parseDesktopValidationRequest(value: unknown): DesktopValidationRequest | null {
   const parsed = DesktopValidationRequestSchema.safeParse(value)
@@ -73,5 +96,22 @@ export function parseDesktopValidationRequest(value: unknown): DesktopValidation
 
 export function parseMeatWatchSystemId(value: unknown): string | null {
   const parsed = MeatWatchSystemIdSchema.safeParse(value)
+  return parsed.success ? parsed.data : null
+}
+
+export function parseSourceConnectionRequest(
+  value: unknown,
+): DesktopSourceConnectionRequest | null {
+  const parsed = SourceConnectionRequestSchema.safeParse(value)
+  return parsed.success ? parsed.data : null
+}
+
+export function parseProductMappingBinding(value: unknown): ProductMappingBinding | null {
+  const parsed = ProductMappingBindingSchema.safeParse(value)
+  return parsed.success ? parsed.data : null
+}
+
+export function parseCompletionEntryId(value: unknown): string | null {
+  const parsed = CompletionEntryIdSchema.safeParse(value)
   return parsed.success ? parsed.data : null
 }

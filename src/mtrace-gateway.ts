@@ -15,11 +15,6 @@ export type MtraceOpenApiGatewayOptions = {
   readonly serviceKey: string
 }
 
-export type MeatWatchFallbackGatewayOptions = {
-  readonly meatWatch: MeatWatchGateway
-  readonly mtrace: MeatWatchGateway
-}
-
 export function createMtraceOpenApiGateway(options: MtraceOpenApiGatewayOptions): MeatWatchGateway {
   const serviceKey = options.serviceKey.trim()
   if (serviceKey.length === 0 || serviceKey.length > MTRACE_SERVICE_KEY_MAX_LENGTH) {
@@ -37,59 +32,6 @@ export function createMtraceOpenApiGateway(options: MtraceOpenApiGatewayOptions)
     checkConnection: async () => ({ kind: "connected" }),
     lookupSlaughterPeriod: (historyNumber) =>
       lookupMtraceRecord(options.fetcher ?? fetch, serviceKey, String(historyNumber)),
-  }
-}
-
-export function createMeatWatchFallbackGateway(
-  options: MeatWatchFallbackGatewayOptions,
-): MeatWatchGateway {
-  return {
-    checkConnection: async () => {
-      const meatWatchConnection = await options.meatWatch.checkConnection()
-      switch (meatWatchConnection.kind) {
-        case "connected":
-          return meatWatchConnection
-        case "blocked": {
-          const mtraceConnection = await options.mtrace.checkConnection()
-          switch (mtraceConnection.kind) {
-            case "connected":
-              return mtraceConnection
-            case "blocked":
-              return meatWatchConnection
-            default: {
-              const unreachable: never = mtraceConnection
-              return unreachable
-            }
-          }
-        }
-        default: {
-          const unreachable: never = meatWatchConnection
-          return unreachable
-        }
-      }
-    },
-    lookupSlaughterPeriod: async (historyNumber) => {
-      const meatWatchResult = await options.meatWatch.lookupSlaughterPeriod(historyNumber)
-      switch (meatWatchResult.ok) {
-        case true:
-          return meatWatchResult
-        case false:
-          switch (meatWatchResult.error.kind) {
-            case "unknown_record":
-            case "unsupported_domestic_record":
-              return options.mtrace.lookupSlaughterPeriod(historyNumber)
-            case "malformed_response":
-            case "network_failure":
-            case "timeout":
-            case "unavailable":
-              return meatWatchResult
-            default: {
-              const unreachable: never = meatWatchResult.error
-              return unreachable
-            }
-          }
-      }
-    },
   }
 }
 

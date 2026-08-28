@@ -60,9 +60,12 @@ describe("runDesktopValidation", () => {
     )
 
     expect(result).toMatchObject({
-      dateOnlyLabels: [],
       editedCount: 2,
       failedFiles: [],
+      historySources: [
+        { relativePath: "항정살(구이용)500g.lafx", source: "xlsx" },
+        { relativePath: "항정살(수육용)500g.lafx", source: "xlsx" },
+      ],
       kind: "completed",
       modifiedFiles: ["항정살(구이용)500g.lafx", "항정살(수육용)500g.lafx"],
       replacementList: [],
@@ -114,13 +117,9 @@ describe("runDesktopValidation", () => {
     expect(result).toMatchObject({
       editedCount: 2,
       kind: "completed",
-      dateOnlyLabels: [
-        {
-          kind: "missing_history_number",
-          partName: "가브리살",
-          relativePath: "가브리살500g(구이용).lafx",
-          sourceRow: 3,
-        },
+      historySources: [
+        { relativePath: "항정살500g.lafx", source: "xlsx" },
+        { relativePath: "가브리살500g(구이용).lafx", source: "embedded" },
       ],
     })
   })
@@ -274,7 +273,7 @@ describe("createDesktopMeatWatchGateway", () => {
       },
     )
 
-    expect(await gateway.checkConnection()).toEqual({ kind: "connected" })
+    expect(await gateway.checkConnections(["meatwatch_import"])).toEqual({ ok: true })
     expect(requestedUrls[0]).toContain(
       "/selectDistbHistInfoWsrvDetail/shop2000/803003009023/list.do",
     )

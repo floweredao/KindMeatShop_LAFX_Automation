@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import type { DesktopSettings, DesktopSnapshot, KindMeatDesktopApi } from "../electron/contracts.ts"
 import { AppShell, type AppView } from "./components/AppShell.tsx"
+import { ProductMappingDialog } from "./components/ProductMappingDialog.tsx"
 import {
   browserDesktopApi,
   browserSnapshot,
@@ -39,6 +40,8 @@ export function ProductApp({ scenario }: ProductAppProps) {
     readonly message: string
     readonly tone: "error" | "success"
   } | null>(null)
+  const [mappingSaving, setMappingSaving] = useState(false)
+  const [completionHistoryError, setCompletionHistoryError] = useState<string | null>(null)
   const [view, setView] = useState<AppView>("bulk")
   const [settingsUi, setSettingsUi] = useState<SettingsUiState>({
     draftSettings: emptySettings,
@@ -84,6 +87,29 @@ export function ProductApp({ scenario }: ProductAppProps) {
     }
   }, [result])
 
+  useEffect(() => {
+    if (result?.kind !== "completed") return
+    let active = true
+    setCompletionHistoryError(null)
+    api
+      .getSnapshot()
+      .then((nextSnapshot) => {
+        if (active) {
+          setSettingsUi((current) => ({ ...current, snapshot: nextSnapshot }))
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setCompletionHistoryError(
+            "완료 내역을 다시 불러오지 못했습니다. 프로그램을 다시 열어 확인하세요.",
+          )
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [api, result])
+
   const checkConnection = useCallback(
     async (meatWatchSystemId: string, reportFailure: boolean) => {
       const requestId = connectionRequestIdRef.current + 1
@@ -94,7 +120,18 @@ export function ProductApp({ scenario }: ProductAppProps) {
         snapshot: { ...current.snapshot, connection: { kind: "checking" } },
       }))
       try {
-        const connection = await api.getConnection(meatWatchSystemId)
+        const sourceConnection = await api.checkSourceConnection?.({
+          source: "meatwatch_import",
+          systemId: meatWatchSystemId,
+        })
+        const connection =
+          sourceConnection === undefined
+            ? await api.getConnection(meatWatchSystemId)
+            : sourceConnection.kind === "ready"
+              ? ({ kind: "connected" } as const)
+              : sourceConnection.kind === "unavailable"
+                ? ({ kind: "blocked", reason: sourceConnection.reason } as const)
+                : ({ kind: "blocked", reason: "contract_unverified" } as const)
         if (connectionRequestIdRef.current === requestId) {
           setSettingsUi((current) => ({
             ...current,
@@ -233,13 +270,13 @@ export function ProductApp({ scenario }: ProductAppProps) {
     await checkConnection(draftSettings.meatWatchSystemId, true)
   }
 
-  async function openSplitLabelFolders() {
+  async function openSplitLabelFolders(entryId?: string) {
     if (splitFoldersOpeningRef.current) return
     splitFoldersOpeningRef.current = true
     setSplitFoldersOpening(true)
     setSplitFolderFeedback(null)
     try {
-      const response = await api.openSplitLabelFolders()
+      const response = await api.openSplitLabelFolders(entryId)
       setSplitFolderFeedback(
         response.kind === "opened"
           ? {
@@ -256,6 +293,34 @@ export function ProductApp({ scenario }: ProductAppProps) {
     } finally {
       splitFoldersOpeningRef.current = false
       setSplitFoldersOpening(false)
+    }
+  }
+
+  async function clearCompletionHistory() {
+    if (api.clearCompletionHistory === undefined) return
+    const nextSnapshot = await api.clearCompletionHistory()
+    setCompletionHistoryError(null)
+    setSettingsUi((current) => ({ ...current, snapshot: nextSnapshot }))
+  }
+
+  async function saveMappingAndRerun(
+    mapping: Extract<
+      NonNullable<typeof result>,
+      { readonly kind: "mapping_required" }
+    >["mappings"][number],
+    target: (typeof mapping)["candidates"][number],
+  ) {
+    if (api.saveProductMapping === undefined || mappingSaving) return
+    setMappingSaving(true)
+    try {
+      const nextSnapshot = await api.saveProductMapping({
+        label: { partName: mapping.partName, species: mapping.species },
+        target,
+      })
+      setSettingsUi((current) => ({ ...current, snapshot: nextSnapshot }))
+      await runValidation()
+    } finally {
+      setMappingSaving(false)
     }
   }
 
@@ -298,7 +363,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
           ? {
               disabled: splitFoldersOpening,
               feedback: splitFolderFeedback,
-              onOpen: openSplitLabelFolders,
+              onOpen: () => openSplitLabelFolders(),
               opening: splitFoldersOpening,
             }
           : undefined
@@ -308,13 +373,16 @@ export function ProductApp({ scenario }: ProductAppProps) {
       {view === "bulk" || view === "individual" ? (
         <ValidationView
           actionState={actionState}
+          completionHistory={snapshot.completionHistory ?? []}
+          completionHistoryError={completionHistoryError}
           connection={snapshot.connection}
           excludedLabelCount={excludedLabelPaths.length}
-          excludedLabelPaths={excludedLabelPaths}
           individualLabelPath={individualLabelPath}
           labelList={labelList}
           mode={view}
           onChooseIndividualLabel={chooseIndividualLabel}
+          onClearHistory={clearCompletionHistory}
+          onOpenHistoryOutput={(entryId) => void openSplitLabelFolders(entryId)}
           onRun={runValidation}
           onStartNewRun={resetValidation}
           result={result}
@@ -350,6 +418,17 @@ export function ProductApp({ scenario }: ProductAppProps) {
           settings={draftSettings}
         />
       )}
+      {result?.kind === "mapping_required" && result.mappings[0] !== undefined ? (
+        <ProductMappingDialog
+          mapping={result.mappings[0]}
+          onCancel={resetValidation}
+          onSelect={(candidate) => {
+            const mapping = result.mappings[0]
+            if (mapping !== undefined) void saveMappingAndRerun(mapping, candidate)
+          }}
+          saving={mappingSaving}
+        />
+      ) : null}
     </AppShell>
   )
 }

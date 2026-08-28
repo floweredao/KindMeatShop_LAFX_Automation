@@ -4,6 +4,7 @@ import path from "node:path"
 import { FuseV1Options } from "@electron/fuses"
 import { describe, expect, test } from "vitest"
 import { packagedFuseConfiguration } from "../../../scripts/harden-electron-fuses.mjs"
+import * as ipcContractModule from "../electron/ipc-contract.ts"
 import { parseDesktopValidationRequest, parseMeatWatchSystemId } from "../electron/ipc-contract.ts"
 import {
   isAllowedRendererNavigation,
@@ -22,6 +23,43 @@ import { resolveRendererRoute } from "../src/routing.ts"
 import { desktopConnectSource } from "../vite.config.ts"
 
 describe("Electron security boundaries", () => {
+  test("source_readiness_IPC_parses_meatwatch_and_mtrace_independently", () => {
+    const candidate = Reflect.get(ipcContractModule, "parseSourceConnectionRequest")
+    expect(typeof candidate).toBe("function")
+    if (typeof candidate !== "function") return
+
+    expect(candidate({ source: "meatwatch_import", systemId: " shop2000 " })).toEqual({
+      source: "meatwatch_import",
+      systemId: "shop2000",
+    })
+    expect(candidate({ serviceKey: " key ", source: "mtrace_domestic" })).toEqual({
+      serviceKey: "key",
+      source: "mtrace_domestic",
+    })
+    expect(candidate({ source: "mtrace_domestic", systemId: "wrong-field" })).toBeNull()
+    expect(candidate({ extra: true, source: "meatwatch_import", systemId: "shop2000" })).toBeNull()
+  })
+
+  test("persisted_mapping_IPC_accepts_only_identity_and_completion_UUID", () => {
+    const parseMapping = Reflect.get(ipcContractModule, "parseProductMappingBinding")
+    const parseEntryId = Reflect.get(ipcContractModule, "parseCompletionEntryId")
+    expect(typeof parseMapping).toBe("function")
+    expect(typeof parseEntryId).toBe("function")
+    if (typeof parseMapping !== "function" || typeof parseEntryId !== "function") return
+
+    const binding = {
+      label: { partName: "수입 스지", species: "unknown" },
+      target: { category: "수입 소고기", origin: "미국산", productName: "스지" },
+    }
+    expect(parseMapping(binding)).toEqual(binding)
+    expect(parseMapping({ ...binding, historyNumber: "must-not-persist" })).toBeNull()
+    expect(parseMapping({ ...binding, sourceRow: 20 })).toBeNull()
+    expect(parseEntryId("11111111-1111-4111-8111-111111111111")).toBe(
+      "11111111-1111-4111-8111-111111111111",
+    )
+    expect(parseEntryId("../unsafe")).toBeNull()
+  })
+
   test("file renderer keeps the Electron privilege required to load its local bundle", () => {
     expect(packagedFuseConfiguration[FuseV1Options.GrantFileProtocolExtraPrivileges]).toBe(true)
   })

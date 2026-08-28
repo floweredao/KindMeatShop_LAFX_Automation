@@ -22,9 +22,13 @@ const emptySettings: DesktopSettings = {
 }
 
 const completedResult: DesktopValidationResult = {
-  dateOnlyLabels: [],
   editedCount: 3,
   failedFiles: [],
+  historySources: [
+    { relativePath: "돼지고기/항정살500g.lafx", source: "xlsx" },
+    { relativePath: "돼지고기/갈비살500g.lafx", source: "xlsx" },
+    { relativePath: "냉장/등심500g.lafx", source: "embedded" },
+  ],
   archivedCount: 1,
   kind: "completed",
   modifiedFiles: ["돼지고기/항정살500g.lafx", "돼지고기/갈비살500g.lafx", "냉장/등심500g.lafx"],
@@ -260,7 +264,7 @@ describe("ProductApp", () => {
     if (summary === null) {
       throw new Error("Expected the work summary")
     }
-    expect(within(summary).getByText("이력번호·날짜 수정 2")).toBeVisible()
+    expect(within(summary).getByText("XLSX 이력번호 사용 1")).toBeVisible()
     expect(within(summary).getByText("수정 제외 1")).toBeVisible()
     expect(within(summary).queryByText(/아카이브/)).toBeNull()
     const ledger = screen.getByRole("heading", { name: "이번 작업 파일 내역" }).closest("section")
@@ -272,7 +276,7 @@ describe("ProductApp", () => {
     expect(summary.compareDocumentPosition(ledger) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  test("separates fully updated and date-only labels in the detailed ledger", async () => {
+  test("separates_xlsx_and_embedded_history_sources_in_the_detailed_ledger", async () => {
     const user = userEvent.setup()
     const api = createDesktopApi({ connection: { kind: "connected" }, settings: emptySettings })
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
@@ -287,24 +291,23 @@ describe("ProductApp", () => {
       throw new Error("Expected both summary and detailed ledger")
     }
 
-    expect(within(summary).getByText("이력번호·날짜 수정 2")).toBeVisible()
-    expect(within(summary).getByText("날짜만 수정 1")).toBeVisible()
+    expect(within(summary).getByText("XLSX 이력번호 사용 1")).toBeVisible()
+    expect(within(summary).getByText("라벨 기존 번호 사용 2")).toBeVisible()
     expect(within(summary).queryByText("이력번호·날짜 수정 완료")).toBeNull()
 
     const fullyUpdatedHeading = within(ledger).getByRole("heading", {
-      name: /이력번호·날짜 수정 완료/,
+      name: /XLSX 이력번호 사용/,
     })
     const fullyUpdated = fullyUpdatedHeading.closest("section")
-    const dateOnlyHeading = within(ledger).getByRole("heading", { name: /날짜만 수정/ })
-    const dateOnly = dateOnlyHeading.closest("section")
-    if (fullyUpdated === null || dateOnly === null) {
-      throw new Error("Expected full-update and date-only result groups")
+    const embeddedHeading = within(ledger).getByRole("heading", { name: /라벨 기존 번호 사용/ })
+    const embedded = embeddedHeading.closest("section")
+    if (fullyUpdated === null || embedded === null) {
+      throw new Error("Expected XLSX and embedded history result groups")
     }
 
     expect(within(fullyUpdated).getByText("돼지고기/수입삼겹살500g(구이용).lafx")).toBeVisible()
     expect(within(fullyUpdated).queryByText("돼지고기/가브리살500g(구이용).lafx")).toBeNull()
-    expect(within(dateOnly).getByText("돼지고기/가브리살500g(구이용).lafx")).toBeVisible()
-    expect(within(dateOnly).getByText("이력번호 없음 · 날짜만 수정")).toBeVisible()
+    expect(within(embedded).getByText("돼지고기/가브리살500g(구이용).lafx")).toBeVisible()
   })
 
   test("hides_the_work_summary_before_the_first_run", async () => {
@@ -353,7 +356,7 @@ describe("ProductApp", () => {
       .getByRole("heading", { name: "이번 작업 요약" })
       .closest<HTMLElement>(".work-summary")
     if (summary === null) throw new Error("Expected work summary section")
-    expect(within(summary).getAllByRole("listitem")[0]).toHaveTextContent("이력번호·날짜 수정 3")
+    expect(within(summary).getAllByRole("listitem")[0]).toHaveTextContent("XLSX 이력번호 사용 2")
     expect(screen.getByRole("status", { name: "라벨 수정 완료" })).toBeVisible()
     expect(screen.queryByRole("button", { name: "수정을 마쳤습니다" })).toBeNull()
     expect(screen.getByText("수정을 마쳤습니다.", { selector: ".sr-only" })).toHaveAttribute(
@@ -363,6 +366,61 @@ describe("ProductApp", () => {
     await user.click(screen.getByRole("button", { name: "새 라벨 수정 시작" }))
     expect(screen.getByRole("button", { name: "라벨 검증 및 수정" })).toBeEnabled()
     expect(screen.getByRole("heading", { name: "이번 작업 요약" })).toBeVisible()
+  })
+
+  test("mapping_required_prompts_for_identity_then_reruns_with_saved_binding", async () => {
+    const user = userEvent.setup()
+    const snapshot: DesktopSnapshot = {
+      connection: { kind: "connected" },
+      settings: {
+        archiveDirectory: "C:\\KindMeat\\Archive",
+        inventoryWorkbook: "C:\\KindMeat\\inventory.xlsx",
+        labelFolder: "C:\\KindMeat\\Labels",
+        meatWatchSystemId: "shop2000",
+        openAtLogin: false,
+        outputDirectory: "C:\\KindMeat\\Output",
+      },
+    }
+    let runCount = 0
+    const saveProductMapping = vi.fn(async () => snapshot)
+    const api: KindMeatDesktopApi = {
+      ...createDesktopApi(snapshot),
+      runValidation: vi.fn(async () => {
+        runCount += 1
+        return runCount === 1
+          ? {
+              kind: "mapping_required" as const,
+              mappings: [
+                {
+                  candidates: [
+                    { category: "수입 소고기", origin: "미국산", productName: "스지" },
+                    { category: "수입 소고기", origin: "호주산", productName: "스지" },
+                  ],
+                  partName: "수입 스지",
+                  relativePath: "수입 스지500g.lafx",
+                  species: "unknown" as const,
+                },
+              ],
+            }
+          : completedResult
+      }),
+      saveProductMapping,
+    }
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+
+    await screen.findByRole("heading", { name: "전체 라벨 수정" })
+    await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
+    expect(await screen.findByRole("heading", { name: "상품 연결 확인" })).toBeVisible()
+
+    await user.click(screen.getByRole("button", { name: "미국산 스지 선택" }))
+
+    expect(saveProductMapping).toHaveBeenCalledWith({
+      label: { partName: "수입 스지", species: "unknown" },
+      target: { category: "수입 소고기", origin: "미국산", productName: "스지" },
+    })
+    expect(api.runValidation).toHaveBeenCalledTimes(2)
+    expect(await screen.findByRole("status", { name: "라벨 수정 완료" })).toBeVisible()
   })
 
   test("keeps_execution_available_while_connection_advice_is_pending", async () => {
@@ -389,7 +447,7 @@ describe("ProductApp", () => {
     )
   })
 
-  test("requires XLSX when bulk targets include non-cold labels", async () => {
+  test("allows_embedded_history_fallback_when_XLSX_is_not_selected", async () => {
     const user = userEvent.setup()
     const api = createDesktopApi({
       connection: { kind: "blocked", reason: "unconfigured" },
@@ -410,8 +468,10 @@ describe("ProductApp", () => {
       expect(screen.getByRole("button", { name: "예외 파일 선택" })).toBeEnabled(),
     )
     await user.click(screen.getByRole("button", { name: "전체 라벨 수정" }))
-    expect(screen.getByRole("button", { name: "라벨 검증 및 수정" })).toBeDisabled()
-    expect(api.runValidation).not.toHaveBeenCalled()
+    const run = screen.getByRole("button", { name: "라벨 검증 및 수정" })
+    expect(run).toBeEnabled()
+    await user.click(run)
+    expect(api.runValidation).toHaveBeenCalledOnce()
   })
 
   test("does_not_require_XLSX_when_the_source_root_is_a_cold_directory", async () => {
@@ -453,7 +513,7 @@ describe("ProductApp", () => {
     await screen.findByRole("heading", { level: 1, name: "전체 라벨 수정" })
     await user.click(screen.getByRole("button", { name: "개별 라벨 수정" }))
     await user.click(screen.getByRole("button", { name: "개별 라벨 선택" }))
-    expect(screen.getByText("냉장 라벨은 XLSX를 사용하지 않습니다")).toBeVisible()
+    expect(screen.getByText("선택하지 않으면 라벨에 적힌 기존 이력번호를 사용합니다")).toBeVisible()
     expect(screen.queryByText(/MeatWatch API가 연결되었습니다/u)).not.toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
 
@@ -563,7 +623,7 @@ describe("ProductApp", () => {
         .getByRole("heading", { name: "이번 작업 요약" })
         .closest<HTMLElement>(".work-summary")
       if (summary === null) throw new Error("Expected work summary section")
-      expect(within(summary).getAllByRole("listitem")[0]).toHaveTextContent("이력번호·날짜 수정 3")
+      expect(within(summary).getAllByRole("listitem")[0]).toHaveTextContent("XLSX 이력번호 사용 2")
     })
     expect(screen.getByRole("button", { name: "설정" })).toBeEnabled()
   })
@@ -775,7 +835,7 @@ describe("ProductApp", () => {
 
   test("opens output beef and pork folders only after completed validation", async () => {
     const user = userEvent.setup()
-    const api = createDesktopApi({
+    const initialSnapshot: DesktopSnapshot = {
       connection: { kind: "connected" },
       settings: {
         archiveDirectory: "C:\\KindMeat\\Archive",
@@ -785,7 +845,22 @@ describe("ProductApp", () => {
         openAtLogin: false,
         outputDirectory: "C:\\KindMeat\\Output",
       },
-    })
+    }
+    const api = createDesktopApi(initialSnapshot)
+    vi.mocked(api.getSnapshot)
+      .mockResolvedValueOnce(initialSnapshot)
+      .mockResolvedValue({
+        ...initialSnapshot,
+        completionHistory: [
+          {
+            archivedPath: null,
+            completedAt: "2026-08-28T00:00:00.000Z",
+            id: "completed-now",
+            mode: "bulk",
+            result: completedResult,
+          },
+        ],
+      })
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
 
@@ -807,6 +882,8 @@ describe("ProductApp", () => {
     await user.click(openFolders)
 
     expect(api.openSplitLabelFolders).toHaveBeenCalledTimes(1)
+    expect(api.openSplitLabelFolders).toHaveBeenCalledWith(undefined)
+    expect(await screen.findByText("총 1건")).toBeVisible()
     expect(screen.getByText("수정한 소고기·돼지고기 폴더를 나란히 열었습니다.")).toBeVisible()
   })
 

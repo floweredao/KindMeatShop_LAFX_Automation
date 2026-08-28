@@ -3,7 +3,7 @@ import { Temporal } from "@js-temporal/polyfill"
 import { editLafxCopy, editLafxDates, type LafxEditSpan } from "../src/lafx-copy-editor.ts"
 import { inspectLafx } from "../src/lafx-inspection.ts"
 import {
-  makeDateOnlyEditableLafxTestFixture,
+  makeDateEditableLafxTestFixture,
   makeEditableLafxTestFixture,
   makeEditableLafxWithHistoryHeadingFixture,
   makeEditableLafxWithLegacyCommaExpiryFixture,
@@ -177,7 +177,7 @@ describe("editLafxCopy", () => {
 
 describe("editLafxDates", () => {
   test("updates_only_the_two_visual_dates_when_no_history_field_exists", () => {
-    const source = makeDateOnlyEditableLafxTestFixture()
+    const source = makeDateEditableLafxTestFixture()
     const sourceBefore = Buffer.from(source)
 
     const result = editLafxDates(source, {

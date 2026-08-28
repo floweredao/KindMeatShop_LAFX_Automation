@@ -2,10 +2,8 @@ import { resolve } from "node:path"
 import type { Temporal } from "@js-temporal/polyfill"
 import type { ExpiryDecision } from "./expiry-policy.ts"
 import { EXPIRY_REPLACEMENT_STATUS } from "./expiry-policy.ts"
-import type { InventoryRow } from "./inventory-table.ts"
+import type { HistoryProvider } from "./history-provider-routing.ts"
 import type { LabelFile } from "./label-inventory.ts"
-import type { LabelPatch } from "./label-patch.ts"
-import { calculateDateOnlyExpiry, type LabelDatePolicy } from "./label-processing-policy.ts"
 import type { PatchedLabelEditFailureReason } from "./patched-label-preparation.ts"
 
 export type ValidationSelection =
@@ -16,23 +14,10 @@ export type ValidationSelection =
     }
   | { readonly kind: "individual"; readonly labelPath: string }
 
-export type DateOnlyLabel =
-  | {
-      readonly kind: "cold_storage"
-      readonly partName: string
-      readonly relativePath: string
-    }
-  | {
-      readonly kind: "missing_history_number"
-      readonly partName: string
-      readonly relativePath: string
-      readonly sourceRow: number
-    }
-  | {
-      readonly kind: "not_in_inventory"
-      readonly partName: string
-      readonly relativePath: string
-    }
+export type LabelHistorySource = {
+  readonly relativePath: string
+  readonly source: "embedded" | "xlsx"
+}
 
 export type ValidationNotice = {
   readonly daysRemaining: number
@@ -42,14 +27,16 @@ export type ValidationNotice = {
   readonly partName: string
   readonly practicalExpiry: Temporal.PlainDate
   readonly severity: "expired" | "warning"
-  readonly sourceRow: number
+  readonly sourceRow?: number
 }
 
 export type ValidationFileFailure = {
+  readonly provider?: HistoryProvider
   readonly reason:
     | PatchedLabelEditFailureReason
     | "history_lookup_failed"
     | "history_number_not_registered"
+    | "manufacturing_before_slaughter"
     | "maximum_expiry_too_close"
   readonly relativePath: string
 }
@@ -100,21 +87,6 @@ export function selectValidationLabels(
     : { labels: [label], ok: true }
 }
 
-export function createDateOnlyPatch(
-  label: LabelFile,
-  manufacturingDate: Temporal.PlainDate,
-  policy: LabelDatePolicy,
-): LabelPatch {
-  return {
-    label,
-    values: {
-      kind: "dates",
-      manufacturingDate,
-      practicalExpiry: calculateDateOnlyExpiry(manufacturingDate, policy),
-    },
-  }
-}
-
 function noticeMessage(partName: string, historyNumber: string, daysRemaining: number): string {
   if (daysRemaining < 0) {
     return `${partName}(${historyNumber}), 최대 소비기한 ${Math.abs(daysRemaining)}일 지남`
@@ -126,15 +98,19 @@ function noticeMessage(partName: string, historyNumber: string, daysRemaining: n
 }
 
 export function createReplacementNotice(
-  row: Omit<InventoryRow, "historyNumber"> & { readonly historyNumber: string },
+  row: {
+    readonly historyNumber: string
+    readonly partName: string
+    readonly sourceRow?: number
+  },
   decision: ExpiryDecision,
 ): ValidationNotice | null {
   if (decision.replacementStatus === EXPIRY_REPLACEMENT_STATUS.none) {
     return null
   }
   const historyNumber = String(row.historyNumber)
-  const partName = String(row.productName)
-  return {
+  const partName = row.partName
+  const notice: ValidationNotice = {
     daysRemaining: decision.daysRemaining,
     historyNumber,
     maximumExpiry: decision.maximumExpiry,
@@ -143,6 +119,6 @@ export function createReplacementNotice(
     practicalExpiry: decision.practicalExpiry,
     severity:
       decision.replacementStatus === EXPIRY_REPLACEMENT_STATUS.expired ? "expired" : "warning",
-    sourceRow: row.sourceRow,
   }
+  return row.sourceRow === undefined ? notice : { ...notice, sourceRow: row.sourceRow }
 }

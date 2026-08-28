@@ -4,7 +4,7 @@ import { readRegularFileWithinLimit } from "./bounded-file-read.ts"
 import { type LabelFile, maximumLabelFileBytes } from "./label-inventory.ts"
 import type { LabelPatch } from "./label-patch.ts"
 import { auditLafxBytes, type LafxByteAuditManifest } from "./lafx-byte-audit.ts"
-import { editLafxCopy, editLafxDates } from "./lafx-copy-editor.ts"
+import { editLafxCopy } from "./lafx-copy-editor.ts"
 
 export type PatchedLabelEditFailureReason =
   | "editable_fields_not_unique"
@@ -122,10 +122,7 @@ export async function preparePatchedLabels(
     if (source.byteLength !== label.size || sha256 !== label.sha256) {
       return { ok: false, error: { kind: "source_changed", relativePath: label.relativePath } }
     }
-    const edit =
-      patch.values.kind === "dates"
-        ? editLafxDates(source, patch.values)
-        : editLafxCopy(source, patch.values)
+    const edit = editLafxCopy(source, patch.values)
     if (!edit.ok) {
       failedFiles.push({ reason: edit.reason, relativePath: label.relativePath })
       continue

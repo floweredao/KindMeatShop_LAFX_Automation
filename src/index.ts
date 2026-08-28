@@ -10,6 +10,15 @@ export {
   EXPIRY_STATUS,
 } from "./expiry-policy.ts"
 export type {
+  HistoryProvider,
+  RequiredProviderCheck,
+  RoutedHistoryGateway,
+} from "./history-provider-routing.ts"
+export {
+  classifyHistoryProvider,
+  createRoutedHistoryGateway,
+} from "./history-provider-routing.ts"
+export type {
   HistoryNumber,
   InventoryRow,
   InventoryTableError,
@@ -28,19 +37,17 @@ export type {
 } from "./label-inventory.ts"
 export { parseLabelFileName, scanLabelFolder } from "./label-inventory.ts"
 export type {
+  FallbackLabel,
   LabelMatch,
   LabelMatchError,
   LabelMatchResult,
+  MappingRequired,
   MatchedInventoryRow,
 } from "./label-matching.ts"
 export { matchLabelsToInventory } from "./label-matching.ts"
 export type { LabelPatch, LabelPatchValues } from "./label-patch.ts"
-export type { LabelDatePolicy } from "./label-processing-policy.ts"
-export {
-  calculateDateOnlyExpiry,
-  isColdStorageLabelPath,
-  LABEL_DATE_POLICY,
-} from "./label-processing-policy.ts"
+export { isColdStorageLabelPath } from "./label-processing-policy.ts"
+export type { LabelSpecies } from "./label-species.ts"
 export type {
   LafxCopyEditResult,
   LafxDateValues,
@@ -67,14 +74,8 @@ export {
   createBlockedMeatWatchGateway,
   createMeatWatchRestGateway,
 } from "./meatwatch-gateway.ts"
-export type {
-  MeatWatchFallbackGatewayOptions,
-  MtraceOpenApiGatewayOptions,
-} from "./mtrace-gateway.ts"
-export {
-  createMeatWatchFallbackGateway,
-  createMtraceOpenApiGateway,
-} from "./mtrace-gateway.ts"
+export type { MtraceOpenApiGatewayOptions } from "./mtrace-gateway.ts"
+export { createMtraceOpenApiGateway } from "./mtrace-gateway.ts"
 export type {
   LabelDataWorkbookError,
   LabelDataWorkbookResult,
@@ -97,7 +98,11 @@ export {
   writePatchedLabelDirectory,
 } from "./patched-label-output.ts"
 export type {
-  DateOnlyLabel,
+  InventoryProductIdentity,
+  ProductMappingBinding,
+} from "./product-mapping.ts"
+export type {
+  LabelHistorySource,
   ValidationFileFailure,
   ValidationNotice,
   ValidationSelection,

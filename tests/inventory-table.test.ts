@@ -159,6 +159,24 @@ describe("parseInventoryTable", () => {
     })
   })
 
+  test("header_tie_rejects_multiple_equally_strong_header_rows", () => {
+    // Given
+    const table = [
+      ["품목", "상품명", "원산지", "이력번호"],
+      ["품목", "상품명", "원산지", "이력번호"],
+      ["수입 소고기", "스지", "미국산", "803003009023"],
+    ]
+
+    // When
+    const result = parseInventoryTable(table)
+
+    // Then
+    expect(result).toEqual({
+      error: { kind: "ambiguous_header", sourceRows: [1, 2] },
+      ok: false,
+    })
+  })
+
   test("xlsx_import_does_not_mutate_source_rows", () => {
     // Given
     const table = Object.freeze([

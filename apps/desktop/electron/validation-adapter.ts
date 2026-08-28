@@ -1,19 +1,18 @@
 import { resolve, win32 } from "node:path"
 import { Temporal } from "@js-temporal/polyfill"
 import {
+  createRoutedHistoryGateway,
+  type RoutedHistoryGateway,
+} from "../../../src/history-provider-routing.ts"
+import {
   maximumLabelFiles,
   maximumLabelFolderBytes,
   maximumLabelFolderEntries,
 } from "../../../src/label-inventory.ts"
-import {
-  createMeatWatchRestGateway,
-  type MeatWatchFetch,
-  type MeatWatchGateway,
-} from "../../../src/meatwatch-gateway.ts"
-import {
-  createMeatWatchFallbackGateway,
-  createMtraceOpenApiGateway,
-} from "../../../src/mtrace-gateway.ts"
+import type { MeatWatchGateway } from "../../../src/meatwatch-gateway.ts"
+import { createMeatWatchRestGateway, type MeatWatchFetch } from "../../../src/meatwatch-gateway.ts"
+import { createMtraceOpenApiGateway } from "../../../src/mtrace-gateway.ts"
+import type { ProductMappingBinding } from "../../../src/product-mapping.ts"
 import {
   runValidationSession,
   type ValidationSessionError,
@@ -26,31 +25,38 @@ import type {
 } from "./contracts.ts"
 
 export type DesktopValidationDependencies = {
+  readonly mappingBindings?: readonly ProductMappingBinding[]
   readonly manufacturingDate: Temporal.PlainDate
-  readonly meatWatch: MeatWatchGateway
   readonly sessionId: string
-}
+} & (
+  | { readonly historyGateway: RoutedHistoryGateway; readonly meatWatch?: never }
+  | { readonly historyGateway?: never; readonly meatWatch: MeatWatchGateway }
+)
 
-export function createDesktopMeatWatchGateway(
+export function createDesktopHistoryGateway(
   settings: DesktopSettings,
   fetcher: MeatWatchFetch = fetch,
-): MeatWatchGateway {
-  return createMeatWatchFallbackGateway({
-    meatWatch: createMeatWatchRestGateway({
+): RoutedHistoryGateway {
+  return createRoutedHistoryGateway({
+    meatWatchImport: createMeatWatchRestGateway({
       fetcher,
       systemId: settings.meatWatchSystemId,
     }),
-    mtrace: createMtraceOpenApiGateway({
+    mtraceDomestic: createMtraceOpenApiGateway({
       fetcher,
       serviceKey: settings.mtraceServiceKey ?? "",
     }),
   })
 }
 
-function productionDependencies(settings: DesktopSettings): DesktopValidationDependencies {
+export const createDesktopMeatWatchGateway = createDesktopHistoryGateway
+
+export function createDesktopValidationDependencies(
+  settings: DesktopSettings,
+): DesktopValidationDependencies {
   return {
+    historyGateway: createDesktopHistoryGateway(settings),
     manufacturingDate: Temporal.Now.plainDateISO(),
-    meatWatch: createDesktopMeatWatchGateway(settings),
     sessionId: Temporal.Now.instant().epochMilliseconds.toString(),
   }
 }
@@ -116,8 +122,10 @@ export function errorMessage(error: ValidationSessionError): string {
       return "원본 라벨 폴더의 파일 목록이 바뀌었습니다. 새 목록을 확인한 뒤 다시 실행하세요."
     case "individual_label_not_in_folder":
       return "개별 라벨은 설정된 라벨 폴더 안의 .lafx 파일만 선택할 수 있습니다."
-    case "meatwatch_blocked":
-      return "모든 수정 대상 라벨의 이력번호 확인에 승인된 MeatWatch API 설정이 필요합니다."
+    case "trace_sources_blocked":
+      return "이번 작업에 필요한 이력 조회 API 연결을 확인할 수 없습니다."
+    case "mapping_required":
+      return "XLSX 상품 후보가 여러 개입니다. 올바른 품목·상품·원산지를 선택하세요."
     case "meatwatch_lookup_failed":
       if (error.cause.kind === "unsupported_domestic_record") {
         return "국내산 이력번호는 축산물이력제(MTrace) 공식 API 연동 전에는 자동 확인할 수 없습니다."
@@ -163,7 +171,7 @@ export function errorMessage(error: ValidationSessionError): string {
 export async function runDesktopValidation(
   settings: DesktopSettings,
   request: DesktopValidationRequest,
-  dependencies: DesktopValidationDependencies = productionDependencies(settings),
+  dependencies: DesktopValidationDependencies = createDesktopValidationDependencies(settings),
 ): Promise<DesktopValidationResult> {
   if (
     request.mode === "bulk" &&
@@ -193,18 +201,34 @@ export async function runDesktopValidation(
           : { kind: "individual", labelPath: request.labelPath },
       sessionId: dependencies.sessionId,
     },
-    { meatWatch: dependencies.meatWatch },
+    dependencies.historyGateway === undefined
+      ? {
+          ...(dependencies.mappingBindings === undefined
+            ? {}
+            : { mappingBindings: dependencies.mappingBindings }),
+          meatWatch: dependencies.meatWatch,
+        }
+      : {
+          historyGateway: dependencies.historyGateway,
+          ...(dependencies.mappingBindings === undefined
+            ? {}
+            : { mappingBindings: dependencies.mappingBindings }),
+        },
   )
 
   if (!result.ok) {
+    if (result.error.kind === "mapping_required") {
+      return { kind: "mapping_required", mappings: result.error.mappings }
+    }
     return { kind: "blocked", message: errorMessage(result.error), reason: result.error.kind }
   }
 
   return {
     archivedCount: result.output?.archivedCount ?? 0,
-    dateOnlyLabels: result.dateOnlyLabels,
+    archivedPath: result.output?.archivedPath ?? null,
     editedCount: result.output?.editedCount ?? 0,
     failedFiles: result.failedFiles,
+    historySources: result.historySources,
     kind: "completed",
     modifiedFiles: result.modifiedFiles,
     outputPath: result.output?.currentPath ?? null,

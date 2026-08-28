@@ -33,13 +33,10 @@ export const noticeScenarioSnapshot: DesktopSnapshot = {
 
 export const noticeScenarioResult: DesktopValidationResult = {
   archivedCount: 1,
-  dateOnlyLabels: [
-    {
-      kind: "missing_history_number",
-      partName: "가브리살",
-      relativePath: "돼지고기/가브리살500g(구이용).lafx",
-      sourceRow: 18,
-    },
+  historySources: [
+    { relativePath: "돼지고기/수입삼겹살500g(구이용).lafx", source: "xlsx" },
+    { relativePath: "돼지고기/가브리살500g(구이용).lafx", source: "embedded" },
+    { relativePath: "냉장/한우등심500g.lafx", source: "embedded" },
   ],
   editedCount: 3,
   failedFiles: [{ reason: "editable_fields_not_unique", relativePath: "돼지고기/항정살500g.lafx" }],
@@ -129,8 +126,8 @@ export const noticeScenarioApi: KindMeatDesktopApi = {
     return {
       ...noticeScenarioResult,
       archivedCount: modifiedFiles.length > 0 ? noticeScenarioResult.archivedCount : 0,
-      dateOnlyLabels: noticeScenarioResult.dateOnlyLabels.filter(
-        (label) => !excludedPaths.has(label.relativePath),
+      historySources: noticeScenarioResult.historySources.filter(
+        (item) => !excludedPaths.has(item.relativePath),
       ),
       editedCount: modifiedFiles.length,
       failedFiles: noticeScenarioResult.failedFiles.filter(

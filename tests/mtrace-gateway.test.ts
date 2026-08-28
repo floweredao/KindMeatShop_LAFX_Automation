@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test"
-import { Temporal } from "@js-temporal/polyfill"
 import { parseInventoryTable } from "../src/inventory-table.ts"
 import type {
   MeatWatchFetch,
@@ -13,16 +12,32 @@ type MtraceGatewayFactory = (options: {
   readonly serviceKey: string
 }) => MeatWatchGateway
 
-type FallbackGatewayFactory = (options: {
-  readonly meatWatch: MeatWatchGateway
-  readonly mtrace: MeatWatchGateway
-}) => MeatWatchGateway
+type HistoryProvider = "meatwatch_import" | "mtrace_domestic"
+
+type RoutedGatewayFactory = (options: {
+  readonly meatWatchImport: MeatWatchGateway
+  readonly mtraceDomestic: MeatWatchGateway
+}) => {
+  readonly checkConnections: (providers: readonly HistoryProvider[]) => Promise<
+    | { readonly ok: true }
+    | {
+        readonly failures: readonly {
+          readonly provider: HistoryProvider
+          readonly reason: string
+        }[]
+        readonly ok: false
+      }
+  >
+  readonly lookupSlaughterPeriod: (
+    history: ReturnType<typeof historyNumber>,
+  ) => Promise<MeatWatchLookupResult>
+}
 
 function isMtraceGatewayFactory(value: unknown): value is MtraceGatewayFactory {
   return typeof value === "function"
 }
 
-function isFallbackGatewayFactory(value: unknown): value is FallbackGatewayFactory {
+function isRoutedGatewayFactory(value: unknown): value is RoutedGatewayFactory {
   return typeof value === "function"
 }
 
@@ -113,80 +128,76 @@ describe("Mtrace Open API gateway", () => {
     expect(invalidDate).toEqual({ ok: false, error: { kind: "malformed_response" } })
   })
 
-  test("MTRACE-003 falls back only after MeatWatch has no applicable record", async () => {
-    // Given
-    const candidate: unknown = Reflect.get(gatewayModule, "createMeatWatchFallbackGateway")
-    expect(isFallbackGatewayFactory(candidate)).toBe(true)
-    if (!isFallbackGatewayFactory(candidate)) return
+  test("provider_routing_sends_import_and_domestic_numbers_to_exactly_one_source", async () => {
+    const candidate: unknown = Reflect.get(gatewayModule, "createRoutedHistoryGateway")
+    expect(isRoutedGatewayFactory(candidate)).toBe(true)
+    if (!isRoutedGatewayFactory(candidate)) return
 
     const calls: string[] = []
-    const successfulResult: MeatWatchLookupResult = {
-      ok: true,
-      slaughterPeriod: {
-        endDate: null,
-        startDate: Temporal.PlainDate.from("2025-08-19"),
-      },
-    }
-    const meatWatch: MeatWatchGateway = {
-      checkConnection: async () => ({ kind: "connected" }),
-      lookupSlaughterPeriod: async () => {
-        calls.push("meatwatch")
-        return { ok: false, error: { kind: "unsupported_domestic_record" } }
-      },
-    }
-    const mtrace: MeatWatchGateway = {
-      checkConnection: async () => ({ kind: "connected" }),
-      lookupSlaughterPeriod: async () => {
-        calls.push("mtrace")
-        return successfulResult
-      },
-    }
-    const gateway = candidate({ meatWatch, mtrace })
-
-    // When
-    const result = await gateway.lookupSlaughterPeriod(historyNumber("112345678901"))
-
-    // Then
-    expect(result).toBe(successfulResult)
-    expect(calls).toEqual(["meatwatch", "mtrace"])
-  })
-
-  test("MTRACE-004 preserves a MeatWatch outage without calling Mtrace", async () => {
-    // Given
-    const candidate: unknown = Reflect.get(gatewayModule, "createMeatWatchFallbackGateway")
-    expect(isFallbackGatewayFactory(candidate)).toBe(true)
-    if (!isFallbackGatewayFactory(candidate)) return
-
-    const calls: string[] = []
-    const outage: MeatWatchLookupResult = {
-      ok: false,
-      error: { kind: "network_failure" },
-    }
+    const unknown: MeatWatchLookupResult = { ok: false, error: { kind: "unknown_record" } }
     const gateway = candidate({
-      meatWatch: {
+      meatWatchImport: {
         checkConnection: async () => ({ kind: "connected" }),
         lookupSlaughterPeriod: async () => {
           calls.push("meatwatch")
-          return outage
+          return unknown
         },
       },
-      mtrace: {
+      mtraceDomestic: {
         checkConnection: async () => ({ kind: "connected" }),
         lookupSlaughterPeriod: async () => {
           calls.push("mtrace")
-          return {
-            ok: false,
-            error: { kind: "unknown_record" },
-          }
+          return unknown
         },
       },
     })
 
-    // When
-    const result = await gateway.lookupSlaughterPeriod(historyNumber("912009700435"))
-
-    // Then
-    expect(result).toBe(outage)
+    await gateway.lookupSlaughterPeriod(historyNumber("912009700435"))
     expect(calls).toEqual(["meatwatch"])
+
+    calls.length = 0
+    await gateway.lookupSlaughterPeriod(historyNumber("112345678901"))
+    expect(calls).toEqual(["mtrace"])
+  })
+
+  test("provider_readiness_checks_only_required_sources_and_names_failures", async () => {
+    const candidate: unknown = Reflect.get(gatewayModule, "createRoutedHistoryGateway")
+    expect(isRoutedGatewayFactory(candidate)).toBe(true)
+    if (!isRoutedGatewayFactory(candidate)) return
+
+    const checks: string[] = []
+    const gateway = candidate({
+      meatWatchImport: {
+        checkConnection: async () => {
+          checks.push("meatwatch")
+          return { kind: "connected" }
+        },
+        lookupSlaughterPeriod: async () => ({ ok: false, error: { kind: "unknown_record" } }),
+      },
+      mtraceDomestic: {
+        checkConnection: async () => {
+          checks.push("mtrace")
+          return { kind: "blocked", reason: "unconfigured" }
+        },
+        lookupSlaughterPeriod: async () => ({ ok: false, error: { kind: "unknown_record" } }),
+      },
+    })
+
+    expect(await gateway.checkConnections(["meatwatch_import"])).toEqual({ ok: true })
+    expect(checks).toEqual(["meatwatch"])
+
+    checks.length = 0
+    expect(await gateway.checkConnections(["mtrace_domestic"])).toEqual({
+      failures: [{ provider: "mtrace_domestic", reason: "unconfigured" }],
+      ok: false,
+    })
+    expect(checks).toEqual(["mtrace"])
+
+    checks.length = 0
+    expect(await gateway.checkConnections(["meatwatch_import", "mtrace_domestic"])).toEqual({
+      failures: [{ provider: "mtrace_domestic", reason: "unconfigured" }],
+      ok: false,
+    })
+    expect(checks.toSorted()).toEqual(["meatwatch", "mtrace"].toSorted())
   })
 })

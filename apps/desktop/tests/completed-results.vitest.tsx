@@ -23,9 +23,9 @@ const configuredSnapshot: DesktopSnapshot = {
 
 const completedResult: DesktopValidationResult = {
   archivedCount: 0,
-  dateOnlyLabels: [],
   editedCount: 1,
   failedFiles: [],
+  historySources: [{ relativePath: "돼지고기/항정살500g.lafx", source: "xlsx" }],
   kind: "completed",
   modifiedFiles: ["돼지고기/항정살500g.lafx"],
   outputPath: "C:\\KindMeat\\Output\\이력번호(라벨지)_26.09.01",
@@ -54,6 +54,64 @@ function createPendingApi(runValidation: KindMeatDesktopApi["runValidation"]): K
 }
 
 describe("completed work results", () => {
+  test("shows_all_excluded_runs_as_an_error_instead_of_green_success", async () => {
+    const user = userEvent.setup()
+    const allExcludedResult: DesktopValidationResult = {
+      ...completedResult,
+      editedCount: 0,
+      failedFiles: [
+        {
+          reason: "maximum_expiry_too_close",
+          relativePath: "돼지고기/냉장/앞다리살500g.lafx",
+        },
+      ],
+      historySources: [],
+      modifiedFiles: [],
+      outputPath: null,
+    }
+    const api = createPendingApi(vi.fn(async () => allExcludedResult))
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+    await screen.findByRole("heading", { name: "전체 라벨 수정" })
+
+    await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
+
+    expect(await screen.findByRole("status", { name: "수정된 라벨 없음" })).toBeVisible()
+    expect(screen.getByRole("alert")).toHaveTextContent("모든 라벨이 제외되었습니다")
+    expect(screen.getByRole("alert")).toHaveTextContent("앞다리살500g.lafx")
+  })
+
+  test("surfaces_replacement_timing_in_the_visible_work_summary", async () => {
+    const user = userEvent.setup()
+    const warningResult: DesktopValidationResult = {
+      ...completedResult,
+      replacementList: [
+        {
+          daysRemaining: 92,
+          historyNumber: "112345678901",
+          maximumExpiry: "2026-10-30",
+          message: "앞다리살(112345678901), 최대 소비기한 92일 남음",
+          partName: "앞다리살",
+          practicalExpiry: "2026-08-05",
+          severity: "warning",
+        },
+      ],
+    }
+    const api = createPendingApi(vi.fn(async () => warningResult))
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+    await screen.findByRole("heading", { name: "전체 라벨 수정" })
+
+    await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
+
+    expect(await screen.findByRole("status", { name: "라벨 수정 완료" })).toHaveTextContent(
+      "교체 확인 필요",
+    )
+    expect(
+      screen.getByText("이력번호 교체 시점을 확인하세요").closest('[role="status"]'),
+    ).toHaveTextContent("최대 소비기한 92일 남음")
+  })
+
   test("keeps_the_work_summary_visible_and_fills_results_after_validation", async () => {
     // Given
     const user = userEvent.setup()
@@ -98,6 +156,10 @@ describe("completed work results", () => {
     const longResult: DesktopValidationResult = {
       ...completedResult,
       editedCount: 40,
+      historySources: Array.from({ length: 40 }, (_, index) => ({
+        relativePath: `돼지고기/긴결과목록-${index + 1}500g.lafx`,
+        source: "xlsx" as const,
+      })),
       modifiedFiles: Array.from(
         { length: 40 },
         (_, index) => `돼지고기/긴결과목록-${index + 1}500g.lafx`,
@@ -145,5 +207,46 @@ describe("completed work results", () => {
 
     await user.click(within(dialog).getByRole("button", { name: "닫기" }))
     expect(dialog).not.toBeVisible()
+  })
+
+  test("persists_completion_history_and_clears_only_after_warning_confirmation", async () => {
+    const user = userEvent.setup()
+    const entry = {
+      archivedPath: null,
+      completedAt: "2026-08-28T12:00:00.000Z",
+      id: "11111111-1111-4111-8111-111111111111",
+      mode: "bulk" as const,
+      result: completedResult,
+    }
+    const snapshotWithHistory: DesktopSnapshot = {
+      ...configuredSnapshot,
+      completionHistory: [entry],
+    }
+    const clearCompletionHistory = vi.fn(async () => ({
+      ...snapshotWithHistory,
+      completionHistory: [],
+    }))
+    const api: KindMeatDesktopApi = {
+      ...createPendingApi(vi.fn(async () => completedResult)),
+      clearCompletionHistory,
+      getSnapshot: async () => snapshotWithHistory,
+    }
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+
+    expect(await screen.findByRole("heading", { name: "완료 내역" })).toBeVisible()
+    expect(screen.getByText("총 1건")).toBeVisible()
+    await user.click(screen.getByRole("button", { name: "완료 내역 초기화" }))
+
+    const dialog = screen.getByRole("dialog", { name: "완료 내역을 모두 삭제할까요?" })
+    expect(within(dialog).getByRole("button", { name: "취소" })).toHaveFocus()
+    expect(within(dialog).getByText(/생성된 라벨 파일.*삭제되지 않습니다/u)).toBeVisible()
+    await user.click(within(dialog).getByRole("button", { name: "취소" }))
+    expect(clearCompletionHistory).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole("button", { name: "완료 내역 초기화" }))
+    await user.click(screen.getByRole("button", { name: "완료 내역 모두 삭제" }))
+    expect(clearCompletionHistory).toHaveBeenCalledOnce()
+    expect(await screen.findByText("저장된 완료 내역이 없습니다.")).toBeVisible()
   })
 })

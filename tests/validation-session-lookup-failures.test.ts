@@ -46,13 +46,14 @@ describe("session lookup failures", () => {
 
         // Then
         expect(result).toEqual({
-          dateOnlyLabels: [],
           failedFiles: [
             {
+              provider: "meatwatch_import",
               reason: "history_lookup_failed",
               relativePath: "항정살500g.lafx",
             },
           ],
+          historySources: [],
           modifiedFiles: [],
           normalCount: 0,
           ok: true,
@@ -113,6 +114,7 @@ describe("session lookup failures", () => {
       expect(result.modifiedFiles).toEqual(["가브리살500g.lafx"])
       expect(result.failedFiles).toEqual([
         {
+          provider: "meatwatch_import",
           reason: "history_lookup_failed",
           relativePath: "항정살500g.lafx",
         },

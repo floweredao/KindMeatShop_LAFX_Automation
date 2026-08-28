@@ -43,9 +43,9 @@ function createDesktopApi(snapshot: DesktopSnapshot): KindMeatDesktopApi {
     openSplitLabelFolders: vi.fn(async () => ({ kind: "opened" as const })),
     runValidation: vi.fn(async () => ({
       archivedCount: 0,
-      dateOnlyLabels: [],
       editedCount: 0,
       failedFiles: [],
+      historySources: [],
       kind: "completed" as const,
       modifiedFiles: [],
       outputPath: null,
@@ -65,6 +65,24 @@ afterEach(() => {
 })
 
 describe("UI and accessibility regressions", () => {
+  test("shows_separate_import_and_domestic_readiness_surfaces", async () => {
+    const user = userEvent.setup()
+    const snapshot: DesktopSnapshot = {
+      connection: { kind: "connected" },
+      settings: configuredSettings,
+    }
+    const api = createDesktopApi(snapshot)
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+
+    await screen.findByRole("heading", { name: "전체 라벨 수정" })
+    await user.click(screen.getByRole("button", { name: "설정" }))
+
+    expect(screen.getByRole("heading", { name: "MeatWatch (수입 이력)" })).toBeVisible()
+    expect(screen.getByRole("heading", { name: "Mtrace (국내 이력)" })).toBeVisible()
+    expect(screen.queryByRole("heading", { name: "이력 조회 API" })).toBeNull()
+  })
+
   test("shows the generated output folder after validation completes", async () => {
     render(<ProductApp scenario="notices" />)
 
@@ -156,43 +174,29 @@ describe("UI and accessibility regressions", () => {
     expect(css).not.toMatch(/\.app-shell\s*\{[^}]*width:\s*100vw/su)
   })
 
-  test("maps all date-only reasons and distinguishes excluded files", () => {
+  test("groups_history_sources_and_distinguishes_excluded_files", () => {
     render(
       <FileResultList
-        dateOnlyLabels={[
-          {
-            kind: "cold_storage",
-            partName: "등심",
-            relativePath: "냉장/등심.lafx",
-          },
-          {
-            kind: "missing_history_number",
-            partName: "가브리살",
-            relativePath: "돼지고기/가브리살.lafx",
-            sourceRow: 18,
-          },
-          {
-            kind: "not_in_inventory",
-            partName: "안심",
-            relativePath: "소고기/안심.lafx",
-          },
-        ]}
         failedFiles={[
           {
             reason: "invalid_source",
             relativePath: "돼지고기/수정제외.lafx",
           },
         ]}
+        historySources={[
+          { relativePath: "냉장/등심.lafx", source: "embedded" },
+          { relativePath: "돼지고기/가브리살.lafx", source: "embedded" },
+          { relativePath: "소고기/안심.lafx", source: "xlsx" },
+        ]}
         modifiedFiles={["냉장/등심.lafx", "돼지고기/가브리살.lafx", "소고기/안심.lafx"]}
       />,
     )
 
-    expect(screen.getAllByText("냉장 라벨 · 날짜만 수정")).toHaveLength(1)
-    expect(screen.getByText("이력번호 없음 · 날짜만 수정")).toBeVisible()
-    expect(screen.getByText("이력번호 XLSX에 없음 · 날짜만 수정")).toBeVisible()
+    expect(screen.getByRole("heading", { name: /XLSX 이력번호 사용 1/ })).toBeVisible()
+    expect(screen.getByRole("heading", { name: /라벨 기존 번호 사용 2/ })).toBeVisible()
     const resultHeading = screen.getByRole("heading", { name: "이번 작업 파일 내역" })
     expect(resultHeading.closest("header")).toHaveTextContent(
-      "수정 완료 및 날짜만 수정 파일은 출력 폴더에 만들었고, 수정 제외 파일은 만들지 않았습니다.",
+      "API 검증과 도축일 계산을 통과한 파일은 출력 폴더에 만들었고, 수정 제외 파일은 만들지 않았습니다.",
     )
     expect(
       screen.queryByText("원본은 그대로 두고 아래 파일만 출력 폴더에 만들었습니다."),
@@ -231,7 +235,7 @@ describe("UI and accessibility regressions", () => {
     expect(screen.getByRole("button", { name: "아카이브 폴더 다시 선택" })).toBeDisabled()
     expect(systemId).toBeDisabled()
     expect(screen.getByRole("checkbox", { name: "Windows 시작 시 자동 실행" })).toBeDisabled()
-    expect(screen.getByRole("button", { name: "연결 상태 새로 확인" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "MeatWatch 연결 확인" })).toBeDisabled()
     expect(screen.getByRole("button", { name: "예외 파일 선택" })).toBeDisabled()
 
     finishSave?.({
@@ -270,12 +274,12 @@ describe("UI and accessibility regressions", () => {
     const systemId = screen.getByLabelText("MeatWatch 시스템 ID")
     await user.clear(systemId)
     await user.type(systemId, "draft2000")
-    await user.click(screen.getByRole("button", { name: "연결 상태 새로 확인" }))
+    await user.click(screen.getByRole("button", { name: "MeatWatch 연결 확인" }))
 
     expect(getConnection).toHaveBeenCalledTimes(1)
     expect(getConnection).toHaveBeenCalledWith("draft2000")
     expect(screen.getByText("MeatWatch API 연결을 확인하고 있습니다")).toBeVisible()
-    const checkingButton = screen.getByRole("button", { name: "연결 확인 중" })
+    const checkingButton = screen.getByRole("button", { name: "MeatWatch 확인 중" })
     expect(checkingButton).toBeDisabled()
     expect(checkingButton).toHaveAttribute("aria-busy", "true")
     await user.click(checkingButton)

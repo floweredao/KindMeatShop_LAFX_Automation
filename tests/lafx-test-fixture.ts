@@ -121,7 +121,7 @@ export function makeEditableLafxWithHistoryHeadingFixture(
   )
 }
 
-export function makeDateOnlyEditableLafxTestFixture(): Buffer {
+export function makeDateEditableLafxTestFixture(): Buffer {
   return makeLafxDocument(
     editableEntities("2026.07.06").filter((entity) => !entity.content.startsWith("이력번호:")),
   )

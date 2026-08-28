@@ -134,16 +134,12 @@ export function PrimitiveShowcase() {
             }}
           />
           <FileResultList
-            dateOnlyLabels={[
-              {
-                kind: "missing_history_number",
-                partName: "가브리살",
-                relativePath: "돼지고기/가브리살500g(구이용).lafx",
-                sourceRow: 18,
-              },
-            ]}
             failedFiles={[
               { relativePath: "돼지고기/항정살500g.lafx", reason: "editable_fields_not_unique" },
+            ]}
+            historySources={[
+              { relativePath: "돼지고기/수입삼겹살500g(구이용).lafx", source: "xlsx" },
+              { relativePath: "돼지고기/가브리살500g(구이용).lafx", source: "embedded" },
             ]}
             modifiedFiles={[
               "돼지고기/수입삼겹살500g(구이용).lafx",

@@ -9,7 +9,38 @@ function decisionFor(today: string, maximumExpiry: string) {
   })
 }
 
+function policyDecision(
+  policy: "cold" | "standard",
+  manufacturingDate: string,
+  slaughterStartDate: string,
+) {
+  return Reflect.apply(classifyExpiry, null, [
+    {
+      manufacturingDate: Temporal.PlainDate.from(manufacturingDate),
+      policy,
+      slaughterStartDate: Temporal.PlainDate.from(slaughterStartDate),
+    },
+  ]) as ReturnType<typeof classifyExpiry>
+}
+
 describe("classifyExpiry", () => {
+  test("cold_selection_a_uses_the_earlier_six_day_or_slaughter_safety_cap", () => {
+    const farFromMaximum = policyDecision("cold", "2026-09-01", "2025-05-01")
+    const nearMaximum = policyDecision("cold", "2026-09-01", "2024-09-12")
+
+    expect(farFromMaximum.practicalExpiry.toString()).toBe("2026-09-07")
+    expect(nearMaximum.practicalExpiry.toString()).toBe("2026-09-05")
+    expect(farFromMaximum.writable).toBe(true)
+    expect(nearMaximum.writable).toBe(true)
+  })
+
+  test("manufacturing_before_slaughter_is_rejected", () => {
+    const decision = policyDecision("standard", "2026-09-01", "2026-09-02")
+
+    expect(Reflect.get(decision, "rejectionReason")).toBe("manufacturing_before_slaughter")
+    expect(decision.writable).toBe(false)
+  })
+
   test("flags_the_exact_three_calendar_month_boundary_for_replacement", () => {
     const decision = decisionFor("2026-09-01", "2026-12-01")
 
