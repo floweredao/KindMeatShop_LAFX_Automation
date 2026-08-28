@@ -257,8 +257,14 @@ try {
   const fields = window.locator(".file-setting-field")
   for (let index = 0; index < 4; index += 1) await fields.nth(index).getByRole("button").click()
   await window.getByLabel("MeatWatch 시스템 ID").fill(baseConfig.meatWatchSystemId)
+  await window.getByLabel("Mtrace 공공데이터 인증키").fill("qa-mtrace-key")
   await window.getByRole("button", { name: "설정 저장" }).click()
   await window.getByText("설정을 저장했습니다.").waitFor()
+  await window.getByText("이력 조회 준비됨").waitFor()
+  await window.getByText("Mtrace API 연결됨").waitFor()
+  await window.locator(".connection-panel").screenshot({
+    path: path.join(evidenceDirectory, "provider-readiness-separated.png"),
+  })
   await window.getByRole("button", { name: "예외 파일 선택" }).click()
   const selectedExclusions = window.getByRole("list", { name: "예외 파일 목록" })
   await selectedExclusions.waitFor()
@@ -484,6 +490,7 @@ try {
         embeddedHistoryReplacedByXlsx: true,
         refrigeratedXlsxHistoryUsed: true,
         productMappingSelectedAndReused: true,
+        sourceReadinessSeparated: true,
         historyResetConfirmedMetadataOnly: true,
         runtime,
         completionStatusIsNonButton: true,

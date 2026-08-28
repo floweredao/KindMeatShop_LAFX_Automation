@@ -83,6 +83,37 @@ describe("UI and accessibility regressions", () => {
     expect(screen.queryByRole("heading", { name: "이력 조회 API" })).toBeNull()
   })
 
+  test("keeps_mtrace_unavailable_even_when_meatwatch_is_ready", async () => {
+    const user = userEvent.setup()
+    const snapshot: DesktopSnapshot = {
+      connection: { kind: "checking" },
+      settings: {
+        ...configuredSettings,
+        mtraceServiceKey: "invalid-key",
+      },
+    }
+    const api: KindMeatDesktopApi = {
+      ...createDesktopApi(snapshot),
+      checkSourceConnection: vi.fn(async (request) =>
+        request.source === "meatwatch_import"
+          ? { kind: "ready" as const, source: request.source }
+          : {
+              kind: "unavailable" as const,
+              reason: "approval_pending" as const,
+              source: request.source,
+            },
+      ),
+    }
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+
+    await screen.findByRole("heading", { name: "전체 라벨 수정" })
+    await user.click(screen.getByRole("button", { name: "설정" }))
+
+    expect(await screen.findByText("이력 조회 준비됨")).toBeVisible()
+    expect(screen.getByText("Mtrace 인증키 승인 상태를 확인하세요")).toBeVisible()
+  })
+
   test("shows the generated output folder after validation completes", async () => {
     render(<ProductApp scenario="notices" />)
 
@@ -235,7 +266,7 @@ describe("UI and accessibility regressions", () => {
     expect(screen.getByRole("button", { name: "아카이브 폴더 다시 선택" })).toBeDisabled()
     expect(systemId).toBeDisabled()
     expect(screen.getByRole("checkbox", { name: "Windows 시작 시 자동 실행" })).toBeDisabled()
-    expect(screen.getByRole("button", { name: "MeatWatch 연결 확인" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "API 연결 확인" })).toBeDisabled()
     expect(screen.getByRole("button", { name: "예외 파일 선택" })).toBeDisabled()
 
     finishSave?.({
@@ -274,12 +305,12 @@ describe("UI and accessibility regressions", () => {
     const systemId = screen.getByLabelText("MeatWatch 시스템 ID")
     await user.clear(systemId)
     await user.type(systemId, "draft2000")
-    await user.click(screen.getByRole("button", { name: "MeatWatch 연결 확인" }))
+    await user.click(screen.getByRole("button", { name: "API 연결 확인" }))
 
     expect(getConnection).toHaveBeenCalledTimes(1)
     expect(getConnection).toHaveBeenCalledWith("draft2000")
     expect(screen.getByText("MeatWatch API 연결을 확인하고 있습니다")).toBeVisible()
-    const checkingButton = screen.getByRole("button", { name: "MeatWatch 확인 중" })
+    const checkingButton = screen.getByRole("button", { name: "API 확인 중" })
     expect(checkingButton).toBeDisabled()
     expect(checkingButton).toHaveAttribute("aria-busy", "true")
     await user.click(checkingButton)

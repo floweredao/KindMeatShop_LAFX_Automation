@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
-import type { DesktopSettings, DesktopSnapshot, KindMeatDesktopApi } from "../electron/contracts.ts"
+import type {
+  DesktopConnection,
+  DesktopSettings,
+  DesktopSnapshot,
+  DesktopSourceConnection,
+  KindMeatDesktopApi,
+} from "../electron/contracts.ts"
 import { AppShell, type AppView } from "./components/AppShell.tsx"
 import { ProductMappingDialog } from "./components/ProductMappingDialog.tsx"
 import {
@@ -112,31 +118,92 @@ export function ProductApp({ scenario }: ProductAppProps) {
   }, [api, result])
 
   const checkConnection = useCallback(
-    async (meatWatchSystemId: string, reportFailure: boolean) => {
+    async (
+      credentials: Pick<DesktopSettings, "meatWatchSystemId" | "mtraceServiceKey">,
+      reportFailure: boolean,
+    ) => {
       const requestId = connectionRequestIdRef.current + 1
       connectionRequestIdRef.current = requestId
       connectionCheckingRef.current = true
       setSettingsUi((current) => ({
         ...current,
-        snapshot: { ...current.snapshot, connection: { kind: "checking" } },
+        snapshot: {
+          ...current.snapshot,
+          connection: { kind: "checking" },
+          traceReadiness: {
+            meatwatchImport: { kind: "unchecked" },
+            mtraceDomestic: { kind: "unchecked" },
+          },
+        },
       }))
       try {
-        const sourceConnection = await api.checkSourceConnection?.({
-          source: "meatwatch_import",
-          systemId: meatWatchSystemId,
-        })
-        const connection =
-          sourceConnection === undefined
-            ? await api.getConnection(meatWatchSystemId)
-            : sourceConnection.kind === "ready"
-              ? ({ kind: "connected" } as const)
-              : sourceConnection.kind === "unavailable"
-                ? ({ kind: "blocked", reason: sourceConnection.reason } as const)
-                : ({ kind: "blocked", reason: "contract_unverified" } as const)
+        const meatWatchCheck = async (): Promise<{
+          readonly connection: DesktopConnection
+          readonly source: DesktopSourceConnection | { readonly kind: "unchecked" }
+        }> => {
+          const source = await api.checkSourceConnection?.({
+            source: "meatwatch_import",
+            systemId: credentials.meatWatchSystemId,
+          })
+          if (source === undefined) {
+            const connection = await api.getConnection(credentials.meatWatchSystemId)
+            return {
+              connection,
+              source:
+                connection.kind === "connected"
+                  ? { kind: "ready", source: "meatwatch_import" }
+                  : connection.kind === "blocked"
+                    ? {
+                        kind: "unavailable",
+                        reason: connection.reason,
+                        source: "meatwatch_import",
+                      }
+                    : { kind: "unchecked" },
+            }
+          }
+          return {
+            connection:
+              source.kind === "ready"
+                ? { kind: "connected" }
+                : {
+                    kind: "blocked",
+                    reason:
+                      source.kind === "unavailable"
+                        ? source.reason
+                        : ("contract_unverified" as const),
+                  },
+            source,
+          }
+        }
+        const mtraceCheck = async (): Promise<
+          DesktopSourceConnection | { readonly kind: "unchecked" }
+        > => {
+          if (api.checkSourceConnection === undefined) {
+            return (credentials.mtraceServiceKey ?? "").trim() === ""
+              ? { kind: "unavailable", reason: "unconfigured", source: "mtrace_domestic" }
+              : { kind: "configured", source: "mtrace_domestic" }
+          }
+          try {
+            return await api.checkSourceConnection({
+              serviceKey: credentials.mtraceServiceKey ?? "",
+              source: "mtrace_domestic",
+            })
+          } catch {
+            return { kind: "unavailable", reason: "network_failure", source: "mtrace_domestic" }
+          }
+        }
+        const [meatWatch, mtraceDomestic] = await Promise.all([meatWatchCheck(), mtraceCheck()])
         if (connectionRequestIdRef.current === requestId) {
           setSettingsUi((current) => ({
             ...current,
-            snapshot: { ...current.snapshot, connection },
+            snapshot: {
+              ...current.snapshot,
+              connection: meatWatch.connection,
+              traceReadiness: {
+                meatwatchImport: meatWatch.source,
+                mtraceDomestic,
+              },
+            },
           }))
         }
       } catch {
@@ -152,6 +219,18 @@ export function ProductApp({ scenario }: ProductAppProps) {
             snapshot: {
               ...current.snapshot,
               connection: { kind: "blocked", reason: "network_failure" },
+              traceReadiness: {
+                meatwatchImport: {
+                  kind: "unavailable",
+                  reason: "network_failure",
+                  source: "meatwatch_import",
+                },
+                mtraceDomestic: {
+                  kind: "unavailable",
+                  reason: "network_failure",
+                  source: "mtrace_domestic",
+                },
+              },
             },
           }))
         }
@@ -175,7 +254,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
             draftSettings: nextSnapshot.settings,
             snapshot: nextSnapshot,
           }))
-          void checkConnection(nextSnapshot.settings.meatWatchSystemId, false)
+          void checkConnection(nextSnapshot.settings, false)
         }
       })
       .catch(() => {
@@ -236,7 +315,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
         settingsFeedback: { message: "설정을 저장했습니다.", tone: "success" },
         snapshot: nextSnapshot,
       }))
-      void checkConnection(nextSnapshot.settings.meatWatchSystemId, false)
+      void checkConnection(nextSnapshot.settings, false)
     } catch {
       setSettingsUi((current) => ({
         ...current,
@@ -268,7 +347,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
   async function refreshConnection() {
     if (connectionCheckingRef.current || saving) return
     setSettingsUi((current) => ({ ...current, settingsFeedback: null }))
-    await checkConnection(draftSettings.meatWatchSystemId, true)
+    await checkConnection(draftSettings, true)
   }
 
   async function openSplitLabelFolders(entryId?: string) {
@@ -405,6 +484,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
           excludedLabelPaths={excludedLabelPaths}
           feedback={settingsFeedback}
           labelList={labelList}
+          mtraceConnection={snapshot.traceReadiness?.mtraceDomestic ?? { kind: "unchecked" }}
           onApiCredentialChange={(key, value) => {
             setSettingsUi((current) => ({
               ...current,

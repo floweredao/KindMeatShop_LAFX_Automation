@@ -91,9 +91,19 @@ async function sourceConnection(rawRequest: unknown): Promise<DesktopSourceConne
     throw new TypeError("Invalid source connection request")
   }
   if (request.source === "mtrace_domestic") {
-    return request.serviceKey.length === 0
-      ? { kind: "unavailable", reason: "unconfigured", source: request.source }
-      : { kind: "configured", source: request.source }
+    const settings = await readDesktopSettings(settingsPath())
+    const gateway = createDesktopHistoryGateway({
+      ...settings,
+      mtraceServiceKey: request.serviceKey,
+    })
+    const readiness = await gateway.checkConnections(["mtrace_domestic"])
+    return readiness.ok
+      ? { kind: "ready", source: request.source }
+      : {
+          kind: "unavailable",
+          reason: readiness.failures[0]?.reason ?? "contract_unverified",
+          source: request.source,
+        }
   }
   const settings = await readDesktopSettings(settingsPath())
   const gateway = createDesktopHistoryGateway({ ...settings, meatWatchSystemId: request.systemId })

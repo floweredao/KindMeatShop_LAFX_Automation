@@ -35,6 +35,11 @@ MTrace 조회로 분기하지만, 이 화면 내부 endpoint는 외부 프로그
 조회한다. 수입 번호는 MeatWatch만 사용하며 한 API의 미등록 응답을 다른 API로
 재시도하지 않는다.
 
+Mtrace 공식 서비스 URL은 공공데이터포털이 `http://data.ekape.or.kr/...`로만 제공한다.
+HTTPS 공식 주소와 승인된 보안 중계 경로가 없음을 확인했으며, 프로젝트 소유자는 이
+공식 HTTP 전송의 네트워크 도청·변조 위험을 인지하고도 현업 처리를 계속하도록
+명시적으로 결정했다. 프로그램은 임의의 비공식 host나 범용 proxy로 우회하지 않는다.
+
 필요한 응답 필드는 다음과 같다.
 
 | 공식 필드 | 현재 JSON 필드 | 용도 |
@@ -52,6 +57,7 @@ MTrace 조회로 분기하지만, 이 화면 내부 endpoint는 외부 프로그
 - 시스템 ID가 11자를 초과함: `contract_unverified`
 - HTTP 401·403·404: `approval_pending`
 - 국내 소·돼지·묶음번호: MeatWatch를 호출하지 않고 Mtrace로 직접 분기
+- Mtrace 인증키가 있더라도 공식 샘플 조회가 실패하면 해당 source는 준비되지 않은 것으로 처리
 - 응답코드 `-102` 또는 `-401`: `unknown_record`
 - 타임아웃: `timeout`
 - 네트워크 또는 5xx: `network_failure`

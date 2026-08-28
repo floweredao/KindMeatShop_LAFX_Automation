@@ -1,4 +1,8 @@
-import type { DesktopConnection, DesktopSettings } from "../../electron/contracts.ts"
+import type {
+  DesktopConnection,
+  DesktopSettings,
+  DesktopSourceConnection,
+} from "../../electron/contracts.ts"
 import {
   ExclusionLabelList,
   type ExclusionLabelListState,
@@ -14,6 +18,7 @@ type SettingsViewProps = {
   readonly excludedLabelPaths: readonly string[]
   readonly feedback: { readonly message: string; readonly tone: "error" | "success" } | null
   readonly labelList: ExclusionLabelListState
+  readonly mtraceConnection: DesktopSourceConnection | { readonly kind: "unchecked" }
   readonly onApiCredentialChange: (
     key: "meatWatchSystemId" | "mtraceServiceKey",
     value: string,
@@ -40,11 +45,32 @@ function fieldState(value: string, savedValue: string) {
   return value === savedValue ? ("selected" as const) : ("changed" as const)
 }
 
+function mtraceConnectionMessage(
+  connection: DesktopSourceConnection | { readonly kind: "unchecked" },
+): string {
+  if (connection.kind === "ready") return "Mtrace API 연결됨"
+  if (connection.kind === "configured") return "Mtrace 인증키 설정됨 · 실제 조회 전 미확인"
+  if (connection.kind === "unchecked") return "Mtrace 연결 확인 전"
+  switch (connection.reason) {
+    case "unconfigured":
+      return "Mtrace 인증키가 필요합니다"
+    case "approval_pending":
+      return "Mtrace 인증키 승인 상태를 확인하세요"
+    case "timeout":
+    case "network_failure":
+      return "Mtrace API에 연결하지 못했습니다"
+    case "contract_unverified":
+    case "malformed_response":
+      return "Mtrace API 응답을 확인할 수 없습니다"
+  }
+}
+
 export function SettingsView({
   connection,
   excludedLabelPaths,
   feedback,
   labelList,
+  mtraceConnection,
   onApiCredentialChange,
   onChoose,
   onChooseExcludedLabels,
@@ -178,7 +204,7 @@ export function SettingsView({
             onClick={onRefreshConnection}
             type="button"
           >
-            {connection.kind === "checking" ? "MeatWatch 확인 중" : "MeatWatch 연결 확인"}
+            {connection.kind === "checking" ? "API 확인 중" : "API 연결 확인"}
           </button>
           <h3>Mtrace (국내 이력)</h3>
           <div
@@ -207,13 +233,15 @@ export function SettingsView({
           <div
             className="connection-banner"
             data-mode={
-              (settings.mtraceServiceKey ?? "").trim() === "" ? "unconfigured" : "connected"
+              mtraceConnection.kind === "ready"
+                ? "connected"
+                : mtraceConnection.kind === "unavailable"
+                  ? mtraceConnection.reason
+                  : "checking"
             }
             role="status"
           >
-            {(settings.mtraceServiceKey ?? "").trim() === ""
-              ? "Mtrace 인증키가 필요합니다"
-              : "Mtrace 인증키 설정됨 · 실제 조회 전 미확인"}
+            {mtraceConnectionMessage(mtraceConnection)}
           </div>
         </section>
       </div>

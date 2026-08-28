@@ -99,6 +99,10 @@ function installHappyPathQaHandlers(): void {
   mappingBindings = []
 
   replaceHandler("kindmeat:get-snapshot", async () => snapshot())
+  replaceHandler("kindmeat:check-source-connection", async (_event, request) => ({
+    kind: "ready",
+    source: request.source,
+  }))
   replaceHandler("kindmeat:clear-completion-history", async () => {
     completionHistory = []
     return snapshot()

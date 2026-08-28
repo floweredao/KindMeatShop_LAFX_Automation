@@ -8,6 +8,7 @@ import type {
 
 const MTRACE_LOOKUP_URL =
   "http://data.ekape.or.kr/openapi-data/service/user/animalTrace/traceNoSearch"
+const MTRACE_PUBLISHED_SAMPLE_HISTORY_NUMBER = "L01709271277007"
 const MTRACE_REQUEST_TIMEOUT_MS = 10_000
 const MTRACE_SERVICE_KEY_MAX_LENGTH = 100
 
@@ -30,7 +31,25 @@ export function createMtraceOpenApiGateway(options: MtraceOpenApiGatewayOptions)
   }
 
   return {
-    checkConnection: async () => ({ kind: "connected" }),
+    checkConnection: async () => {
+      const lookup = await lookupMtraceRecord(
+        options.fetcher ?? fetch,
+        serviceKey,
+        MTRACE_PUBLISHED_SAMPLE_HISTORY_NUMBER,
+      )
+      if (lookup.ok || lookup.error.kind === "unknown_record") {
+        return { kind: "connected" }
+      }
+      return {
+        kind: "blocked",
+        reason:
+          lookup.error.kind === "unavailable"
+            ? lookup.error.reason
+            : lookup.error.kind === "unsupported_domestic_record"
+              ? "contract_unverified"
+              : lookup.error.kind,
+      }
+    },
     lookupSlaughterPeriod: (historyNumber) =>
       lookupMtraceRecord(options.fetcher ?? fetch, serviceKey, String(historyNumber)),
   }

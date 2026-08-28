@@ -88,6 +88,8 @@ components (20 named component exports).
 - Output publication uses temporary directories, source revalidation, atomic swap, archive, and rollback.
 - An exact `냉장` path segment selects the six-day expiry policy; history still resolves XLSX-first
   and must pass its routed MeatWatch or Mtrace lookup.
+- The project owner explicitly accepts Mtrace's official HTTP-only transport; keep the host fixed,
+  verify readiness with the published sample, and never substitute an unofficial proxy or fallback.
 - Legacy label headings and safe product aliases are explicit allowlists; fuzzy fallback stays blocked.
 - UI safety states use icon, text, and explanation together; color is never the sole signal.
 

@@ -146,6 +146,36 @@ describe("Mtrace Open API gateway", () => {
     })
   })
 
+  test("MTRACE-004 authenticates_readiness_with_the_published_sample", async () => {
+    const candidate: unknown = Reflect.get(gatewayModule, "createMtraceOpenApiGateway")
+    expect(isMtraceGatewayFactory(candidate)).toBe(true)
+    if (!isMtraceGatewayFactory(candidate)) return
+    let requestedUrl = ""
+    const connected = candidate({
+      fetcher: async (input) => {
+        requestedUrl = String(input)
+        return new Response(
+          "<response><header><resultCode>00</resultCode></header><body><items><item><lotNo>L01709271277007</lotNo><butcheryYmd>20170920</butcheryYmd></item></items></body></response>",
+        )
+      },
+      serviceKey: "decoded-service-key",
+    })
+    const rejected = candidate({
+      fetcher: async () =>
+        new Response(
+          "<OpenAPI_ServiceResponse><cmmMsgHeader><errMsg>SERVICE_KEY_IS_NOT_REGISTERED_ERROR</errMsg></cmmMsgHeader></OpenAPI_ServiceResponse>",
+        ),
+      serviceKey: "invalid-service-key",
+    })
+
+    expect(await connected.checkConnection()).toEqual({ kind: "connected" })
+    expect(new URL(requestedUrl).searchParams.get("traceNo")).toBe("L01709271277007")
+    expect(await rejected.checkConnection()).toEqual({
+      kind: "blocked",
+      reason: "malformed_response",
+    })
+  })
+
   test("provider_routing_sends_import_and_domestic_numbers_to_exactly_one_source", async () => {
     const candidate: unknown = Reflect.get(gatewayModule, "createRoutedHistoryGateway")
     expect(isRoutedGatewayFactory(candidate)).toBe(true)
