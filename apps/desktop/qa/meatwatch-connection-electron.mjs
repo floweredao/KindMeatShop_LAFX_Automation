@@ -96,13 +96,13 @@ const connected = await runCase({
   name: "official-connected",
   settingsExpectedText: /MeatWatch API가 연결되었습니다/u,
   systemId: "test2000",
-  validationExpectedText: /MeatWatch API가 연결되었습니다/u,
+  validationExpectedText: /필요한 API를 실행 시 다시 확인/u,
 })
 const rejected = await runCase({
   name: "rejected-system-id",
   settingsExpectedText: /MeatWatch API 사용 승인을 기다리고/u,
   systemId: "invalid0000",
-  validationExpectedText: /날짜만 수정하는 라벨도/u,
+  validationExpectedText: /필요한 API를 실행 시 다시 확인/u,
 })
 if (connected.connectionMode !== "connected") {
   throw new Error("Official MeatWatch Electron connection did not become connected")

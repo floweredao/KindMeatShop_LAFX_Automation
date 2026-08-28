@@ -3,9 +3,14 @@ import path from "node:path"
 import { Temporal } from "@js-temporal/polyfill"
 import { ipcMain } from "electron"
 import { z } from "zod"
+import {
+  classifyHistoryProvider,
+  type RoutedHistoryGateway,
+} from "../../../src/history-provider-routing.ts"
 import type { HistoryNumber } from "../../../src/inventory-table.ts"
-import type { MeatWatchGateway } from "../../../src/meatwatch-gateway.ts"
+import type { ProductMappingBinding } from "../../../src/product-mapping.ts"
 import type {
+  DesktopCompletionHistoryEntry,
   DesktopSettings,
   DesktopSnapshot,
   DesktopValidationRequest,
@@ -15,6 +20,7 @@ import { runDesktopValidation } from "../electron/validation-adapter.ts"
 
 const HappyPathQaConfigSchema = z.object({
   archiveDirectory: z.string().min(1),
+  alternateColdHistoryNumber: z.string().min(1),
   coldHistoryNumber: z.string().min(1),
   historyNumber: z.string().min(1),
   individualLabelPath: z.string().min(1),
@@ -41,7 +47,9 @@ const emptySettings: DesktopSettings = {
 }
 
 let qaSettings: DesktopSettings = emptySettings
+let completionHistory: DesktopCompletionHistoryEntry[] = []
 let lookupHistoryNumbers: string[] = []
+let mappingBindings: ProductMappingBinding[] = []
 
 function readConfig(): HappyPathQaConfig {
   const configPath = process.env["KINDMEAT_DESKTOP_QA_CONFIG"]
@@ -54,17 +62,20 @@ function readConfig(): HappyPathQaConfig {
 function snapshot(): DesktopSnapshot {
   return {
     connection: { kind: "connected" },
+    completionHistory,
     settings: qaSettings,
   }
 }
 
-function gateway(config: HappyPathQaConfig): MeatWatchGateway {
+function gateway(config: HappyPathQaConfig): RoutedHistoryGateway {
   return {
-    checkConnection: async () => ({ kind: "connected" }),
+    checkConnections: async () => ({ ok: true }),
     lookupSlaughterPeriod: async (historyNumber: HistoryNumber) => {
       const value = String(historyNumber)
-      lookupHistoryNumbers.push(value)
-      return value === config.historyNumber || value === config.coldHistoryNumber
+      lookupHistoryNumbers.push(`${classifyHistoryProvider(value)}:${value}`)
+      return value === config.historyNumber ||
+        value === config.coldHistoryNumber ||
+        value === config.alternateColdHistoryNumber
         ? {
             ok: true,
             slaughterPeriod: {
@@ -84,8 +95,14 @@ function replaceHandler(channel: string, listener: Parameters<typeof ipcMain.han
 
 function installHappyPathQaHandlers(): void {
   qaSettings = emptySettings
+  completionHistory = []
+  mappingBindings = []
 
   replaceHandler("kindmeat:get-snapshot", async () => snapshot())
+  replaceHandler("kindmeat:clear-completion-history", async () => {
+    completionHistory = []
+    return snapshot()
+  })
   replaceHandler("kindmeat:list-label-files", async () =>
     listDesktopLabelFiles(readConfig().labelFolder),
   )
@@ -98,6 +115,21 @@ function installHappyPathQaHandlers(): void {
     const config = readConfig()
     return [path.relative(config.labelFolder, config.individualLabelPath).split(path.sep).join("/")]
   })
+  replaceHandler("kindmeat:open-split-label-folders", async () => ({ kind: "opened" }))
+  replaceHandler(
+    "kindmeat:save-product-mapping",
+    async (_event, binding: ProductMappingBinding) => {
+      mappingBindings = [
+        binding,
+        ...mappingBindings.filter(
+          (candidate) =>
+            candidate.label.species !== binding.label.species ||
+            candidate.label.partName !== binding.label.partName,
+        ),
+      ]
+      return snapshot()
+    },
+  )
   replaceHandler("kindmeat:save-settings", async (_event, settings: DesktopSettings) => {
     qaSettings = { ...settings }
     return snapshot()
@@ -107,7 +139,8 @@ function installHappyPathQaHandlers(): void {
     lookupHistoryNumbers = []
     const result = await runDesktopValidation(qaSettings, request, {
       manufacturingDate: Temporal.PlainDate.from(currentConfig.manufacturingDate),
-      meatWatch: gateway(currentConfig),
+      historyGateway: gateway(currentConfig),
+      mappingBindings,
       sessionId: currentConfig.sessionId,
     })
     writeFileSync(currentConfig.resultFile, `${JSON.stringify(result, null, 2)}\n`, "utf8")
@@ -116,6 +149,18 @@ function installHappyPathQaHandlers(): void {
       `${JSON.stringify(lookupHistoryNumbers, null, 2)}\n`,
       "utf8",
     )
+    if (result.kind === "completed") {
+      completionHistory = [
+        {
+          archivedPath: result.archivedPath ?? null,
+          completedAt: new Date().toISOString(),
+          id: `qa-${currentConfig.sessionId}`,
+          mode: request.mode,
+          result,
+        },
+        ...completionHistory,
+      ]
+    }
     return result
   })
 }

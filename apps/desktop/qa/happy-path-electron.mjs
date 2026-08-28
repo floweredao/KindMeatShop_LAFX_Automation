@@ -6,7 +6,8 @@ import path from "node:path"
 import { promisify } from "node:util"
 import { Temporal } from "@js-temporal/polyfill"
 import { _electron as electron } from "@playwright/test"
-import { editLafxCopy, editLafxDates } from "../../../src/lafx-copy-editor.ts"
+import ExcelJS from "exceljs"
+import { editLafxCopy } from "../../../src/lafx-copy-editor.ts"
 import { inspectLafx } from "../../../src/lafx-inspection.ts"
 import {
   INDIVIDUAL_PATCHED_LABEL_DIRECTORY_NAME,
@@ -22,11 +23,13 @@ const evidenceDirectory =
   ".omo/evidence/kindmeat/product-ui/real-session-happy-path"
 const refrigeratedEvidenceDirectory = path.join(evidenceDirectory, "refrigerated-history")
 const bridgePath = path.resolve(process.argv[3] ?? ".omo/qa/happy-path-bridge.mjs")
-const coldHistoryNumber = "130000000001"
+const coldHistoryNumber = "112345678901"
+const alternateColdHistoryNumber = "212345678901"
+const embeddedColdHistoryNumber = "130000000001"
 const historyNumber = "915047900063"
 const manufacturingDate = Temporal.PlainDate.from("2026-07-30")
 const standardLabels = ["항정살(구이용)500g.lafx", "항정살(수육용)500g.lafx"]
-const coldLabel = "냉장/호주 앞다리살500g.lafx"
+const coldLabel = "돼지고기/냉장/앞다리살500g.lafx"
 const labelNames = [...standardLabels, coldLabel]
 const captureMetrics = []
 
@@ -108,6 +111,12 @@ async function captureState(window, name) {
       path: path.join(evidenceDirectory, `${name}-${viewport.width}-top.png`),
       timeout: 60_000,
     })
+    if (name === "three-month-warning") {
+      await window.locator('.work-summary .inline-alert[data-tone="warning"]').screenshot({
+        path: path.join(evidenceDirectory, `${name}-${viewport.width}-warning-summary.png`),
+        timeout: 60_000,
+      })
+    }
     await window.locator(".main-content").evaluate((element) => {
       element.scrollTop = element.scrollHeight
     })
@@ -121,13 +130,25 @@ async function captureState(window, name) {
 
 async function runBulkScenario(window, writeScenario, resultFile, scenario) {
   await writeScenario(scenario)
-  if (await window.getByRole("status", { name: "라벨 수정 완료" }).isVisible()) {
-    await window.getByRole("button", { name: "새 라벨 수정 시작" }).click()
+  const newRunButton = window.getByRole("button", { name: "새 라벨 수정 시작" })
+  if (await newRunButton.isVisible()) {
+    await newRunButton.click()
     await window.getByRole("button", { name: "라벨 검증 및 수정" }).waitFor()
   }
   await window.getByRole("button", { name: "라벨 검증 및 수정" }).click()
-  const completionStatus = window.getByRole("status", { name: "라벨 수정 완료" })
+  const completionStatus = window.getByRole("status", {
+    name: scenario.sessionId === "expired" ? "수정된 라벨 없음" : "라벨 수정 완료",
+  })
   await completionStatus.waitFor()
+  if (scenario.sessionId === "expired") {
+    await window.getByText("안전 기준을 통과하지 못해 모든 라벨이 제외되었습니다.").waitFor()
+  }
+  if (scenario.sessionId === "three-month-warning") {
+    await window
+      .getByText(/최대 소비기한 92일 남음/u)
+      .first()
+      .waitFor()
+  }
   assertCondition(
     (await completionStatus.evaluate((element) => element.tagName)) !== "BUTTON",
     "Completed state remained an inert button",
@@ -155,16 +176,29 @@ async function runBulkScenario(window, writeScenario, resultFile, scenario) {
   return JSON.parse(await readFile(resultFile, "utf8"))
 }
 
+async function writeAmbiguousInventoryWorkbook(inventoryWorkbook) {
+  const workbook = new ExcelJS.Workbook()
+  const sheet = workbook.addWorksheet("이력번호")
+  sheet.addRow(["품목", "상품명", "원산지", "이력번호"])
+  sheet.addRow(["돼지고기", "항정살", "국내산", historyNumber])
+  sheet.addRow(["돼지고기", "앞다리살", "국내산", coldHistoryNumber])
+  sheet.addRow(["수입 돼지고기", "앞다리살", "미국산", alternateColdHistoryNumber])
+  await workbook.xlsx.writeFile(inventoryWorkbook)
+}
+
 await mkdir(evidenceDirectory, { recursive: true })
 await mkdir(refrigeratedEvidenceDirectory, { recursive: true })
 const fixture = await createSessionFixture(
-  [["돼지고기", "항정살", "국내산", historyNumber]],
+  [
+    ["돼지고기", "항정살", "국내산", historyNumber],
+    ["돼지고기", "앞다리살", "국내산", coldHistoryNumber],
+  ],
   labelNames,
-  coldHistoryNumber,
+  embeddedColdHistoryNumber,
 )
 await writeFile(
   path.join(fixture.labelFolder, ...coldLabel.split("/")),
-  makeEditableLafxWithHistoryHeadingFixture("이력번호(묶음번호)", coldHistoryNumber),
+  makeEditableLafxWithHistoryHeadingFixture("이력번호(묶음번호)", embeddedColdHistoryNumber),
 )
 const userDataDirectory = await mkdtemp(path.join(tmpdir(), "kindmeat-happy-path-electron-"))
 const configFile = path.join(fixture.root, "qa-config.json")
@@ -175,6 +209,7 @@ let desktopApp
 
 try {
   const baseConfig = {
+    alternateColdHistoryNumber,
     archiveDirectory: path.join(fixture.root, "selected-archive"),
     coldHistoryNumber,
     historyNumber,
@@ -204,6 +239,7 @@ try {
     worktreeStatus: worktreeResult.stdout.trim(),
   }
   const sourceHashesBefore = await fixture.sourceHashes()
+  const originalWorkbookBytes = await readFile(fixture.inventoryWorkbook)
   desktopApp = await electron.launch({
     args: [".", `--user-data-dir=${userDataDirectory}`],
     cwd: process.cwd(),
@@ -246,11 +282,11 @@ try {
   })
   assertCondition(
     expiredResult.kind === "completed" &&
-      expiredResult.editedCount === 1 &&
-      expiredResult.dateOnlyLabels.length === 1 &&
+      expiredResult.editedCount === 0 &&
+      expiredResult.historySources.length === 0 &&
       expiredResult.replacementList[0]?.severity === "expired" &&
-      expiredResult.failedFiles.length === 2,
-    `Expired standard labels were not excluded while cold embedded history continued: ${JSON.stringify(expiredResult)}`,
+      expiredResult.failedFiles.length === 3,
+    `Expired API-validated labels were not all excluded: ${JSON.stringify(expiredResult)}`,
   )
 
   const warningResult = await runBulkScenario(window, writeScenario, resultFile, {
@@ -273,16 +309,27 @@ try {
   assertCondition(
     normalResult.kind === "completed" &&
       normalResult.editedCount === 3 &&
-      normalResult.dateOnlyLabels.length === 1 &&
+      normalResult.historySources.every((item) => item.source === "xlsx") &&
       JSON.stringify(normalLookups.toSorted()) ===
-        JSON.stringify([coldHistoryNumber, historyNumber].toSorted()) &&
+        JSON.stringify(
+          [`meatwatch_import:${historyNumber}`, `mtrace_domestic:${coldHistoryNumber}`].toSorted(),
+        ) &&
       normalResult.replacementList.length === 0,
-    "Normal bulk session did not look up the cold embedded history beside standard XLSX histories",
+    "Normal bulk session did not route standard and cold XLSX histories to their providers",
+  )
+  const splitFolderBridgeResult = await window.evaluate(() =>
+    window.kindMeatDesktop.openSplitLabelFolders(),
+  )
+  assertCondition(
+    splitFolderBridgeResult.kind === "opened",
+    `Unexpected split-folder bridge result: ${JSON.stringify(splitFolderBridgeResult)}`,
   )
   await window.getByRole("button", { name: "소고기·돼지고기 폴더 나란히 열기" }).click()
-  const splitFolderFeedback =
-    "수정한 소고기와 돼지고기 폴더를 좌우로 열 수 없습니다. 검증 결과에 두 폴더가 있는지 확인하세요."
-  await window.getByText(splitFolderFeedback).waitFor()
+  const splitFolderFeedback = await window.locator(".nav-split-folder-feedback").textContent()
+  assertCondition(
+    splitFolderFeedback === "수정한 소고기·돼지고기 폴더를 나란히 열었습니다.",
+    `Unexpected split-folder feedback: ${splitFolderFeedback ?? "missing"}`,
+  )
 
   await window.getByRole("button", { name: "개별 라벨 수정" }).click()
   await window.getByRole("status", { name: "라벨 수정 완료" }).waitFor()
@@ -296,9 +343,16 @@ try {
   await window.getByRole("button", { name: "새 라벨 수정 시작" }).click()
   await window.getByRole("button", { name: "개별 라벨 수정" }).click()
   await window.getByRole("button", { name: "개별 라벨 선택" }).click()
-  await window.getByText("냉장 라벨은 XLSX를 사용하지 않습니다").waitFor()
+  await window.getByText(/inventory\.xlsx/u).waitFor()
+  await writeAmbiguousInventoryWorkbook(fixture.inventoryWorkbook)
   await writeScenario({ sessionId: "individual-cold", slaughterStartDate: "2025-02-14" })
   await window.getByRole("button", { name: "라벨 검증 및 수정" }).click()
+  const mappingDialog = window.getByRole("dialog", { name: "상품 연결 확인" })
+  await mappingDialog.waitFor()
+  await mappingDialog.screenshot({
+    path: path.join(evidenceDirectory, "product-mapping-selection.png"),
+  })
+  await mappingDialog.getByRole("button", { name: "국내산 앞다리살 선택" }).click()
   await window.getByRole("status", { name: "라벨 수정 완료" }).waitFor()
   await captureState(window, "individual-cold")
   const individualResult = JSON.parse(await readFile(resultFile, "utf8"))
@@ -306,10 +360,11 @@ try {
   assertCondition(
     individualResult.kind === "completed" &&
       individualResult.editedCount === 1 &&
-      individualResult.dateOnlyLabels.length === 1 &&
-      JSON.stringify(individualLookups) === JSON.stringify([coldHistoryNumber]) &&
+      individualResult.historySources[0]?.source === "xlsx" &&
+      JSON.stringify(individualLookups) ===
+        JSON.stringify([`mtrace_domestic:${coldHistoryNumber}`]) &&
       individualResult.modifiedFiles[0] === coldLabel,
-    "Individual cold session did not look up and date-edit exactly the chosen embedded history",
+    "Individual cold session did not use the current XLSX history through Mtrace",
   )
   await window.locator(".main-content").evaluate((element) => {
     element.scrollTop = 0
@@ -332,17 +387,14 @@ try {
   for (const labelName of labelNames) {
     const source = await readFile(path.join(fixture.labelFolder, ...labelName.split("/")))
     const output = await readFile(path.join(bulkOutput, ...labelName.split("/")))
-    const expected =
-      labelName === coldLabel
-        ? editLafxDates(source, {
-            manufacturingDate,
-            practicalExpiry: manufacturingDate.add({ days: 6 }),
-          })
-        : editLafxCopy(source, {
-            historyNumber,
-            manufacturingDate,
-            practicalExpiry: manufacturingDate.add({ months: 6 }),
-          })
+    const expected = editLafxCopy(source, {
+      historyNumber: labelName === coldLabel ? coldHistoryNumber : historyNumber,
+      manufacturingDate,
+      practicalExpiry:
+        labelName === coldLabel
+          ? manufacturingDate.add({ days: 6 })
+          : manufacturingDate.add({ months: 6 }),
+    })
     assertCondition(expected.ok, `Expected editor rejected ${labelName}`)
     if (!expected.ok) continue
     assertCondition(output.equals(expected.bytes), `Desktop output bytes diverged for ${labelName}`)
@@ -364,11 +416,12 @@ try {
       sourceSha256: sha256(source),
     })
   }
-  const individualNames = await readdir(path.join(individualOutput, "냉장"))
+  const individualNames = await readdir(path.join(individualOutput, "돼지고기", "냉장"))
   assertCondition(
-    individualNames.length === 1 && individualNames[0] === "호주 앞다리살500g.lafx",
+    individualNames.length === 1 && individualNames[0] === "앞다리살500g.lafx",
     "Individual output contains files other than the selected cold label",
   )
+  await writeFile(fixture.inventoryWorkbook, originalWorkbookBytes)
   const sourceHashesAfter = await fixture.sourceHashes()
   assertCondition(
     JSON.stringify(sourceHashesAfter) === JSON.stringify(sourceHashesBefore),
@@ -385,6 +438,29 @@ try {
   await cp(individualOutput, path.join(evidenceDirectory, "individual-output-labels"), {
     recursive: true,
   })
+  const individualOutputBeforeHistoryReset = await readFile(
+    path.join(individualOutput, ...coldLabel.split("/")),
+  )
+  await window.getByRole("button", { name: "완료 내역 초기화" }).click()
+  const clearHistoryDialog = window.getByRole("dialog", {
+    name: "완료 내역을 모두 삭제할까요?",
+  })
+  await clearHistoryDialog.waitFor()
+  await clearHistoryDialog.screenshot({
+    path: path.join(evidenceDirectory, "clear-history-confirmation.png"),
+  })
+  await clearHistoryDialog.getByRole("button", { name: "취소" }).click()
+  await window.getByText("총 4건").waitFor()
+  await window.getByRole("button", { name: "완료 내역 초기화" }).click()
+  await window.getByRole("button", { name: "완료 내역 모두 삭제" }).click()
+  await window.getByText("총 0건").waitFor()
+  const individualOutputAfterHistoryReset = await readFile(
+    path.join(individualOutput, ...coldLabel.split("/")),
+  )
+  assertCondition(
+    individualOutputAfterHistoryReset.equals(individualOutputBeforeHistoryReset),
+    "Completion history reset changed a generated label file",
+  )
   const runtime = await window.evaluate(() => ({
     bodyWidth: document.body.scrollWidth,
     clientWidth: document.documentElement.clientWidth,
@@ -405,8 +481,10 @@ try {
         normalLookups,
         normalResult,
         provenance,
-        refrigeratedHistoryNumberAccepted: true,
-        refrigeratedHistoryNumberLookedUpFromLabel: true,
+        embeddedHistoryReplacedByXlsx: true,
+        refrigeratedXlsxHistoryUsed: true,
+        productMappingSelectedAndReused: true,
+        historyResetConfirmedMetadataOnly: true,
         runtime,
         completionStatusIsNonButton: true,
         connectedBannerHiddenAfterCompletion: true,

@@ -24,7 +24,6 @@ const snapshot = {
 }
 const completedResult = {
   archivedCount: 0,
-  dateOnlyLabels: [],
   editedCount: 40,
   failedFiles: [
     {
@@ -33,6 +32,10 @@ const completedResult = {
     },
   ],
   kind: "completed",
+  historySources: Array.from({ length: 40 }, (_, index) => ({
+    relativePath: `돼지고기/긴결과목록-${index + 1}500g.lafx`,
+    source: "xlsx",
+  })),
   modifiedFiles: Array.from(
     { length: 40 },
     (_, index) => `돼지고기/긴결과목록-${index + 1}500g.lafx`,

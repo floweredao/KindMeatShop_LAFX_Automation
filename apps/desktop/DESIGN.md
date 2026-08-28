@@ -163,19 +163,22 @@ and label. Exact day counts remain visible in every row. Loading and blocked gui
 validation workbench without exposing a work-history panel. After successful completion,
 `WorkSummary`, notices, and the modified/failed file ledger appear together before the workbench in
 the bounded completed-results region. The connection-ready position changes to the non-interactive
-`라벨 수정 완료` status, while the primary action changes to `새 라벨 수정 시작`. Completed history
-survives bulk, individual, and settings navigation and all scope edits; only that explicit action or
-the next validation request clears it. The output beef/pork split-folder action appears at the bottom
-of the sidebar only while a completed output directory exists.
+`라벨 수정 완료` status, while the primary action changes to `새 라벨 수정 시작`. Persistent
+completion history survives navigation, settings saves, new runs, renderer reloads, and app restarts.
+An all-excluded run uses the forbidden treatment and `수정된 라벨 없음`, never the green completion
+treatment. Replacement warnings remain visible in the work summary with the affected product and
+exact remaining days instead of requiring the details dialog.
+Only `완료 내역 초기화` removes history metadata after an explicit warning; generated labels,
+archives, mappings, credentials, and settings are never deleted.
 
-An exact `냉장` path segment never participates in XLSX product matching. The core reads the
-history/bundle number printed in that LAFX, verifies it through MeatWatch/Mtrace, and only then
-applies the six-day date-only edit while preserving the printed number. Invalid, unknown, or failed
-lookups exclude that file. Bulk mode lists every LAFX file from the saved source folder and lets the
-operator mark session-only exclusions without opening another file dialog. Exclusions reset when
-the source folder changes and are never copied or edited. Readiness source cards pair the source
-icon with one label/status row; selected paths use a check icon and `선택 완료`, never an unlabeled
-circle.
+Every label attempts XLSX matching first. Zero candidates or a selected row with blank history uses
+the embedded LAFX history. Multiple product identities open a category/product/origin selection
+dialog; the persisted binding stores identity only and always reads the newest XLSX history. Exact
+Candidates are grouped as bordered options with aligned category, product, and origin fields plus a
+single explicit selection action.
+`냉장/앞다리살` is pork, while non-cold `호주 앞다리살` is the approved imported-beef alias.
+MeatWatch import and Mtrace domestic readiness are separate surfaces and providers never mask or
+fallback into each other.
 The connection snapshot is advisory and never disables the primary action by itself. Starting a
 validation retries the API lookup through the privileged fail-closed workflow; if verification still
 fails, publication stops before any source or output file is changed and the operator receives the
