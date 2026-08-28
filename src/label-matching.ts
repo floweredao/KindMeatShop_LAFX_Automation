@@ -143,6 +143,9 @@ function inventoryMatchesLabel(
   labelKey: string,
   inventory: InventoryRow,
 ): boolean {
+  if (labelKey === "호주앞다리살") {
+    return isRequestedShopAlias(label, labelKey, inventory)
+  }
   return (
     normalizePartKey(inventory.productName) === labelKey ||
     isRequestedShopAlias(label, labelKey, inventory) ||
@@ -175,8 +178,7 @@ export function matchLabelsToInventory(
           : rawCandidates.filter(
               (inventory) => inventoryCategorySpecies(inventory.category) === species,
             )
-    const candidate = candidates.at(0)
-    if (candidate === undefined) {
+    if (candidates.length === 0) {
       unmatchedLabels.push(label)
       fallbackLabels.push({
         label,
@@ -186,51 +188,29 @@ export function matchLabelsToInventory(
       })
       continue
     }
-    if (candidates.length > 1) {
-      const selection = selectInventoryCandidate(label, species, candidates, bindings)
-      if (selection.kind === "duplicate") {
-        return {
-          ok: false,
-          error: {
-            kind: "ambiguous_product_mapping",
-            partName: label.partName,
-            relativePath: label.relativePath,
-            sourceRows: selection.sourceRows,
-          },
-        }
-      }
-      if (selection.kind === "mapping_required") {
-        mappingRequired.push(selection.mapping)
-        continue
-      }
-      const selected = selection.inventory
-      if (selected.historyNumber === null) {
-        skippedLabels.push({
-          kind: "missing_history_number",
+    const selection = selectInventoryCandidate(label, species, candidates, bindings)
+    if (selection.kind === "duplicate") {
+      return {
+        ok: false,
+        error: {
+          kind: "ambiguous_product_mapping",
           partName: label.partName,
           relativePath: label.relativePath,
-          sourceRow: selected.sourceRow,
-        })
-        fallbackLabels.push({
-          label,
-          partName: label.partName,
-          reason: "missing_history_number",
-          relativePath: label.relativePath,
-        })
-        continue
+          sourceRows: selection.sourceRows,
+        },
       }
-      matches.push({
-        inventory: { ...selected, historyNumber: selected.historyNumber },
-        label,
-      })
+    }
+    if (selection.kind === "mapping_required") {
+      mappingRequired.push(selection.mapping)
       continue
     }
-    if (candidate.historyNumber === null) {
+    const selected = selection.inventory
+    if (selected.historyNumber === null) {
       skippedLabels.push({
         kind: "missing_history_number",
         partName: label.partName,
         relativePath: label.relativePath,
-        sourceRow: candidate.sourceRow,
+        sourceRow: selected.sourceRow,
       })
       fallbackLabels.push({
         label,
@@ -242,7 +222,7 @@ export function matchLabelsToInventory(
     }
 
     matches.push({
-      inventory: { ...candidate, historyNumber: candidate.historyNumber },
+      inventory: { ...selected, historyNumber: selected.historyNumber },
       label,
     })
   }

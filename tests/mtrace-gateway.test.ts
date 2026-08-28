@@ -128,6 +128,24 @@ describe("Mtrace Open API gateway", () => {
     expect(invalidDate).toEqual({ ok: false, error: { kind: "malformed_response" } })
   })
 
+  test("MTRACE-003 rejects_response_body_above_the_network_budget", async () => {
+    const candidate: unknown = Reflect.get(gatewayModule, "createMtraceOpenApiGateway")
+    expect(isMtraceGatewayFactory(candidate)).toBe(true)
+    if (!isMtraceGatewayFactory(candidate)) return
+    const gateway = candidate({
+      fetcher: async () =>
+        new Response("x".repeat(1024 * 1024 + 1), {
+          headers: { "Content-Type": "application/xml" },
+        }),
+      serviceKey: "decoded-service-key",
+    })
+
+    expect(await gateway.lookupSlaughterPeriod(historyNumber("112345678901"))).toEqual({
+      ok: false,
+      error: { kind: "malformed_response" },
+    })
+  })
+
   test("provider_routing_sends_import_and_domestic_numbers_to_exactly_one_source", async () => {
     const candidate: unknown = Reflect.get(gatewayModule, "createRoutedHistoryGateway")
     expect(isRoutedGatewayFactory(candidate)).toBe(true)

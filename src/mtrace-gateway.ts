@@ -1,4 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill"
+import { readBoundedResponseText } from "./bounded-http-response.ts"
 import type {
   MeatWatchFetch,
   MeatWatchGateway,
@@ -64,7 +65,15 @@ async function lookupMtraceRecord(
   if (!response.ok) {
     return { ok: false, error: { kind: "network_failure" } }
   }
-  return parseMtraceResponse(await response.text(), historyNumber)
+  let source: string | null
+  try {
+    source = await readBoundedResponseText(response)
+  } catch {
+    source = null
+  }
+  return source === null
+    ? { ok: false, error: { kind: "malformed_response" } }
+    : parseMtraceResponse(source, historyNumber)
 }
 
 function parseMtraceResponse(

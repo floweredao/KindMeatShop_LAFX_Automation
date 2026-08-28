@@ -124,6 +124,10 @@ export type DesktopFileFailure = {
 }
 
 export type DesktopCompletedValidationResult = {
+  readonly archivedOutputs?: readonly {
+    readonly fromPath: string
+    readonly toPath: string
+  }[]
   readonly archivedCount: number
   readonly archivedPath?: string | null
   readonly editedCount: number

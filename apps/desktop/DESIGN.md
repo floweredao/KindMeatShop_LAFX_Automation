@@ -122,10 +122,8 @@ Korean body text never drops below 14px. Long part names and messages wrap; hist
 - Explicit user-requested exception: the settings-screen `예외 파일 등록` checklist owns a
   clearly bounded `320px` maximum-height scroll region with `overflow-y: auto`. This prevents
   a large source folder from pushing the remaining settings out of reach.
-- Explicit user-requested exception: completed validation results appear above the workbench only
-  after the run finishes. The complete summary, notices, and file ledger share one bounded
-  `50vh` region with `overflow-y: auto`, so long work histories never occupy more than half the
-  application viewport.
+- Completed validation results appear above the workbench after the run. The visible summary stays
+  in the main scroll region; long file ledgers open in a bounded details dialog.
 - At 200% zoom, content stacks without horizontal scrolling and primary controls remain reachable.
 
 ## 5. Component primitives
@@ -173,9 +171,9 @@ archives, mappings, credentials, and settings are never deleted.
 
 Every label attempts XLSX matching first. Zero candidates or a selected row with blank history uses
 the embedded LAFX history. Multiple product identities open a category/product/origin selection
-dialog; the persisted binding stores identity only and always reads the newest XLSX history. Exact
-Candidates are grouped as bordered options with aligned category, product, and origin fields plus a
-single explicit selection action.
+dialog; the persisted binding stores identity only and always reads the newest XLSX history.
+Candidates are grouped as bordered options with aligned category, product, and origin fields plus
+a single explicit selection action.
 `냉장/앞다리살` is pork, while non-cold `호주 앞다리살` is the approved imported-beef alias.
 MeatWatch import and Mtrace domestic readiness are separate surfaces and providers never mask or
 fallback into each other.

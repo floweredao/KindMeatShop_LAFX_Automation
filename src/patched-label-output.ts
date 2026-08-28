@@ -143,6 +143,7 @@ export async function writePatchedLabelDirectory(
   const modifiedFiles = prepared.labels.map((label) => label.relativePath)
   if (prepared.labels.length === 0) {
     return {
+      archivedOutputs: [],
       archivedPath: null,
       archivedCount: 0,
       copiedCount: 0,
@@ -223,6 +224,10 @@ export async function writePatchedLabelDirectory(
     }
     return {
       archivedCount: publication.archivedCount,
+      archivedOutputs: publication.archivedNames.map((name) => ({
+        fromPath: join(reportedOutputRoot, name),
+        toPath: join(reportedArchiveRoot, `${baseName}_보관_${sessionId.data}`, name),
+      })),
       archivedPath:
         publication.archivedPath === null
           ? null

@@ -14,7 +14,7 @@ type CompletedResultsProps = {
 export function CompletedResults({ result }: CompletedResultsProps) {
   const xlsxCount = result.historySources.filter((item) => item.source === "xlsx").length
   const embeddedCount = result.historySources.filter((item) => item.source === "embedded").length
-  const allExcluded = result.editedCount === 0 && result.failedFiles.length > 0
+  const allExcluded = result.editedCount === 0 && result.outputPath === null
   const highlightedFailures = result.failedFiles.slice(0, 3)
   const highlightedNotices = result.replacementList.slice(0, 3)
   const [detailsOpen, setDetailsOpen] = useState(false)
@@ -53,10 +53,20 @@ export function CompletedResults({ result }: CompletedResultsProps) {
             상세 보기
           </button>
         </header>
+        {result.historyPersistenceWarning === undefined ? null : (
+          <InlineAlert tone="error">
+            <strong>완료 내역이 저장되지 않았습니다</strong>
+            <p>{result.historyPersistenceWarning}</p>
+          </InlineAlert>
+        )}
         {allExcluded ? (
           <InlineAlert tone="error">
             <strong>수정된 라벨이 없습니다</strong>
-            <p>안전 기준을 통과하지 못해 모든 라벨이 제외되었습니다.</p>
+            <p>
+              {result.failedFiles.length > 0
+                ? "안전 기준을 통과하지 못해 모든 라벨이 제외되었습니다."
+                : "선택한 범위에 수정할 라벨이 없어 출력 파일을 만들지 않았습니다."}
+            </p>
             <ul className="result-highlight-list">
               {highlightedFailures.map((failure) => (
                 <li key={failure.relativePath}>{failure.relativePath}</li>

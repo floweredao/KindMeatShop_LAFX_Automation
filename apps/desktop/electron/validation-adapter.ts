@@ -71,9 +71,13 @@ function serializeNotice(notice: {
   readonly severity: "expired" | "warning"
 }): DesktopNotice {
   return {
-    ...notice,
+    daysRemaining: notice.daysRemaining,
+    historyNumber: notice.historyNumber,
     maximumExpiry: notice.maximumExpiry.toString(),
+    message: notice.message,
+    partName: notice.partName,
     practicalExpiry: notice.practicalExpiry.toString(),
+    severity: notice.severity,
   }
 }
 
@@ -225,6 +229,7 @@ export async function runDesktopValidation(
 
   return {
     archivedCount: result.output?.archivedCount ?? 0,
+    archivedOutputs: result.output?.archivedOutputs ?? [],
     archivedPath: result.output?.archivedPath ?? null,
     editedCount: result.output?.editedCount ?? 0,
     failedFiles: result.failedFiles,

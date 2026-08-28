@@ -1,4 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill"
+import { readBoundedResponseText } from "./bounded-http-response.ts"
 import { classifyHistoryProvider } from "./history-provider-routing.ts"
 import type { HistoryNumber } from "./inventory-table.ts"
 
@@ -137,7 +138,11 @@ async function lookupOfficialMeatWatchRecord(
 
   let payload: unknown
   try {
-    payload = await response.json()
+    const source = await readBoundedResponseText(response)
+    if (source === null) {
+      return { ok: false, error: { kind: "malformed_response" } }
+    }
+    payload = JSON.parse(source)
   } catch {
     return { ok: false, error: { kind: "malformed_response" } }
   }

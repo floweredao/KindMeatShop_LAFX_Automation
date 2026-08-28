@@ -14,6 +14,7 @@ type PublishManagedLabelDirectoryInput = {
 export type PublishManagedLabelDirectoryResult =
   | {
       readonly archivedCount: number
+      readonly archivedNames: readonly string[]
       readonly archivedPath: string | null
       readonly ok: true
     }
@@ -73,7 +74,7 @@ export async function publishManagedLabelDirectory(
   if (names.length === 0) {
     try {
       await rename(input.temporaryPath, input.currentPath)
-      return { archivedCount: 0, archivedPath: null, ok: true }
+      return { archivedCount: 0, archivedNames: [], archivedPath: null, ok: true }
     } catch (error) {
       if (error instanceof Error) {
         return { ok: false, error: { kind: "output_failed" } }
@@ -152,7 +153,7 @@ export async function publishManagedLabelDirectory(
     throw error
   }
 
-  return { archivedCount: names.length, archivedPath, ok: true }
+  return { archivedCount: names.length, archivedNames: names, archivedPath, ok: true }
 }
 
 function isCrossVolumeError(error: unknown): boolean {

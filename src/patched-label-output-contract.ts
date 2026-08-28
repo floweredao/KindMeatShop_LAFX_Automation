@@ -44,6 +44,10 @@ export type PatchedLabelOutputError =
 
 export type PatchedLabelOutputResult =
   | {
+      readonly archivedOutputs?: readonly {
+        readonly fromPath: string
+        readonly toPath: string
+      }[]
       readonly archivedPath: string | null
       readonly archivedCount: number
       readonly copiedCount: number

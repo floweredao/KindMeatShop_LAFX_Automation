@@ -147,12 +147,24 @@ function registerHandlers() {
   })
   handle("kindmeat:open-split-label-folders", async (rawEntryId: unknown) => {
     const entryId = parseCompletionEntryId(rawEntryId)
+    if (rawEntryId !== undefined && entryId === null) {
+      return {
+        kind: "unavailable",
+        message: "완료 내역 번호를 확인할 수 없습니다. 목록을 다시 불러오세요.",
+      }
+    }
     const state = await createAppStateStore(appStatePath()).read()
     const entry =
       entryId === null
         ? state.completionHistory[0]
         : state.completionHistory.find((candidate) => candidate.id === entryId)
-    return openSplitLabelFolders(entry?.result.outputPath ?? "", {
+    if (entry === undefined) {
+      return {
+        kind: "unavailable",
+        message: "선택한 완료 내역을 찾을 수 없습니다. 목록을 다시 확인하세요.",
+      }
+    }
+    return openSplitLabelFolders(entry.result.outputPath ?? "", {
       platform: process.platform,
       runPowerShell: runWindowsPowerShell,
     })
@@ -270,21 +282,22 @@ function registerHandlers() {
         mappingBindings: state.mappings,
       })
       if (result.kind !== "completed") return result
+      const { archivedOutputs = [], ...persistedResult } = result
       try {
-        if (result.archivedPath !== null && result.archivedPath !== undefined) {
-          await store.relocateCompletionOutputs(result.archivedPath)
+        if (archivedOutputs.length > 0) {
+          await store.relocateCompletionOutputs(archivedOutputs)
         }
         await store.appendCompletion({
-          archivedPath: result.archivedPath ?? null,
+          archivedPath: persistedResult.archivedPath ?? null,
           completedAt: new Date().toISOString(),
           id: randomUUID(),
           mode: request.mode,
-          result,
+          result: persistedResult,
         })
-        return result
+        return persistedResult
       } catch {
         return {
-          ...result,
+          ...persistedResult,
           historyPersistenceWarning:
             "라벨 수정은 완료했지만 완료 내역을 저장하지 못했습니다. 생성된 파일은 그대로 유지됩니다.",
         }

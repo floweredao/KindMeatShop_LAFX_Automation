@@ -6,6 +6,7 @@ import { ClearHistoryDialog } from "./ClearHistoryDialog.tsx"
 import { InlineAlert } from "./Feedback.tsx"
 
 type CompletionHistoryProps = {
+  readonly clearDisabled: boolean
   readonly entries: readonly DesktopCompletionHistoryEntry[]
   readonly error: string | null
   readonly onClear: () => Promise<void>
@@ -13,6 +14,7 @@ type CompletionHistoryProps = {
 }
 
 export function CompletionHistory({
+  clearDisabled,
   entries,
   error,
   onClear,
@@ -34,6 +36,7 @@ export function CompletionHistory({
         {entries.length === 0 ? null : (
           <button
             className="secondary-button destructive-trigger"
+            disabled={clearDisabled}
             onClick={() => setConfirming(true)}
             type="button"
           >
@@ -60,7 +63,7 @@ export function CompletionHistory({
                   {index === 0 ? (
                     <small
                       data-tone={
-                        entry.result.editedCount === 0 && entry.result.failedFiles.length > 0
+                        entry.result.editedCount === 0 && entry.result.outputPath === null
                           ? "error"
                           : entry.result.replacementList.length > 0
                             ? "warning"
@@ -102,10 +105,10 @@ export function CompletionHistory({
           onCancel={() => setConfirming(false)}
           onConfirm={() => {
             setPending(true)
-            void onClear().finally(() => {
-              setPending(false)
-              setConfirming(false)
-            })
+            void onClear()
+              .then(() => setConfirming(false))
+              .catch(() => setConfirming(false))
+              .finally(() => setPending(false))
           }}
           pending={pending}
         />

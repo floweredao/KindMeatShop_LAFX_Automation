@@ -32,6 +32,10 @@ function normalized(value: string): string {
   return value.normalize("NFKC").trim().replace(/\s+/gu, "").toLocaleLowerCase("ko-KR")
 }
 
+export function productMappingLabelKey(binding: ProductMappingBinding["label"]): string {
+  return `${binding.species}\u0000${normalized(binding.partName)}`
+}
+
 export function inventoryProductIdentityKey(identity: InventoryProductIdentity): string {
   return [identity.category, identity.productName, identity.origin].map(normalized).join("\u0000")
 }
@@ -58,11 +62,15 @@ export function selectInventoryCandidate(
   if (duplicate !== undefined) {
     return { kind: "duplicate", sourceRows: duplicate.map((item) => item.sourceRow) }
   }
-  const binding = bindings.find(
-    (item) =>
-      item.label.species === (species === "conflict" ? "unknown" : species) &&
-      normalized(item.label.partName) === normalized(label.partName),
-  )
+  const labelKey = productMappingLabelKey({
+    partName: label.partName,
+    species: species === "conflict" ? "unknown" : species,
+  })
+  const binding = bindings.find((item) => productMappingLabelKey(item.label) === labelKey)
+  if (binding === undefined && groups.size === 1) {
+    const onlyCandidate = [...groups.values()][0]?.[0]
+    if (onlyCandidate !== undefined) return { inventory: onlyCandidate, kind: "selected" }
+  }
   const selected =
     binding === undefined
       ? undefined

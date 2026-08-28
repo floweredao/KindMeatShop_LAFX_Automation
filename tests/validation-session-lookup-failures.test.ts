@@ -24,7 +24,7 @@ describe("session lookup failures", () => {
   ] as const
 
   for (const error of errors) {
-    test(`session_reports_file_failure_when_api_${error.kind}`, async () => {
+    test(`session_blocks_batch_when_required_provider_${error.kind}`, async () => {
       // Given
       const fixture = await createSessionFixture(
         [["수입 돼지고기", "항정살", "칠레산", "912009700435"]],
@@ -46,19 +46,11 @@ describe("session lookup failures", () => {
 
         // Then
         expect(result).toEqual({
-          failedFiles: [
-            {
-              provider: "meatwatch_import",
-              reason: "history_lookup_failed",
-              relativePath: "항정살500g.lafx",
-            },
-          ],
-          historySources: [],
-          modifiedFiles: [],
-          normalCount: 0,
-          ok: true,
-          output: null,
-          replacementList: [],
+          error: {
+            failures: [{ provider: "meatwatch_import", reason: error.kind }],
+            kind: "trace_sources_blocked",
+          },
+          ok: false,
         })
         expect(await outputExists(fixture.outputDirectory)).toBe(false)
       } finally {
@@ -67,7 +59,7 @@ describe("session lookup failures", () => {
     })
   }
 
-  test("session_continues_valid_labels_when_another_lookup_fails", async () => {
+  test("session_does_not_publish_other_labels_after_provider_timeout", async () => {
     // Given
     const fixture = await createSessionFixture(
       [
@@ -108,18 +100,15 @@ describe("session lookup failures", () => {
       )
 
       // Then
-      expect(result.ok).toBe(true)
-      if (!result.ok) return
-      expect(lookups.toSorted()).toEqual(["912009700435", "912009700436"])
-      expect(result.modifiedFiles).toEqual(["가브리살500g.lafx"])
-      expect(result.failedFiles).toEqual([
-        {
-          provider: "meatwatch_import",
-          reason: "history_lookup_failed",
-          relativePath: "항정살500g.lafx",
+      expect(result).toEqual({
+        error: {
+          failures: [{ provider: "meatwatch_import", reason: "timeout" }],
+          kind: "trace_sources_blocked",
         },
-      ])
-      expect(await outputExists(fixture.outputDirectory)).toBe(true)
+        ok: false,
+      })
+      expect(lookups.toSorted()).toEqual(["912009700435", "912009700436"])
+      expect(await outputExists(fixture.outputDirectory)).toBe(false)
     } finally {
       await removeSessionFixture(fixture)
     }

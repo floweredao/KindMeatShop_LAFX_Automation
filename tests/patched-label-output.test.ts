@@ -331,6 +331,12 @@ describe("writePatchedLabelDirectory", () => {
 
       expect(second.ok).toBe(true)
       if (second.ok && second.archivedPath !== null) {
+        expect(second.archivedOutputs).toEqual([
+          {
+            fromPath: first.currentPath,
+            toPath: join(second.archivedPath, PATCHED_LABEL_DIRECTORY_NAME),
+          },
+        ])
         expect(
           await readFile(
             join(

@@ -38,7 +38,7 @@ async function runCase({ name, settingsExpectedText, systemId, validationExpecte
       },
     })
     const window = await desktopApp.firstWindow()
-    await window.getByRole("heading", { level: 1, name: "라벨 검증" }).waitFor()
+    await window.getByRole("heading", { level: 1, name: "전체 라벨 수정" }).waitFor()
     await window.getByText(validationExpectedText).waitFor()
     const settingsNavigation = window.getByRole("button", { name: "설정" })
     await settingsNavigation.evaluate((element) => {

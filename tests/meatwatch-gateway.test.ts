@@ -250,4 +250,19 @@ describe("createMeatWatchRestGateway", () => {
       ).toEqual(expected)
     }
   })
+
+  test("MW-REST-007 rejects_response_body_above_the_network_budget", async () => {
+    const gateway = createMeatWatchRestGateway({
+      fetcher: async () =>
+        new Response("x".repeat(1024 * 1024 + 1), {
+          headers: { "Content-Type": "application/json" },
+        }),
+      systemId: "shop2000",
+    })
+
+    expect(await gateway.lookupSlaughterPeriod(historyNumber())).toEqual({
+      ok: false,
+      error: { kind: "malformed_response" },
+    })
+  })
 })

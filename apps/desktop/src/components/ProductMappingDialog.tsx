@@ -1,11 +1,13 @@
 import { useEffect, useRef } from "react"
 import type { DesktopValidationResult } from "../../electron/contracts.ts"
+import { InlineAlert } from "./Feedback.tsx"
 
 type MappingResult = Extract<DesktopValidationResult, { readonly kind: "mapping_required" }>
 type Mapping = MappingResult["mappings"][number]
 type Candidate = Mapping["candidates"][number]
 
 type ProductMappingDialogProps = {
+  readonly error: string | null
   readonly mapping: Mapping
   readonly onCancel: () => void
   readonly onSelect: (candidate: Candidate) => void
@@ -13,6 +15,7 @@ type ProductMappingDialogProps = {
 }
 
 export function ProductMappingDialog({
+  error,
   mapping,
   onCancel,
   onSelect,
@@ -47,6 +50,7 @@ export function ProductMappingDialog({
         </div>
       </header>
       <div className="result-details-content">
+        {error === null ? null : <InlineAlert tone="error">{error}</InlineAlert>}
         <ul className="mapping-candidate-list">
           {mapping.candidates.map((candidate) => (
             <li

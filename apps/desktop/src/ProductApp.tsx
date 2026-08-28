@@ -41,6 +41,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
     readonly tone: "error" | "success"
   } | null>(null)
   const [mappingSaving, setMappingSaving] = useState(false)
+  const [mappingSaveError, setMappingSaveError] = useState<string | null>(null)
   const [completionHistoryError, setCompletionHistoryError] = useState<string | null>(null)
   const [view, setView] = useState<AppView>("bulk")
   const [settingsUi, setSettingsUi] = useState<SettingsUiState>({
@@ -298,9 +299,16 @@ export function ProductApp({ scenario }: ProductAppProps) {
 
   async function clearCompletionHistory() {
     if (api.clearCompletionHistory === undefined) return
-    const nextSnapshot = await api.clearCompletionHistory()
-    setCompletionHistoryError(null)
-    setSettingsUi((current) => ({ ...current, snapshot: nextSnapshot }))
+    try {
+      const nextSnapshot = await api.clearCompletionHistory()
+      setCompletionHistoryError(null)
+      setSettingsUi((current) => ({ ...current, snapshot: nextSnapshot }))
+    } catch (error) {
+      setCompletionHistoryError(
+        "완료 내역을 초기화하지 못했습니다. 작업이 끝난 뒤 다시 시도하세요.",
+      )
+      throw error
+    }
   }
 
   async function saveMappingAndRerun(
@@ -312,6 +320,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
   ) {
     if (api.saveProductMapping === undefined || mappingSaving) return
     setMappingSaving(true)
+    setMappingSaveError(null)
     try {
       const nextSnapshot = await api.saveProductMapping({
         label: { partName: mapping.partName, species: mapping.species },
@@ -319,6 +328,8 @@ export function ProductApp({ scenario }: ProductAppProps) {
       })
       setSettingsUi((current) => ({ ...current, snapshot: nextSnapshot }))
       await runValidation()
+    } catch {
+      setMappingSaveError("상품 연결 규칙을 저장하지 못했습니다. 다시 선택하세요.")
     } finally {
       setMappingSaving(false)
     }
@@ -420,8 +431,12 @@ export function ProductApp({ scenario }: ProductAppProps) {
       )}
       {result?.kind === "mapping_required" && result.mappings[0] !== undefined ? (
         <ProductMappingDialog
+          error={mappingSaveError}
           mapping={result.mappings[0]}
-          onCancel={resetValidation}
+          onCancel={() => {
+            setMappingSaveError(null)
+            resetValidation()
+          }}
           onSelect={(candidate) => {
             const mapping = result.mappings[0]
             if (mapping !== undefined) void saveMappingAndRerun(mapping, candidate)

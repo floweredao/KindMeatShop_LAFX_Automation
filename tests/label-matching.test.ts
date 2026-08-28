@@ -281,6 +281,35 @@ describe("matchLabelsToInventory", () => {
     }
   })
 
+  test("australian_forequarter_rejects_exact_unapproved_pork_identity", async () => {
+    const root = await createTemporaryLabelFolder()
+    await writeFile(join(root, "호주 앞다리살500g.lafx"), makeLafxTestFixture("australian beef"))
+    const inventory = inventoryRows([
+      ["품목", "상품명", "원산지", "이력번호"],
+      ["수입 돼지고기", "호주 앞다리살", "미국산", "912345678901"],
+    ])
+
+    try {
+      const labels = await scanLabelFolder(root)
+      if (!labels.ok) throw new Error(JSON.stringify(labels.error))
+
+      const result = matchLabelsToInventory(labels.labels, inventory)
+
+      expect(result.ok).toBe(true)
+      if (result.ok) {
+        expect(result.matches).toEqual([])
+        expect(result.fallbackLabels).toEqual([
+          expect.objectContaining({
+            reason: "no_candidate",
+            relativePath: "호주 앞다리살500g.lafx",
+          }),
+        ])
+      }
+    } finally {
+      await rm(root, { force: true, recursive: true })
+    }
+  })
+
   test("origin_multiple_candidates_require_a_persisted_product_identity", async () => {
     const root = await createTemporaryLabelFolder()
     await writeFile(join(root, "수입 스지500g.lafx"), makeLafxTestFixture("originless"))
@@ -352,6 +381,41 @@ describe("matchLabelsToInventory", () => {
         expect(String(refreshed.matches[0]?.inventory.historyNumber)).toBe("803003009999")
       }
       expect(JSON.stringify(binding)).not.toContain("historyNumber")
+    } finally {
+      await rm(root, { force: true, recursive: true })
+    }
+  })
+
+  test("missing_bound_identity_requires_reselection_even_with_one_candidate", async () => {
+    const root = await createTemporaryLabelFolder()
+    await writeFile(join(root, "수입 스지500g.lafx"), makeLafxTestFixture("originless"))
+    const binding = {
+      label: { partName: "수입 스지", species: "unknown" as const },
+      target: { category: "수입 소고기", origin: "미국산", productName: "스지" },
+    }
+
+    try {
+      const labels = await scanLabelFolder(root)
+      if (!labels.ok) throw new Error(JSON.stringify(labels.error))
+
+      const result = matchLabelsToInventory(
+        labels.labels,
+        inventoryRows([
+          ["품목", "상품명", "원산지", "이력번호"],
+          ["수입 소고기", "스지", "호주산", "801085300203"],
+        ]),
+        [binding],
+      )
+
+      expect(result.ok).toBe(true)
+      if (result.ok) {
+        expect(result.matches).toEqual([])
+        expect(result.mappingRequired).toEqual([
+          expect.objectContaining({
+            candidates: [{ category: "수입 소고기", origin: "호주산", productName: "스지" }],
+          }),
+        ])
+      }
     } finally {
       await rm(root, { force: true, recursive: true })
     }

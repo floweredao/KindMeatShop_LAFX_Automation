@@ -3,7 +3,7 @@ import { access, mkdir, open, rename, rm } from "node:fs/promises"
 import path from "node:path"
 import { z } from "zod"
 import { readRegularFileWithinLimit } from "../../../src/bounded-file-read.ts"
-import type { ProductMappingBinding } from "../../../src/product-mapping.ts"
+import { type ProductMappingBinding, productMappingLabelKey } from "../../../src/product-mapping.ts"
 import type { DesktopValidationResult } from "./contracts.ts"
 
 const maximumStateFileBytes = 64 * 1024 * 1024
@@ -88,16 +88,14 @@ export type AppStateStore = {
   readonly appendCompletion: (entry: unknown) => Promise<PersistedAppState>
   readonly clearCompletionHistory: () => Promise<PersistedAppState>
   readonly read: () => Promise<PersistedAppState>
-  readonly relocateCompletionOutputs: (archivePath: string) => Promise<PersistedAppState>
+  readonly relocateCompletionOutputs: (
+    moves: readonly { readonly fromPath: string; readonly toPath: string }[],
+  ) => Promise<PersistedAppState>
   readonly upsertMapping: (binding: unknown) => Promise<PersistedAppState>
 }
 
 const stateTransactions = new Map<string, Promise<void>>()
 const emptyState: PersistedAppState = { completionHistory: [], mappings: [], version: 1 }
-
-function mappingKey(binding: ProductMappingBinding): string {
-  return `${binding.label.species}\u0000${binding.label.partName.normalize("NFKC").trim()}`
-}
 
 export function createAppStateStore(statePath: string): AppStateStore {
   const read = () => withTransaction(statePath, () => readState(statePath))
@@ -117,18 +115,20 @@ export function createAppStateStore(statePath: string): AppStateStore {
     },
     clearCompletionHistory: () => update((state) => ({ ...state, completionHistory: [] })),
     read,
-    relocateCompletionOutputs: (archivePath) =>
+    relocateCompletionOutputs: (moves) =>
       withTransaction(statePath, async () => {
         const state = await readState(statePath)
+        const destinations = new Map(moves.map((move) => [pathKey(move.fromPath), move.toPath]))
         const completionHistory = await Promise.all(
           state.completionHistory.map(async (entry) => {
             const outputPath = entry.result.outputPath
             if (outputPath === null) return entry
-            const relocated = path.join(archivePath, path.basename(outputPath))
+            const relocated = destinations.get(pathKey(outputPath))
+            if (relocated === undefined) return entry
             if (!(await exists(relocated))) return entry
             return {
               ...entry,
-              archivedPath: archivePath,
+              archivedPath: path.dirname(relocated),
               result: { ...entry.result, outputPath: relocated },
             }
           }),
@@ -142,12 +142,19 @@ export function createAppStateStore(statePath: string): AppStateStore {
       return update((state) => ({
         ...state,
         mappings: [
-          ...state.mappings.filter((item) => mappingKey(item) !== mappingKey(parsed)),
+          ...state.mappings.filter(
+            (item) => productMappingLabelKey(item.label) !== productMappingLabelKey(parsed.label),
+          ),
           parsed,
         ],
       }))
     },
   }
+}
+
+function pathKey(value: string): string {
+  const normalized = path.normalize(path.resolve(value))
+  return process.platform === "win32" ? normalized.toLocaleLowerCase("en-US") : normalized
 }
 
 async function readState(statePath: string): Promise<PersistedAppState> {
@@ -168,28 +175,37 @@ async function persistState(statePath: string, state: PersistedAppState): Promis
   await restoreBackup(statePath)
   const bytes = Buffer.from(`${JSON.stringify(state, null, 2)}\n`)
   if (bytes.byteLength > maximumStateFileBytes) throw new Error("App state size limit exceeded")
-  const temporary = await open(temporaryPath, "wx", 0o600)
   try {
-    await temporary.writeFile(bytes)
-    await temporary.sync()
-  } finally {
-    await temporary.close()
-  }
-  await rm(backupPath, { force: true })
-  let moved = false
-  try {
-    await rename(statePath, backupPath)
-    moved = true
+    const temporary = await open(temporaryPath, "wx", 0o600)
+    try {
+      await temporary.writeFile(bytes)
+      await temporary.sync()
+    } finally {
+      await temporary.close()
+    }
+    await rm(backupPath, { force: true })
+    let moved = false
+    try {
+      await rename(statePath, backupPath)
+      moved = true
+    } catch (error) {
+      if (!isMissing(error)) throw error
+    }
+    try {
+      await rename(temporaryPath, statePath)
+    } catch (error) {
+      if (moved) await rename(backupPath, statePath)
+      throw error
+    }
+    await syncDirectory(directory)
+    if (moved) {
+      await rm(backupPath, { force: true })
+      await syncDirectory(directory)
+    }
   } catch (error) {
-    if (!isMissing(error)) throw error
-  }
-  try {
-    await rename(temporaryPath, statePath)
-  } catch (error) {
-    if (moved) await rename(backupPath, statePath)
+    await rm(temporaryPath, { force: true })
     throw error
   }
-  await rm(backupPath, { force: true })
 }
 
 async function restoreBackup(statePath: string): Promise<void> {
@@ -210,6 +226,26 @@ function exists(filePath: string): Promise<boolean> {
 
 function isMissing(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT"
+}
+
+async function syncDirectory(directory: string): Promise<void> {
+  try {
+    const handle = await open(directory, "r")
+    try {
+      await handle.sync()
+    } finally {
+      await handle.close()
+    }
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      "code" in error &&
+      (error.code === "EINVAL" || error.code === "EISDIR" || error.code === "EPERM")
+    ) {
+      return
+    }
+    throw error
+  }
 }
 
 async function withTransaction<Result>(

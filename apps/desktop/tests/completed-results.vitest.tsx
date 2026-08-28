@@ -54,6 +54,24 @@ function createPendingApi(runValidation: KindMeatDesktopApi["runValidation"]): K
 }
 
 describe("completed work results", () => {
+  test("shows_history_persistence_warning_in_the_visible_summary", async () => {
+    const user = userEvent.setup()
+    const api = createPendingApi(
+      vi.fn(async () => ({
+        ...completedResult,
+        historyPersistenceWarning: "라벨 수정은 완료했지만 완료 내역을 저장하지 못했습니다.",
+      })),
+    )
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+    await screen.findByRole("heading", { name: "전체 라벨 수정" })
+
+    await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("완료 내역이 저장되지 않았습니다")
+    expect(screen.getByRole("alert")).toHaveTextContent("완료 내역을 저장하지 못했습니다")
+  })
+
   test("shows_all_excluded_runs_as_an_error_instead_of_green_success", async () => {
     const user = userEvent.setup()
     const allExcludedResult: DesktopValidationResult = {
@@ -79,6 +97,28 @@ describe("completed work results", () => {
     expect(await screen.findByRole("status", { name: "수정된 라벨 없음" })).toBeVisible()
     expect(screen.getByRole("alert")).toHaveTextContent("모든 라벨이 제외되었습니다")
     expect(screen.getByRole("alert")).toHaveTextContent("앞다리살500g.lafx")
+  })
+
+  test("shows_operator_excluded_all_run_as_no_output_instead_of_green_success", async () => {
+    const user = userEvent.setup()
+    const api = createPendingApi(
+      vi.fn(async () => ({
+        ...completedResult,
+        editedCount: 0,
+        failedFiles: [],
+        historySources: [],
+        modifiedFiles: [],
+        outputPath: null,
+      })),
+    )
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+    await screen.findByRole("heading", { name: "전체 라벨 수정" })
+
+    await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
+
+    expect(await screen.findByRole("status", { name: "수정된 라벨 없음" })).toBeVisible()
+    expect(screen.getByRole("alert")).toHaveTextContent("선택한 범위에 수정할 라벨이 없어")
   })
 
   test("surfaces_replacement_timing_in_the_visible_work_summary", async () => {
@@ -209,6 +249,33 @@ describe("completed work results", () => {
     expect(dialog).not.toBeVisible()
   })
 
+  test("names_mtrace_for_unregistered_domestic_history", async () => {
+    const user = userEvent.setup()
+    const api = createPendingApi(
+      vi.fn(async () => ({
+        ...completedResult,
+        editedCount: 0,
+        failedFiles: [
+          {
+            provider: "mtrace_domestic" as const,
+            reason: "history_number_not_registered" as const,
+            relativePath: "돼지고기/냉장/앞다리살500g.lafx",
+          },
+        ],
+        historySources: [],
+        modifiedFiles: [],
+        outputPath: null,
+      })),
+    )
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+    await screen.findByRole("heading", { name: "전체 라벨 수정" })
+    await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
+    await user.click(await screen.findByRole("button", { name: "상세 보기" }))
+
+    expect(screen.getByText("Mtrace에 등록되지 않은 이력번호입니다")).toBeVisible()
+  })
+
   test("persists_completion_history_and_clears_only_after_warning_confirmation", async () => {
     const user = userEvent.setup()
     const entry = {
@@ -248,5 +315,37 @@ describe("completed work results", () => {
     await user.click(screen.getByRole("button", { name: "완료 내역 모두 삭제" }))
     expect(clearCompletionHistory).toHaveBeenCalledOnce()
     expect(await screen.findByText("저장된 완료 내역이 없습니다.")).toBeVisible()
+  })
+
+  test("reports_history_clear_failure_without_losing_the_visible_history", async () => {
+    const user = userEvent.setup()
+    const snapshotWithHistory: DesktopSnapshot = {
+      ...configuredSnapshot,
+      completionHistory: [
+        {
+          archivedPath: null,
+          completedAt: "2026-08-28T12:00:00.000Z",
+          id: "11111111-1111-4111-8111-111111111111",
+          mode: "bulk",
+          result: completedResult,
+        },
+      ],
+    }
+    const api: KindMeatDesktopApi = {
+      ...createPendingApi(vi.fn(async () => completedResult)),
+      clearCompletionHistory: vi.fn(async () => {
+        throw new Error("validation in progress")
+      }),
+      getSnapshot: async () => snapshotWithHistory,
+    }
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+    expect(await screen.findByText("총 1건")).toBeVisible()
+
+    await user.click(screen.getByRole("button", { name: "완료 내역 초기화" }))
+    await user.click(screen.getByRole("button", { name: "완료 내역 모두 삭제" }))
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("완료 내역을 초기화하지 못했습니다")
+    expect(screen.getByText("총 1건")).toBeVisible()
   })
 })

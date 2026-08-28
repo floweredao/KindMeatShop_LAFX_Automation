@@ -21,8 +21,8 @@ LAFX editing, source revalidation, and transactional publication. No Electron or
 
 ## PIPELINE
 
-`scanLabelFolder` → `selectValidationLabels` → split exact `냉장` paths from standard labels
-→ read/hash workbook → match labels → lookup unique history numbers → classify expiry
+`scanLabelFolder` → `selectValidationLabels` → read/hash workbook → match every label XLSX-first
+→ resolve embedded fallback and exact `냉장` policy → lookup routed unique history numbers → classify expiry
 → build patches → re-hash workbook and rescan labels → prepare/audit copies → publish.
 
 `runValidationSession` is the orchestration boundary. Keep parsing, policy, binary editing,

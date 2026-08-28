@@ -124,6 +124,40 @@ describe("runDesktopValidation", () => {
     })
   })
 
+  it("serializes_replacement_notices_without_internal_source_row", async () => {
+    fixture = await createSessionFixture(
+      [["돼지고기", "항정살", "국내산", "915047900063"]],
+      ["항정살500g.lafx"],
+    )
+
+    const result = await runDesktopValidation(
+      {
+        archiveDirectory: join(fixture.root, "archive"),
+        inventoryWorkbook: fixture.inventoryWorkbook,
+        labelFolder: fixture.labelFolder,
+        meatWatchSystemId: "qa-local",
+        openAtLogin: false,
+        outputDirectory: fixture.outputDirectory,
+      },
+      {
+        excludedLabelPaths: [],
+        listedLabelFolder: fixture.labelFolder,
+        listedLabelPaths: ["항정살500g.lafx"],
+        mode: "bulk",
+      },
+      {
+        manufacturingDate: Temporal.PlainDate.from("2026-07-30"),
+        meatWatch: createFixtureGateway({ "915047900063": "2024-10-30" }).gateway,
+        sessionId: "desktop-warning",
+      },
+    )
+
+    expect(result.kind).toBe("completed")
+    if (result.kind !== "completed") return
+    expect(result.replacementList).toHaveLength(1)
+    expect(Object.hasOwn(result.replacementList[0] ?? {}, "sourceRow")).toBe(false)
+  })
+
   it("names_the_matched_label_when_safe_edit_targets_are_missing", async () => {
     fixture = await createSessionFixture(
       [["돼지고기", "항정살", "국내산", "915047900063"]],

@@ -7,7 +7,11 @@ import type { HistoryNumber } from "./inventory-table.ts"
 import type { LabelFile } from "./label-inventory.ts"
 import type { LabelMatchError } from "./label-matching.ts"
 import { matchLabelsToInventory } from "./label-matching.ts"
-import type { SlaughterPeriod } from "./meatwatch-gateway.ts"
+import type {
+  MeatWatchBlockedReason,
+  MeatWatchLookupError,
+  SlaughterPeriod,
+} from "./meatwatch-gateway.ts"
 import type { ProductMappingBinding } from "./product-mapping.ts"
 import type { InventoryWorkbookError } from "./xlsx-reader.ts"
 import { readInventoryWorkbook } from "./xlsx-reader.ts"
@@ -61,6 +65,8 @@ export type SlaughterPeriodLookupResult =
       readonly ok: false
     }
 
+const maximumLookupDurationMs = 60_000
+
 export async function lookupSlaughterPeriods(
   historyNumbers: readonly HistoryNumber[],
   historyGateway: RoutedHistoryGateway,
@@ -88,17 +94,56 @@ export async function lookupSlaughterPeriods(
   const periods = new Map<string, SlaughterPeriod>()
   const failedHistoryNumbers = new Set<string>()
   const unknownHistoryNumbers = new Set<string>()
+  const lookupDeadline = Date.now() + maximumLookupDurationMs
   for (const [historyNumberText, historyNumber] of uniqueHistoryNumbers) {
+    if (Date.now() >= lookupDeadline) {
+      return {
+        error: {
+          failures: [
+            {
+              provider: historyProviders.get(historyNumberText) ?? "meatwatch_import",
+              reason: "timeout",
+            },
+          ],
+          ok: false,
+        },
+        ok: false,
+      }
+    }
     const lookup = await historyGateway.lookupSlaughterPeriod(historyNumber)
     if (!lookup.ok) {
       if (lookup.error.kind === "unknown_record") {
         unknownHistoryNumbers.add(historyNumberText)
         continue
       }
-      failedHistoryNumbers.add(historyNumberText)
-      continue
+      return {
+        error: {
+          failures: [
+            {
+              provider: historyProviders.get(historyNumberText) ?? "meatwatch_import",
+              reason: lookupFailureReason(lookup.error),
+            },
+          ],
+          ok: false,
+        },
+        ok: false,
+      }
     }
     periods.set(historyNumberText, lookup.slaughterPeriod)
   }
   return { failedHistoryNumbers, historyProviders, ok: true, periods, unknownHistoryNumbers }
+}
+
+function lookupFailureReason(error: MeatWatchLookupError): MeatWatchBlockedReason {
+  switch (error.kind) {
+    case "unavailable":
+      return error.reason
+    case "malformed_response":
+    case "network_failure":
+    case "timeout":
+      return error.kind
+    case "unsupported_domestic_record":
+    case "unknown_record":
+      return "contract_unverified"
+  }
 }

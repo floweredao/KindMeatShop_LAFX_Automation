@@ -58,7 +58,7 @@ export function ValidationView({
   const validationRunning = actionState === "loading"
   const completed = result?.kind === "completed" ? result : null
   const allExcluded =
-    completed !== null && completed.editedCount === 0 && completed.failedFiles.length > 0
+    completed !== null && completed.editedCount === 0 && completed.outputPath === null
   const replacementWarning =
     completed !== null && !allExcluded && completed.replacementList.length > 0
   const actionDisabled = completed !== null || !coreReady || !individualReady || !listReady
@@ -97,6 +97,7 @@ export function ValidationView({
       <div className="validation-page-layout">
         <section className="validation-workbench" aria-labelledby="validation-workbench-title">
           <CompletionHistory
+            clearDisabled={validationRunning}
             entries={completionHistory}
             error={completionHistoryError}
             onClear={onClearHistory}
@@ -171,7 +172,9 @@ export function ValidationView({
                   </strong>
                   <small>
                     {allExcluded
-                      ? "모든 라벨이 제외되었습니다. 위 작업 요약에서 대상과 상세 이유를 확인하세요."
+                      ? completed.failedFiles.length > 0
+                        ? "모든 라벨이 제외되었습니다. 위 작업 요약에서 대상과 상세 이유를 확인하세요."
+                        : "선택한 범위에 수정할 라벨이 없어 출력 파일을 만들지 않았습니다."
                       : replacementWarning
                         ? "위 작업 요약에서 이력번호별 남은 기간을 확인하세요."
                         : "전체 수정 내역은 다른 탭에서도 그대로 확인할 수 있습니다."}

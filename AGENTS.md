@@ -86,7 +86,8 @@ components (20 named component exports).
 
 - LAFX writes are span-limited and followed by a byte-preservation audit outside approved fields.
 - Output publication uses temporary directories, source revalidation, atomic swap, archive, and rollback.
-- An exact `냉장` path segment selects date-only processing without XLSX/MeatWatch lookup.
+- An exact `냉장` path segment selects the six-day expiry policy; history still resolves XLSX-first
+  and must pass its routed MeatWatch or Mtrace lookup.
 - Legacy label headings and safe product aliases are explicit allowlists; fuzzy fallback stays blocked.
 - UI safety states use icon, text, and explanation together; color is never the sole signal.
 

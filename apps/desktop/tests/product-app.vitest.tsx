@@ -423,6 +423,52 @@ describe("ProductApp", () => {
     expect(await screen.findByRole("status", { name: "라벨 수정 완료" })).toBeVisible()
   })
 
+  test("mapping_save_failure_stays_in_dialog_with_recovery_guidance", async () => {
+    const user = userEvent.setup()
+    const snapshot: DesktopSnapshot = {
+      connection: { kind: "connected" },
+      settings: {
+        archiveDirectory: "C:\\KindMeat\\Archive",
+        inventoryWorkbook: "C:\\KindMeat\\inventory.xlsx",
+        labelFolder: "C:\\KindMeat\\Labels",
+        meatWatchSystemId: "shop2000",
+        openAtLogin: false,
+        outputDirectory: "C:\\KindMeat\\Output",
+      },
+    }
+    const mappingRequired = {
+      kind: "mapping_required" as const,
+      mappings: [
+        {
+          candidates: [{ category: "수입 소고기", origin: "미국산", productName: "스지" }],
+          partName: "수입 스지",
+          relativePath: "수입 스지500g.lafx",
+          species: "unknown" as const,
+        },
+      ],
+    }
+    const api: KindMeatDesktopApi = {
+      ...createDesktopApi(snapshot),
+      runValidation: vi.fn(async () => mappingRequired),
+      saveProductMapping: vi.fn(async () => {
+        throw new Error("disk full")
+      }),
+    }
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+
+    await screen.findByRole("heading", { name: "전체 라벨 수정" })
+    await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
+    await user.click(await screen.findByRole("button", { name: "미국산 스지 선택" }))
+
+    const dialog = screen.getByRole("dialog", { name: "상품 연결 확인" })
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      "상품 연결 규칙을 저장하지 못했습니다",
+    )
+    expect(within(dialog).getByRole("button", { name: "미국산 스지 선택" })).toBeEnabled()
+    expect(api.runValidation).toHaveBeenCalledTimes(1)
+  })
+
   test("keeps_execution_available_while_connection_advice_is_pending", async () => {
     const snapshot: DesktopSnapshot = {
       connection: { kind: "checking" },
