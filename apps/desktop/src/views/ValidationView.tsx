@@ -1,4 +1,4 @@
-import { CircleCheck, Columns2 } from "lucide-react"
+import { CircleCheck } from "lucide-react"
 import { isColdStorageLabelPath } from "../../../../src/label-processing-policy.ts"
 import type {
   DesktopConnection,
@@ -23,16 +23,10 @@ type ValidationViewProps = {
   readonly labelList: ExclusionLabelListState
   readonly mode: ValidationMode
   readonly onChooseIndividualLabel: () => void
-  readonly onOpenSplitLabelFolders: () => void
   readonly onRun: () => void
   readonly onStartNewRun: () => void
   readonly result: DesktopValidationResult | null
   readonly settings: DesktopSettings
-  readonly splitFolderFeedback: {
-    readonly message: string
-    readonly tone: "error" | "success"
-  } | null
-  readonly splitFoldersOpening: boolean
 }
 
 function connectionMode(connection: DesktopConnection) {
@@ -48,13 +42,10 @@ export function ValidationView({
   labelList,
   mode,
   onChooseIndividualLabel,
-  onOpenSplitLabelFolders,
   onRun,
   onStartNewRun,
   result,
   settings,
-  splitFolderFeedback,
-  splitFoldersOpening,
 }: ValidationViewProps) {
   const connected = connection.kind === "connected"
   const archiveReady = settings.archiveDirectory.trim() !== ""
@@ -77,6 +68,17 @@ export function ValidationView({
   const actionDisabled =
     completed !== null || !coreReady || !individualReady || !standardSourcesReady || !listReady
   const pathState = completed === null ? "selected" : "ready"
+  const actionGuidance = completed
+    ? "완료 내역은 새 라벨 수정을 시작할 때까지 유지됩니다."
+    : actionDisabled
+      ? archiveReady
+        ? "설정에서 필수 폴더와 수정 범위에 필요한 항목을 준비하세요."
+        : "설정에서 아카이브 폴더를 선택하세요."
+      : connected
+        ? mode === "individual"
+          ? "선택한 라벨 하나만 새 파일로 만듭니다."
+          : null
+        : "API 연결은 실행할 때 다시 확인합니다. 확인되지 않으면 원본을 바꾸지 않고 중단합니다."
 
   return (
     <section className="product-page">
@@ -99,6 +101,23 @@ export function ValidationView({
 
       <div className="validation-page-layout">
         <section className="validation-workbench" aria-labelledby="validation-workbench-title">
+          <div className="validation-results">
+            {completed ? (
+              <CompletedResults result={completed} />
+            ) : (
+              <section aria-label="이번 작업 결과" className="completed-results" data-empty="true">
+                <section className="work-summary" aria-labelledby="work-summary-title">
+                  <header className="work-summary-header">
+                    <div>
+                      <h2 id="work-summary-title">이번 작업 요약</h2>
+                      <p>수정을 시작하면 이곳에 처리 결과와 파일별 내역이 표시됩니다.</p>
+                    </div>
+                  </header>
+                </section>
+              </section>
+            )}
+          </div>
+
           <header className="validation-workbench-header">
             <h2 id="validation-workbench-title">수정 범위와 준비 상태</h2>
           </header>
@@ -117,33 +136,25 @@ export function ValidationView({
 
           <div className="validation-action">
             {completed ? (
-              <div aria-label="수정 완료" className="completion-summary" role="status">
-                <CircleCheck aria-hidden="true" />
-                <span>
-                  <strong>수정 완료</strong>
-                  <small>선택한 라벨의 수정 결과를 만들었습니다.</small>
-                </span>
-              </div>
+              <button className="primary-action" onClick={onStartNewRun} type="button">
+                새 라벨 수정 시작
+              </button>
             ) : (
               <PrimaryActionButton disabled={actionDisabled} onClick={onRun} state={actionState} />
             )}
-            <p className="action-guidance">
-              {completed
-                ? "결과를 확인한 뒤 새 검증 시작을 누르면 다음 작업을 준비할 수 있습니다."
-                : actionDisabled
-                  ? archiveReady
-                    ? "설정에서 필수 폴더와 수정 범위에 필요한 항목을 준비하세요."
-                    : "설정에서 아카이브 폴더를 선택하세요."
-                  : connected
-                    ? mode === "individual"
-                      ? "선택한 라벨 하나만 새 파일로 만듭니다."
-                      : "준비가 끝났습니다. 버튼을 눌러 수정을 시작하세요."
-                    : "API 연결은 실행할 때 다시 확인합니다. 확인되지 않으면 원본을 바꾸지 않고 중단합니다."}
-            </p>
+            {actionGuidance === null ? null : <p className="action-guidance">{actionGuidance}</p>}
           </div>
 
           <div className="validation-command">
-            {completed ? null : connected ? (
+            {completed ? (
+              <div aria-label="라벨 수정 완료" className="completion-summary" role="status">
+                <CircleCheck aria-hidden="true" />
+                <span>
+                  <strong>라벨 수정 완료</strong>
+                  <small>전체 수정 내역은 다른 탭에서도 그대로 확인할 수 있습니다.</small>
+                </span>
+              </div>
+            ) : connected ? (
               <ConnectionBanner mode={connectionMode(connection)} />
             ) : (
               <InlineAlert tone="info">
@@ -178,47 +189,6 @@ export function ValidationView({
             {result?.kind === "blocked" ? (
               <InlineAlert tone="error">{result.message}</InlineAlert>
             ) : null}
-          </div>
-
-          <div className="validation-results">
-            {completed ? (
-              <>
-                <CompletedResults result={completed} />
-                <fieldset className="validation-result-actions">
-                  <legend className="sr-only">수정 완료 후 작업</legend>
-                  <button className="secondary-button" onClick={onStartNewRun} type="button">
-                    새 검증 시작
-                  </button>
-                  <button
-                    className="secondary-button split-folder-button"
-                    disabled={
-                      (completed.outputPath?.trim().length ?? 0) === 0 || splitFoldersOpening
-                    }
-                    onClick={onOpenSplitLabelFolders}
-                    type="button"
-                  >
-                    <Columns2 aria-hidden="true" />
-                    {splitFoldersOpening ? "폴더 여는 중" : "소고기·돼지고기 폴더 나란히 열기"}
-                  </button>
-                  {splitFolderFeedback ? (
-                    <InlineAlert tone={splitFolderFeedback.tone}>
-                      {splitFolderFeedback.message}
-                    </InlineAlert>
-                  ) : null}
-                </fieldset>
-              </>
-            ) : (
-              <section aria-label="이번 작업 결과" className="completed-results" data-empty="true">
-                <section className="work-summary" aria-labelledby="work-summary-title">
-                  <header className="work-summary-header">
-                    <div>
-                      <h2 id="work-summary-title">이번 작업 요약</h2>
-                      <p>수정을 시작하면 이곳에 처리 결과와 파일별 내역이 표시됩니다.</p>
-                    </div>
-                  </header>
-                </section>
-              </section>
-            )}
           </div>
         </section>
       </div>

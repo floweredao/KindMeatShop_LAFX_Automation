@@ -1,4 +1,4 @@
-import { Files, FileText, Settings } from "lucide-react"
+import { Columns2, Files, FileText, Settings } from "lucide-react"
 import type { ReactNode } from "react"
 
 export type AppView = "bulk" | "individual" | "settings"
@@ -8,6 +8,17 @@ type AppShellProps = {
   readonly children: ReactNode
   readonly disabledViews?: readonly AppView[]
   readonly onNavigate?: (view: AppView) => void
+  readonly splitFolderAction?:
+    | {
+        readonly disabled: boolean
+        readonly feedback: {
+          readonly message: string
+          readonly tone: "error" | "success"
+        } | null
+        readonly onOpen: () => void
+        readonly opening: boolean
+      }
+    | undefined
   readonly status?: "api_required" | "connected" | "settings_required"
 }
 
@@ -22,6 +33,7 @@ export function AppShell({
   children,
   disabledViews = [],
   onNavigate,
+  splitFolderAction,
   status = "api_required",
 }: AppShellProps) {
   const footerCopy = statusCopy[status]
@@ -72,20 +84,46 @@ export function AppShell({
             <span>설정</span>
           </button>
         </nav>
-        <div className="nav-footer" data-status={status}>
-          <span className="connection-dot" aria-hidden="true" />
-          <span>
-            <strong>{footerCopy.title}</strong>
-            <small>
-              {status === "api_required" ? (
-                <>
-                  MeatWatch 설정 <span className="semantic-nowrap">확인 필요</span>
-                </>
-              ) : (
-                footerCopy.detail
+        <div className="nav-bottom">
+          {splitFolderAction === undefined ? null : (
+            <>
+              <button
+                className="secondary-button split-folder-button nav-split-folder"
+                disabled={splitFolderAction.disabled}
+                onClick={splitFolderAction.onOpen}
+                type="button"
+              >
+                <Columns2 aria-hidden="true" />
+                <span>
+                  {splitFolderAction.opening ? "폴더 여는 중" : "소고기·돼지고기 폴더 나란히 열기"}
+                </span>
+              </button>
+              {splitFolderAction.feedback === null ? null : (
+                <p
+                  className="nav-split-folder-feedback"
+                  data-tone={splitFolderAction.feedback.tone}
+                  role="status"
+                >
+                  {splitFolderAction.feedback.message}
+                </p>
               )}
-            </small>
-          </span>
+            </>
+          )}
+          <div className="nav-footer" data-status={status}>
+            <span className="connection-dot" aria-hidden="true" />
+            <span>
+              <strong>{footerCopy.title}</strong>
+              <small>
+                {status === "api_required" ? (
+                  <>
+                    MeatWatch 설정 <span className="semantic-nowrap">확인 필요</span>
+                  </>
+                ) : (
+                  footerCopy.detail
+                )}
+              </small>
+            </span>
+          </div>
         </div>
       </aside>
       <main id="main-content" className="main-content" tabIndex={-1}>

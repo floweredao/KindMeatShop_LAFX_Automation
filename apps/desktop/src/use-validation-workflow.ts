@@ -81,8 +81,6 @@ export function useValidationWorkflow({ api, initialResult, snapshot }: Validati
       const selectedPath = await api.chooseIndividualLabel()
       if (selectedPath !== null) {
         setScope((current) => ({ ...current, individualLabelPath: selectedPath }))
-        setResult(null)
-        setActionState("idle")
       }
     } catch {
       setResult({
@@ -142,7 +140,6 @@ export function useValidationWorkflow({ api, initialResult, snapshot }: Validati
     changeValidationMode: (mode: ValidationMode) => {
       if (validationRunning) return
       setScope((current) => ({ ...current, mode }))
-      resetValidation()
     },
     chooseIndividualLabel,
     excludedLabelPaths: scope.excludedLabelPaths,
@@ -150,7 +147,6 @@ export function useValidationWorkflow({ api, initialResult, snapshot }: Validati
     labelList: scope.labelList,
     reloadLabelList: () => {
       if (validationRunning) return
-      resetValidation()
       void loadLabelFiles()
     },
     resetValidation,
@@ -168,7 +164,6 @@ export function useValidationWorkflow({ api, initialResult, snapshot }: Validati
           ]),
         ],
       }))
-      resetValidation()
     },
     setValidationFailure,
     removeExcludedLabel: (relativePath: string) => {
@@ -179,7 +174,6 @@ export function useValidationWorkflow({ api, initialResult, snapshot }: Validati
           (candidate) => candidate !== relativePath,
         ),
       }))
-      resetValidation()
     },
     validationMode: scope.mode,
     validationRunning,

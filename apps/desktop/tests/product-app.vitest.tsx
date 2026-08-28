@@ -354,13 +354,13 @@ describe("ProductApp", () => {
       .closest<HTMLElement>(".work-summary")
     if (summary === null) throw new Error("Expected work summary section")
     expect(within(summary).getAllByRole("listitem")[0]).toHaveTextContent("이력번호·날짜 수정 3")
-    expect(screen.getByRole("status", { name: "수정 완료" })).toBeVisible()
+    expect(screen.getByRole("status", { name: "라벨 수정 완료" })).toBeVisible()
     expect(screen.queryByRole("button", { name: "수정을 마쳤습니다" })).toBeNull()
     expect(screen.getByText("수정을 마쳤습니다.", { selector: ".sr-only" })).toHaveAttribute(
       "role",
       "status",
     )
-    await user.click(screen.getByRole("button", { name: "새 검증 시작" }))
+    await user.click(screen.getByRole("button", { name: "새 라벨 수정 시작" }))
     expect(screen.getByRole("button", { name: "라벨 검증 및 수정" })).toBeEnabled()
     expect(screen.getByRole("heading", { name: "이번 작업 요약" })).toBeVisible()
   })
@@ -905,6 +905,8 @@ describe("ProductApp", () => {
 
     expect(screen.getByText("소고기와 돼지고기 폴더를 모두 찾을 수 없습니다.")).toBeVisible()
     await user.click(screen.getByRole("button", { name: "개별 라벨 수정" }))
+    expect(screen.getByText("소고기와 돼지고기 폴더를 모두 찾을 수 없습니다.")).toBeVisible()
+    await user.click(screen.getByRole("button", { name: "새 라벨 수정 시작" }))
     expect(
       screen.queryByText("소고기와 돼지고기 폴더를 모두 찾을 수 없습니다."),
     ).not.toBeInTheDocument()

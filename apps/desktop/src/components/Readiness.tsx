@@ -1,4 +1,4 @@
-import { CheckCircle2, Circle, CircleAlert, FileSpreadsheet, FolderOpen, Radio } from "lucide-react"
+import { CheckCircle2, CircleAlert, FileSpreadsheet, FolderOpen, Radio } from "lucide-react"
 import type { ReactNode } from "react"
 import { formatDisplayPath } from "../display-path.ts"
 
@@ -20,19 +20,14 @@ function ReadinessIcon({ kind }: { readonly kind: ReadinessStepProps["kind"] }) 
 }
 
 export function ReadinessStep({ detail, kind, label, state }: ReadinessStepProps) {
-  const StateIcon =
-    state === "ready"
-      ? CheckCircle2
-      : state === "selected" || state === "optional"
-        ? Circle
-        : CircleAlert
+  const StateIcon = state === "ready" || state === "selected" ? CheckCircle2 : CircleAlert
   const stateLabel =
     state === "ready"
       ? kind === "api"
         ? "연결됨"
         : "검사 완료"
       : state === "selected"
-        ? "선택됨"
+        ? "선택 완료"
         : state === "optional"
           ? "필요 시 조회"
           : state === "required"
@@ -45,12 +40,17 @@ export function ReadinessStep({ detail, kind, label, state }: ReadinessStepProps
         <ReadinessIcon kind={kind} />
       </span>
       <span className="readiness-copy">
-        <strong>{label}</strong>
+        <span className="readiness-copy-heading">
+          <strong>{label}</strong>
+          <span
+            className="readiness-state"
+            data-icon={state === "ready" || state === "selected" ? "confirmed" : "attention"}
+          >
+            <StateIcon aria-hidden="true" />
+            {stateLabel}
+          </span>
+        </span>
         <small>{formatDisplayPath(detail)}</small>
-      </span>
-      <span className="readiness-state">
-        <StateIcon aria-hidden="true" />
-        {stateLabel}
       </span>
     </div>
   )

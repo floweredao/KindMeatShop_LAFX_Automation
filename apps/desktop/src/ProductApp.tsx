@@ -199,7 +199,6 @@ export function ProductApp({ scenario }: ProductAppProps) {
         snapshot: nextSnapshot,
       }))
       void checkConnection(nextSnapshot.settings.meatWatchSystemId, false)
-      resetValidation()
     } catch {
       setSettingsUi((current) => ({
         ...current,
@@ -294,6 +293,16 @@ export function ProductApp({ scenario }: ProductAppProps) {
             : []
       }
       onNavigate={navigate}
+      splitFolderAction={
+        result?.kind === "completed" && (result.outputPath?.trim().length ?? 0) > 0
+          ? {
+              disabled: splitFoldersOpening,
+              feedback: splitFolderFeedback,
+              onOpen: openSplitLabelFolders,
+              opening: splitFoldersOpening,
+            }
+          : undefined
+      }
       status={shellStatus}
     >
       {view === "bulk" || view === "individual" ? (
@@ -306,13 +315,10 @@ export function ProductApp({ scenario }: ProductAppProps) {
           labelList={labelList}
           mode={view}
           onChooseIndividualLabel={chooseIndividualLabel}
-          onOpenSplitLabelFolders={openSplitLabelFolders}
           onRun={runValidation}
           onStartNewRun={resetValidation}
           result={result}
           settings={snapshot.settings}
-          splitFolderFeedback={splitFolderFeedback}
-          splitFoldersOpening={splitFoldersOpening}
         />
       ) : (
         <SettingsView

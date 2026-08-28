@@ -94,9 +94,18 @@
     margin: auto;
   }
 
+  .nav-bottom {
+    grid-column: 1 / -1;
+    padding: 0 var(--space-3) var(--space-3);
+  }
+
+  .nav-split-folder {
+    justify-content: center;
+    text-align: center;
+  }
+
   .nav-footer {
     display: flex;
-    grid-column: 1 / -1;
     margin: 0;
     padding: var(--space-2) var(--space-4);
     border-top: 1px solid var(--border);
@@ -151,11 +160,7 @@
   .readiness-step {
     align-items: start;
     gap: var(--space-3);
-    grid-template-columns: 44px minmax(0, 1fr);
-  }
-
-  .readiness-state {
-    grid-column: 2;
+    grid-template-columns: 40px minmax(0, 1fr);
   }
 
   .notice-row {

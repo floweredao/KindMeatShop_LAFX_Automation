@@ -24,18 +24,10 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-.validation-results,
-.validation-result-actions {
+.validation-results {
   display: grid;
   min-width: 0;
   gap: var(--space-3);
-}
-
-.validation-result-actions {
-  padding: var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-surface);
-  background: var(--surface);
 }
 
 .completion-message {
@@ -175,12 +167,7 @@
 
 .validation-workbench .readiness-step {
   min-height: calc(var(--control-min) + var(--space-5));
-  grid-template-columns: 44px minmax(0, 1fr);
-}
-
-.validation-workbench .readiness-state {
-  grid-column: 2;
-  justify-self: start;
+  grid-template-columns: 40px minmax(0, 1fr);
 }
 
 .validation-workbench .readiness-steps {

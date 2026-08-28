@@ -124,6 +124,16 @@ describe("requested 0.5.0 corrections", () => {
       screen.queryByText("폴더를 확인한 뒤 수정 가능한 라벨을 모두 새 파일로 만듭니다."),
     ).not.toBeInTheDocument()
     expect(screen.queryByText(/MeatWatch API가 연결되었습니다/u)).not.toBeInTheDocument()
+    expect(
+      screen.queryByText("준비가 끝났습니다. 버튼을 눌러 수정을 시작하세요."),
+    ).not.toBeInTheDocument()
+    for (const step of readiness.querySelectorAll<HTMLElement>(".readiness-step")) {
+      const copyHeading = step.querySelector<HTMLElement>(".readiness-copy-heading")
+      const state = step.querySelector<HTMLElement>(".readiness-state")
+      expect(copyHeading).toContainElement(state)
+      expect(state).toHaveAttribute("data-icon", "confirmed")
+      expect(state).toHaveTextContent("선택 완료")
+    }
   })
 
   test("shows one divider and a full-width completed summary", async () => {
@@ -159,6 +169,12 @@ describe("requested 0.5.0 corrections", () => {
 
       await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
       await screen.findByRole("button", { name: "상세 보기" })
+      const summaryPosition =
+        screen
+          .getByRole("region", { name: "이번 작업 결과" })
+          .compareDocumentPosition(screen.getByRole("heading", { name: "수정 범위와 준비 상태" })) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+      expect(summaryPosition).toBeTruthy()
       expect(
         getComputedStyle(screen.getByRole("region", { name: "이번 작업 결과" })).overflowY,
       ).not.toBe("auto")
@@ -167,7 +183,7 @@ describe("requested 0.5.0 corrections", () => {
     }
   })
 
-  test("puts_rerun_and_split_folder_actions_outside_the_work_summary", async () => {
+  test("puts_the_new_run_action_in_the_workbench_and_split_folders_at_sidebar_bottom", async () => {
     const api = createApi()
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp scenario="notices" />)
@@ -175,17 +191,23 @@ describe("requested 0.5.0 corrections", () => {
     const summaryHeading = await screen.findByRole("heading", { name: "이번 작업 요약" })
     const summary = summaryHeading.closest<HTMLElement>(".work-summary")
     if (summary === null) throw new Error("Expected work summary")
-    expect(within(summary).queryByRole("button", { name: "새 검증 시작" })).toBeNull()
+    expect(within(summary).queryByRole("button", { name: "새 라벨 수정 시작" })).toBeNull()
     expect(
       within(summary).queryByRole("button", { name: "소고기·돼지고기 폴더 나란히 열기" }),
     ).toBeNull()
-    const resultActions = screen.getByRole("group", { name: "수정 완료 후 작업" })
-    expect(within(resultActions).getByRole("button", { name: "새 검증 시작" })).toBeVisible()
-    expect(
-      within(resultActions).getByRole("button", {
-        name: "소고기·돼지고기 폴더 나란히 열기",
-      }),
-    ).toBeVisible()
+    expect(screen.queryByRole("group", { name: "수정 완료 후 작업" })).toBeNull()
+    expect(screen.getByRole("status", { name: "라벨 수정 완료" })).toBeVisible()
+    expect(screen.getByRole("button", { name: "새 라벨 수정 시작" })).toBeVisible()
+    expect(screen.queryByRole("button", { name: "새 검증 시작" })).toBeNull()
+    const sidebar = screen.getByRole("complementary", { name: "주요 메뉴" })
+    const splitFolders = within(sidebar).getByRole("button", {
+      name: "소고기·돼지고기 폴더 나란히 열기",
+    })
+    const footer = sidebar.querySelector(".nav-footer")
+    if (footer === null) throw new Error("Expected sidebar footer")
+    expect(splitFolders.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
     const details = screen.getByRole("button", { name: "상세 보기" })
     expect(details).toBeVisible()
     await userEvent.setup().click(details)
@@ -193,6 +215,32 @@ describe("requested 0.5.0 corrections", () => {
     expect(
       screen.queryByText(/이력번호를 바꾸지 않고 날짜만 수정한 라벨 \d+개가 있습니다/u),
     ).not.toBeInTheDocument()
+  })
+
+  test("keeps_completed_history_across_tabs_until_a_new_run_is_started", async () => {
+    const user = userEvent.setup()
+    const api = createApi()
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+
+    await screen.findByRole("heading", { name: "전체 라벨 수정" })
+    await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
+    await screen.findByRole("status", { name: "라벨 수정 완료" })
+
+    await user.click(screen.getByRole("button", { name: "개별 라벨 수정" }))
+    expect(screen.getByRole("heading", { name: "이번 작업 요약" })).toBeVisible()
+    expect(screen.getByText("이력번호·날짜 수정 1")).toBeVisible()
+
+    await user.click(screen.getByRole("button", { name: "설정" }))
+    expect(screen.getByRole("button", { name: "소고기·돼지고기 폴더 나란히 열기" })).toBeEnabled()
+
+    await user.click(screen.getByRole("button", { name: "전체 라벨 수정" }))
+    expect(screen.getByRole("heading", { name: "이번 작업 요약" })).toBeVisible()
+    expect(screen.getByText("이력번호·날짜 수정 1")).toBeVisible()
+
+    await user.click(screen.getByRole("button", { name: "새 라벨 수정 시작" }))
+    expect(screen.queryByRole("status", { name: "라벨 수정 완료" })).toBeNull()
+    expect(screen.getByRole("button", { name: "라벨 검증 및 수정" })).toBeEnabled()
   })
 
   test("chooses_exclusion_files_in_a_native_dialog_and_keeps_them_visible", async () => {

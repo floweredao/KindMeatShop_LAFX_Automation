@@ -85,11 +85,11 @@ describe("UI and accessibility regressions", () => {
 
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
 
-    const status = await screen.findByRole("status", { name: "수정 완료" })
-    expect(status).toHaveTextContent("수정 완료")
+    const status = await screen.findByRole("status", { name: "라벨 수정 완료" })
+    expect(status).toHaveTextContent("라벨 수정 완료")
     expect(screen.queryByRole("button", { name: "수정을 마쳤습니다" })).toBeNull()
     expect(screen.queryByText("이력 조회 준비됨")).toBeNull()
-    expect(screen.getByRole("button", { name: "새 검증 시작" })).toBeVisible()
+    expect(screen.getByRole("button", { name: "새 라벨 수정 시작" })).toBeVisible()
   })
 
   test("names every path picker with its field label", () => {
