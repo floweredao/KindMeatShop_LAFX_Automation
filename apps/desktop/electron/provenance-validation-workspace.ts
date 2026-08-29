@@ -113,12 +113,7 @@ export async function resolveWorkspace(
   const committed = await overlayRoot(stored.currentRoot)
   if (committed === null || committed.rootIdentity !== stored.currentRootIdentity) {
     const recovery = ledger.getPreviousBackupRecovery(workspaceId)
-    if (
-      recovery === null ||
-      recovery.candidateRoot !== null ||
-      recovery.candidateRootIdentity !== null ||
-      roots.currentRoot === null
-    ) {
+    if (recovery === null || roots.currentRoot === null) {
       return { ok: false, reason: "wrong_root" }
     }
     const recovered = await overlayRoot(roots.currentRoot)
@@ -137,6 +132,21 @@ export async function resolveWorkspace(
       !isManagedCurrentDirectory(recovered.rootPath)
     ) {
       return { ok: false, reason: "wrong_root" }
+    }
+    if (recovery.candidateRoot !== null || recovery.candidateRootIdentity !== null) {
+      return recovery.candidateRoot === recovered.rootPath &&
+        recovery.candidateRootIdentity === recovered.rootIdentity
+        ? {
+            ok: true,
+            value: {
+              current: recovered,
+              enrolled: true,
+              original,
+              previousBackupRecovery: null,
+              workspaceId,
+            },
+          }
+        : { ok: false, reason: "wrong_root" }
     }
     return {
       ok: true,

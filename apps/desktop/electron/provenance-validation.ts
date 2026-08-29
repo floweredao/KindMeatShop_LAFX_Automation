@@ -4,7 +4,10 @@ import {
   type RoutedHistoryGateway,
 } from "../../../src/history-provider-routing.ts"
 import { type LabelFile, scanLabelFolder } from "../../../src/label-inventory.ts"
-import { createLabelSourceOverlay } from "../../../src/label-source-overlay.ts"
+import {
+  createLabelSourceOverlay,
+  verifyOverlaySources,
+} from "../../../src/label-source-overlay.ts"
 import type { LabelSourceOverlay } from "../../../src/label-source-overlay-contract.ts"
 import { readStandardLabelData, type StandardLabelMatches } from "../../../src/validation-data.ts"
 import type {
@@ -161,6 +164,18 @@ export async function prepareProvenanceValidation(
         workspaceId: recovery.workspaceId,
       })
     } catch {
+      await created.overlay.cleanup()
+      return { kind: "blocked", reason: "wrong_root" }
+    }
+    let boundIdentity: string
+    try {
+      boundIdentity = await resolveRootIdentity(recovery.candidate.rootPath)
+    } catch {
+      await created.overlay.cleanup()
+      return { kind: "blocked", reason: "wrong_root" }
+    }
+    const reboundSources = await verifyOverlaySources(created.overlay)
+    if (boundIdentity !== recovery.candidate.rootIdentity || !reboundSources.ok) {
       await created.overlay.cleanup()
       return { kind: "blocked", reason: "wrong_root" }
     }

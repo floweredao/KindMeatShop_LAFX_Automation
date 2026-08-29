@@ -257,21 +257,17 @@ export function createProvenanceStore(database: DatabaseSync, now: () => string)
       inLedgerTransaction(database, () => {
         const workspace = database
           .prepare(
-            `UPDATE workspaces SET
-               current_root = ?, current_root_identity = ?, output_root_identity = ?
+            `SELECT id FROM workspaces
              WHERE id = ? AND original_root_identity = ?
                AND current_root = ? AND current_root_identity = ?`,
           )
-          .run(
-            binding.candidateRoot,
-            binding.candidateRootIdentity,
-            binding.candidateRootIdentity,
+          .get(
             binding.workspaceId,
             binding.expectedOriginalRootIdentity,
             binding.expectedCurrentRoot,
             binding.expectedCurrentRootIdentity,
           )
-        if (workspace.changes !== 1) {
+        if (workspace === undefined) {
           throw new LedgerError(
             `Previous-backup workspace ${binding.workspaceId} cannot be reanchored`,
           )
