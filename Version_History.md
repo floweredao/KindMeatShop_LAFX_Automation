@@ -38,6 +38,8 @@
   아닌 Node environment에서 실행해 `node:sqlite`의 Windows bundling 차이를 차단합니다.
 - Windows에서 SQLite 복구 staging 파일을 쓰기 가능한 handle로 동기화해 read-only
   handle의 `fsync EPERM`으로 검증된 백업 복구가 막히지 않게 했습니다.
+- packaged Windows smoke는 `--user-data-dir`로 한글 경로를 직접 지정하고, Playwright가
+  첫 창과 원장 생성을 기다린 뒤 같은 경로로 재실행해 실제 startup·reopen을 확인합니다.
 
 ## 0.7.1 — 2026-08-29
 

@@ -6,23 +6,6 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-function Start-PackagedApp {
-  param([string]$Path)
-
-  $process = Start-Process $Path -PassThru
-  try {
-    if (-not $process.WaitForInputIdle(15000) -or $process.HasExited) {
-      throw "Packaged application did not reach an interactive message loop"
-    }
-  }
-  finally {
-    if (-not $process.HasExited) {
-      Stop-Process -Id $process.Id -Force
-      $process.WaitForExit()
-    }
-  }
-}
-
 $originalAppData = $env:APPDATA
 $originalTemp = $env:TEMP
 $originalTmp = $env:TMP
@@ -41,8 +24,14 @@ try {
   $env:TEMP = $tempRoot
   $env:TMP = $tempRoot
 
-  Start-PackagedApp -Path $ExecutablePath
-  Start-PackagedApp -Path $ExecutablePath
+  & node `
+    "apps/desktop/qa/packaged-sqlite-launch.mjs" `
+    (Resolve-Path $ExecutablePath).Path `
+    $appDataRoot `
+    $evidenceRoot
+  if ($LASTEXITCODE -ne 0) {
+    throw "Packaged application launch/reopen smoke failed"
+  }
 
   $databases = @(Get-ChildItem $appDataRoot -Recurse -File -Filter "label-provenance.sqlite3")
   if ($databases.Count -ne 1) {
