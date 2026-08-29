@@ -9,7 +9,8 @@ $ErrorActionPreference = "Stop"
 function Start-PackagedApp {
   param(
     [string]$Path,
-    [string]$UserDataPath
+    [string]$UserDataPath,
+    [System.Diagnostics.Process]$LedgerWatcher = $null
   )
 
   $ledgerName = "label-provenance.sqlite3"
@@ -36,10 +37,26 @@ function Start-PackagedApp {
     if (-not $process.WaitForInputIdle(15000) -or $process.HasExited) {
       throw "Packaged application did not reach an interactive message loop"
     }
+    if ($null -ne $LedgerWatcher) {
+      if (-not $LedgerWatcher.WaitForExit(15000)) {
+        $LedgerWatcher.Kill($true)
+        throw "Timed out waiting for packaged ledger state transition"
+      }
+      $watchOutput = $LedgerWatcher.StandardOutput.ReadToEnd()
+      $watchError = $LedgerWatcher.StandardError.ReadToEnd()
+      if ($LedgerWatcher.ExitCode -ne 0) {
+        throw "Packaged ledger state watcher failed: $watchError"
+      }
+      Write-Host $watchOutput
+    }
     return $databases[0]
   }
   finally {
     $watcher.Dispose()
+    if ($null -ne $LedgerWatcher -and -not $LedgerWatcher.HasExited) {
+      $LedgerWatcher.Kill($true)
+      $LedgerWatcher.WaitForExit()
+    }
     if (-not $process.HasExited) {
       Stop-Process -Id $process.Id -Force
       $process.WaitForExit()
@@ -75,9 +92,32 @@ try {
   if ($LASTEXITCODE -ne 0) {
     throw "Packaged ledger pending-run seed failed"
   }
+  $watcherInfo = [System.Diagnostics.ProcessStartInfo]::new()
+  $watcherInfo.FileName = "node"
+  $watcherInfo.UseShellExecute = $false
+  $watcherInfo.RedirectStandardOutput = $true
+  $watcherInfo.RedirectStandardError = $true
+  foreach ($argument in @(
+    "apps/desktop/qa/packaged-ledger-probe.mjs"
+    "watch"
+    $firstDatabase.FullName
+    (Join-Path $evidenceRoot "packaged-startup.json")
+  )) {
+    $watcherInfo.ArgumentList.Add($argument)
+  }
+  $ledgerWatcher = [System.Diagnostics.Process]::Start($watcherInfo)
+  $watcherReady = $ledgerWatcher.StandardOutput.ReadLine()
+  if ($watcherReady -ne "PACKAGED_LEDGER_WATCH_READY") {
+    if (-not $ledgerWatcher.HasExited) {
+      $ledgerWatcher.Kill($true)
+      $ledgerWatcher.WaitForExit()
+    }
+    throw "Packaged ledger state watcher did not become ready"
+  }
   $secondDatabase = Start-PackagedApp `
     -Path $ExecutablePath `
-    -UserDataPath $appDataRoot
+    -UserDataPath $appDataRoot `
+    -LedgerWatcher $ledgerWatcher
   if ($firstDatabase.FullName -ne $secondDatabase.FullName) {
     throw "Packaged application reopen used a different provenance database"
   }
