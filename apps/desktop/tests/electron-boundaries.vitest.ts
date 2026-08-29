@@ -1,4 +1,14 @@
-import { access, mkdir, mkdtemp, readdir, rename, rm, symlink, writeFile } from "node:fs/promises"
+import {
+  access,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { FuseV1Options } from "@electron/fuses"
@@ -32,10 +42,8 @@ describe("Electron security boundaries", () => {
       source: "meatwatch_import",
       systemId: "shop2000",
     })
-    expect(candidate({ serviceKey: " key ", source: "mtrace_domestic" })).toEqual({
-      serviceKey: "key",
-      source: "mtrace_domestic",
-    })
+    expect(candidate({ source: "mtrace_domestic" })).toEqual({ source: "mtrace_domestic" })
+    expect(candidate({ serviceKey: "key", source: "mtrace_domestic" })).toBeNull()
     expect(candidate({ source: "mtrace_domestic", systemId: "wrong-field" })).toBeNull()
     expect(candidate({ extra: true, source: "meatwatch_import", systemId: "shop2000" })).toBeNull()
   })
@@ -375,7 +383,6 @@ describe("desktop settings persistence", () => {
         inventoryWorkbook: "C:\\KindMeat\\legacy.xlsx",
         labelFolder: "C:\\KindMeat\\Legacy-Labels",
         meatWatchSystemId: "",
-        mtraceServiceKey: "",
         openAtLogin: false,
         outputDirectory: "C:\\KindMeat\\Legacy-Output",
       })
@@ -385,7 +392,6 @@ describe("desktop settings persistence", () => {
         inventoryWorkbook: "C:\\KindMeat\\inventory-a.xlsx",
         labelFolder: "C:\\KindMeat\\Labels-A",
         meatWatchSystemId: "shop-a",
-        mtraceServiceKey: "mtrace-a",
         openAtLogin: true,
         outputDirectory: "C:\\KindMeat\\Output-A",
       }
@@ -394,13 +400,28 @@ describe("desktop settings persistence", () => {
         inventoryWorkbook: "C:\\KindMeat\\inventory-b.xlsx",
         labelFolder: "C:\\KindMeat\\Labels-B",
         meatWatchSystemId: "shop-b",
-        mtraceServiceKey: "mtrace-b",
         openAtLogin: false,
         outputDirectory: "C:\\KindMeat\\Output-B",
       }
       await writeDesktopSettings(settingsPath, first)
       await writeDesktopSettings(settingsPath, second)
       expect(await readDesktopSettings(settingsPath)).toEqual(second)
+
+      await writeFile(
+        settingsPath,
+        JSON.stringify({ ...second, mtraceServiceKey: "legacy-secret-must-be-removed" }),
+        "utf8",
+      )
+      expect(await readDesktopSettings(settingsPath)).toEqual(second)
+      expect(JSON.parse(await readFile(settingsPath, "utf8"))).toEqual(second)
+
+      await writeFile(
+        `${settingsPath}.bak`,
+        JSON.stringify({ ...second, mtraceServiceKey: "stale-backup-secret" }),
+        "utf8",
+      )
+      expect(await readDesktopSettings(settingsPath)).toEqual(second)
+      await expect(access(`${settingsPath}.bak`)).rejects.toMatchObject({ code: "ENOENT" })
 
       await rename(settingsPath, `${settingsPath}.bak`)
       expect(await readDesktopSettings(settingsPath)).toEqual(second)
@@ -422,7 +443,6 @@ describe("desktop settings persistence", () => {
       inventoryWorkbook: "C:\\KindMeat\\inventory-a.xlsx",
       labelFolder: "C:\\KindMeat\\Labels-A",
       meatWatchSystemId: "shop-a",
-      mtraceServiceKey: "mtrace-a",
       openAtLogin: true,
       outputDirectory: "C:\\KindMeat\\Output-A",
     }
@@ -431,7 +451,6 @@ describe("desktop settings persistence", () => {
       inventoryWorkbook: "C:\\KindMeat\\inventory-b.xlsx",
       labelFolder: "C:\\KindMeat\\Labels-B",
       meatWatchSystemId: "shop-b",
-      mtraceServiceKey: "mtrace-b",
       openAtLogin: false,
       outputDirectory: "C:\\KindMeat\\Output-B",
     }

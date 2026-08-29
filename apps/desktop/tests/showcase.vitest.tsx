@@ -20,11 +20,19 @@ describe("PrimitiveShowcase", () => {
     expect(screen.getByRole("button", { name: "설정" })).toBeDisabled()
     fireEvent.click(screen.getByRole("button", { name: "전체 라벨 수정" }))
     expect(screen.getByText("현재 검증 화면이 선택되어 있습니다.")).toBeVisible()
-    expect(screen.getByText("승인된 MeatWatch API 설정이 필요합니다")).toBeVisible()
-    expect(screen.getByText("MeatWatch API 사용 승인을 기다리고 있습니다")).toBeVisible()
-    expect(screen.getByText("승인된 MeatWatch API 계약 확인이 필요합니다")).toBeVisible()
-    expect(screen.getByText("MeatWatch API 연결을 확인하고 있습니다")).toBeVisible()
-    expect(screen.getByText("이력 조회 준비됨")).toBeVisible()
+    expect(
+      [...document.querySelectorAll(".connection-banner")].map((banner) => ({
+        mode: banner.getAttribute("data-mode"),
+        source: banner.getAttribute("data-source"),
+      })),
+    ).toEqual([
+      { mode: "unconfigured", source: "meatwatch_import" },
+      { mode: "approval_pending", source: "meatwatch_import" },
+      { mode: "contract_unverified", source: "meatwatch_import" },
+      { mode: "unchecked", source: "mtrace_domestic" },
+      { mode: "checking", source: "mtrace_domestic" },
+      { mode: "connected", source: "mtrace_domestic" },
+    ])
 
     expect(screen.getAllByText("바꿔야 할 이력번호")).toHaveLength(3)
     expect(screen.getByText("등록된 경고가 없습니다")).toBeVisible()

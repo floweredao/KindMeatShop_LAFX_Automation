@@ -11,7 +11,7 @@ import {
 } from "../../../tests/session-test-support.ts"
 import { listDesktopLabelFiles } from "../electron/label-list-adapter.ts"
 import {
-  createDesktopMeatWatchGateway,
+  createDesktopHistoryGateway,
   errorMessage,
   runDesktopValidation,
 } from "../electron/validation-adapter.ts"
@@ -251,7 +251,7 @@ it("redacts the Windows user path from recovery failure messages", () => {
   expect(message).not.toContain("C:\\Users")
 })
 
-it("explains_that_domestic_history_requires_the_official_mtrace_api", () => {
+it("explains_that_unsupported_domestic_history_needs_number_review", () => {
   const message = errorMessage({
     cause: { kind: "unsupported_domestic_record" },
     historyNumber: "130000000001",
@@ -259,7 +259,7 @@ it("explains_that_domestic_history_requires_the_official_mtrace_api", () => {
   })
 
   expect(message).toBe(
-    "국내산 이력번호는 축산물이력제(MTrace) 공식 API 연동 전에는 자동 확인할 수 없습니다.",
+    "이 번호는 국내 소·돼지 이력 공개 조회 대상이 아닙니다. 이력번호를 확인하세요.",
   )
   expect(message).not.toContain("미등록")
 })
@@ -284,10 +284,10 @@ describe("listDesktopLabelFiles", () => {
   })
 })
 
-describe("createDesktopMeatWatchGateway", () => {
+describe("createDesktopHistoryGateway", () => {
   it("MW-DESKTOP-001 connects the persisted system ID to the official adapter", async () => {
     const requestedUrls: string[] = []
-    const gateway = createDesktopMeatWatchGateway(
+    const gateway = createDesktopHistoryGateway(
       {
         archiveDirectory: "",
         inventoryWorkbook: "",

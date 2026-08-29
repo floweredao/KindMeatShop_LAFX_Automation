@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest"
 import { parseInventoryTable } from "../../../src/inventory-table.ts"
-import { createDesktopMeatWatchGateway } from "../electron/validation-adapter.ts"
+import { createDesktopHistoryGateway } from "../electron/validation-adapter.ts"
 
 describe("desktop Mtrace gateway", () => {
-  it("MW-DESKTOP-002 routes a domestic history through the configured Mtrace fallback", async () => {
+  it("MW-DESKTOP-002 routes a domestic history directly through Mtrace", async () => {
     const parsed = parseInventoryTable([
       ["품목", "상품명", "원산지", "이력번호"],
       ["국내산 돼지고기", "항정살", "국내산", "112345678901"],
@@ -16,28 +16,34 @@ describe("desktop Mtrace gateway", () => {
       throw new Error("Expected a domestic history number fixture")
     }
     const requestedUrls: string[] = []
-    const gateway = createDesktopMeatWatchGateway(
+    const gateway = createDesktopHistoryGateway(
       {
         archiveDirectory: "",
         inventoryWorkbook: "",
         labelFolder: "",
         meatWatchSystemId: "shop2000",
-        mtraceServiceKey: "decoded-service-key",
         openAtLogin: false,
         outputDirectory: "",
       },
       async (input) => {
         requestedUrls.push(String(input))
-        return new Response(
-          "<response><header><resultCode>00</resultCode></header><body><items><item><pigNo>112345678901</pigNo><butcheryYmd>20250819</butcheryYmd></item></items></body></response>",
-        )
+        return requestedUrls.length === 1
+          ? new Response('{"noType":"PIG_NO","type":"PIG"}')
+          : new Response(`
+              <input id="srchPigNo" value="112345678901">
+              <table><caption>도축ㆍ등급정보</caption>
+                <tr><th>도축일자</th><td><strong>2025-08-19</strong></td></tr>
+              </table>
+            `)
       },
     )
 
     const result = await gateway.lookupSlaughterPeriod(historyNumber)
 
     expect(result.ok).toBe(true)
-    expect(requestedUrls).toHaveLength(1)
-    expect(requestedUrls[0]).toContain("/animalTrace/traceNoSearch?")
+    expect(requestedUrls).toEqual([
+      "https://www.mtrace.go.kr/mtracesearch/mtraceSearchKr.do",
+      "https://www.mtrace.go.kr/mtracesearch/pigNoSearch.do?processPlaceCd=&cattleNo=112345678901",
+    ])
   })
 })

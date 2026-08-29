@@ -1,11 +1,6 @@
-import { createMtraceOpenApiGateway } from "../../../src/mtrace-gateway.ts"
+import { createMtracePublicGateway } from "../../../src/mtrace-gateway.ts"
 
-const serviceKey = process.env["MTRACE_SERVICE_KEY"]?.trim()
-if (serviceKey === undefined || serviceKey === "") {
-  throw new Error("MTRACE_SERVICE_KEY is required for the official Mtrace readiness probe")
-}
-
-const connection = await createMtraceOpenApiGateway({ serviceKey }).checkConnection()
+const connection = await createMtracePublicGateway().checkConnection()
 if (connection.kind !== "connected") {
   throw new Error(`Official Mtrace readiness failed: ${connection.reason}`)
 }

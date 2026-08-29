@@ -161,11 +161,12 @@ export function PrimitiveShowcase() {
 
         <section className="showcase-section" aria-labelledby="connection-heading">
           <h2 id="connection-heading">연결 상태</h2>
-          <ConnectionBanner mode="unconfigured" />
-          <ConnectionBanner mode="approval_pending" />
-          <ConnectionBanner mode="contract_unverified" />
-          <ConnectionBanner mode="checking" />
-          <ConnectionBanner mode="connected" />
+          <ConnectionBanner mode="unconfigured" source="meatwatch_import" />
+          <ConnectionBanner mode="approval_pending" source="meatwatch_import" />
+          <ConnectionBanner mode="contract_unverified" source="meatwatch_import" />
+          <ConnectionBanner mode="unchecked" source="mtrace_domestic" />
+          <ConnectionBanner mode="checking" source="mtrace_domestic" />
+          <ConnectionBanner mode="connected" source="mtrace_domestic" />
         </section>
 
         <ReadinessGroup>

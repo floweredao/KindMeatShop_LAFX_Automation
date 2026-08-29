@@ -1,149 +1,211 @@
 import { Temporal } from "@js-temporal/polyfill"
-import { readBoundedResponseText } from "./bounded-http-response.ts"
+import { z } from "zod"
 import type {
   MeatWatchFetch,
   MeatWatchGateway,
+  MeatWatchLookupError,
   MeatWatchLookupResult,
 } from "./meatwatch-gateway.ts"
+import {
+  individualResultUrl,
+  lotResultUrl,
+  MTRACE_CLASSIFIER_URL,
+  normalizeRequestedHistoryNumber,
+  requestMtraceText,
+} from "./mtrace-public-http.ts"
+import {
+  type MtraceSpecies,
+  parseMtraceIndividualResponse,
+  parseMtraceLotMembers,
+} from "./mtrace-public-response.ts"
 
-const MTRACE_LOOKUP_URL =
-  "http://data.ekape.or.kr/openapi-data/service/user/animalTrace/traceNoSearch"
-const MTRACE_PUBLISHED_SAMPLE_HISTORY_NUMBER = "L01709271277007"
-const MTRACE_REQUEST_TIMEOUT_MS = 10_000
-const MTRACE_SERVICE_KEY_MAX_LENGTH = 100
+const MTRACE_PUBLISHED_SAMPLE_HISTORY_NUMBER = "002075264204"
+const MTRACE_LOOKUP_BUDGET_MS = 50_000
+const LOT_MEMBER_BATCH_SIZE = 4
 
-export type MtraceOpenApiGatewayOptions = {
+const MtraceClassificationSchema = z.strictObject({
+  noType: z.string(),
+  type: z.string(),
+})
+
+type MtraceClassification = {
+  readonly kind: "individual" | "lot"
+  readonly species: MtraceSpecies
+}
+type MtraceClassificationResult =
+  | { readonly ok: true; readonly value: MtraceClassification }
+  | { readonly error: MeatWatchLookupError; readonly ok: false }
+
+export type MtracePublicGatewayOptions = {
   readonly fetcher?: MeatWatchFetch
-  readonly serviceKey: string
 }
 
-export function createMtraceOpenApiGateway(options: MtraceOpenApiGatewayOptions): MeatWatchGateway {
-  const serviceKey = options.serviceKey.trim()
-  if (serviceKey.length === 0 || serviceKey.length > MTRACE_SERVICE_KEY_MAX_LENGTH) {
-    const reason = serviceKey.length === 0 ? "unconfigured" : "contract_unverified"
-    return {
-      checkConnection: async () => ({ kind: "blocked", reason }),
-      lookupSlaughterPeriod: async () => ({
-        ok: false,
-        error: { kind: "unavailable", reason },
-      }),
-    }
-  }
-
+export function createMtracePublicGateway(
+  options: MtracePublicGatewayOptions = {},
+): MeatWatchGateway {
+  const fetcher = options.fetcher ?? fetch
   return {
     checkConnection: async () => {
       const lookup = await lookupMtraceRecord(
-        options.fetcher ?? fetch,
-        serviceKey,
+        fetcher,
         MTRACE_PUBLISHED_SAMPLE_HISTORY_NUMBER,
+        Date.now() + MTRACE_LOOKUP_BUDGET_MS,
       )
       if (lookup.ok) {
         return { kind: "connected" }
       }
-      return {
-        kind: "blocked",
-        reason:
-          lookup.error.kind === "unavailable"
-            ? lookup.error.reason
-            : lookup.error.kind === "unsupported_domestic_record" ||
-                lookup.error.kind === "unknown_record"
-              ? "contract_unverified"
-              : lookup.error.kind,
+      if (
+        lookup.error.kind === "malformed_response" ||
+        lookup.error.kind === "network_failure" ||
+        lookup.error.kind === "timeout"
+      ) {
+        return { kind: "blocked", reason: lookup.error.kind }
       }
+      return { kind: "blocked", reason: "contract_unverified" }
     },
     lookupSlaughterPeriod: (historyNumber) =>
-      lookupMtraceRecord(options.fetcher ?? fetch, serviceKey, String(historyNumber)),
+      lookupMtraceRecord(
+        fetcher,
+        normalizeRequestedHistoryNumber(String(historyNumber)),
+        Date.now() + MTRACE_LOOKUP_BUDGET_MS,
+      ),
   }
 }
 
 async function lookupMtraceRecord(
   fetcher: MeatWatchFetch,
-  serviceKey: string,
   historyNumber: string,
+  deadline: number,
 ): Promise<MeatWatchLookupResult> {
-  const url = new URL(MTRACE_LOOKUP_URL)
-  url.searchParams.set("optionNo", "3")
-  url.searchParams.set("serviceKey", serviceKey)
-  url.searchParams.set("traceNo", historyNumber)
-
-  let response: Response
-  try {
-    response = await fetcher(url, {
-      headers: { Accept: "application/xml" },
-      redirect: "error",
-      signal: AbortSignal.timeout(MTRACE_REQUEST_TIMEOUT_MS),
-    })
-  } catch (error) {
-    return {
-      ok: false,
-      error: { kind: isAbortError(error) ? "timeout" : "network_failure" },
-    }
+  const classification = await classifyMtraceRecord(fetcher, historyNumber, deadline)
+  if (!classification.ok) {
+    return classification
   }
-
-  if (response.status === 401 || response.status === 403 || response.status === 404) {
-    return { ok: false, error: { kind: "unavailable", reason: "approval_pending" } }
+  if (classification.value.kind === "individual") {
+    return lookupMtraceIndividual(fetcher, historyNumber, classification.value.species, deadline)
   }
-  if (!response.ok) {
-    return { ok: false, error: { kind: "network_failure" } }
-  }
-  let source: string | null
-  try {
-    source = await readBoundedResponseText(response)
-  } catch {
-    source = null
-  }
-  return source === null
-    ? { ok: false, error: { kind: "malformed_response" } }
-    : parseMtraceResponse(source, historyNumber)
+  return lookupMtraceLot(fetcher, historyNumber, classification.value.species, deadline)
 }
 
-function parseMtraceResponse(
-  source: string,
-  requestedHistoryNumber: string,
-): MeatWatchLookupResult {
-  const resultCode = singleElementText(source, "resultCode")
-  if (resultCode === "03" || singleElementText(source, "totalCount") === "0") {
+async function classifyMtraceRecord(
+  fetcher: MeatWatchFetch,
+  historyNumber: string,
+  deadline: number,
+): Promise<MtraceClassificationResult> {
+  const response = await requestMtraceText(
+    fetcher,
+    MTRACE_CLASSIFIER_URL,
+    {
+      body: new URLSearchParams({ searchNo: historyNumber }).toString(),
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+      },
+      method: "POST",
+    },
+    deadline,
+  )
+  if (!response.ok) {
+    return response
+  }
+
+  let payload: unknown
+  try {
+    payload = JSON.parse(response.source)
+  } catch {
+    return { ok: false, error: { kind: "malformed_response" } }
+  }
+  if (isEmptyRecord(payload)) {
     return { ok: false, error: { kind: "unknown_record" } }
   }
-  if (resultCode !== "00") {
+  const parsed = MtraceClassificationSchema.safeParse(payload)
+  if (!parsed.success) {
     return { ok: false, error: { kind: "malformed_response" } }
   }
 
-  const identifiers = ["cattleNo", "pigNo", "lotNo"].flatMap((tag) => {
-    const value = singleElementText(source, tag)
-    return value === null ? [] : [value]
-  })
-  const slaughterDate = parseMtraceDate(singleElementText(source, "butcheryYmd"))
-  if (
-    identifiers.length !== 1 ||
-    identifiers[0] !== requestedHistoryNumber ||
-    slaughterDate === null
-  ) {
+  switch (`${parsed.data.type}:${parsed.data.noType}`) {
+    case "CATTLE:CATTLE_NO":
+      return { ok: true, value: { kind: "individual", species: "cattle" } }
+    case "CATTLE:LOT_NO":
+      return { ok: true, value: { kind: "lot", species: "cattle" } }
+    case "PIG:PIG_NO":
+      return { ok: true, value: { kind: "individual", species: "pig" } }
+    case "PIG:LOT_NO":
+      return { ok: true, value: { kind: "lot", species: "pig" } }
+    default:
+      return { ok: false, error: { kind: "unsupported_domestic_record" } }
+  }
+}
+
+async function lookupMtraceIndividual(
+  fetcher: MeatWatchFetch,
+  historyNumber: string,
+  species: MtraceSpecies,
+  deadline: number,
+): Promise<MeatWatchLookupResult> {
+  const response = await requestMtraceText(
+    fetcher,
+    individualResultUrl(historyNumber, species),
+    {
+      headers: { Accept: "text/html" },
+    },
+    deadline,
+  )
+  return response.ok
+    ? parseMtraceIndividualResponse(response.source, historyNumber, species)
+    : response
+}
+
+async function lookupMtraceLot(
+  fetcher: MeatWatchFetch,
+  historyNumber: string,
+  species: MtraceSpecies,
+  deadline: number,
+): Promise<MeatWatchLookupResult> {
+  const response = await requestMtraceText(
+    fetcher,
+    lotResultUrl(historyNumber, species),
+    {
+      headers: { Accept: "text/html" },
+    },
+    deadline,
+  )
+  if (!response.ok) {
+    return response
+  }
+  const members = parseMtraceLotMembers(response.source, historyNumber, species)
+  if (members === null) {
     return { ok: false, error: { kind: "malformed_response" } }
   }
-  return {
-    ok: true,
-    slaughterPeriod: { endDate: null, startDate: slaughterDate },
+
+  let earliest: Temporal.PlainDate | null = null
+  for (let index = 0; index < members.length; index += LOT_MEMBER_BATCH_SIZE) {
+    const batch = members.slice(index, index + LOT_MEMBER_BATCH_SIZE)
+    const results = await Promise.all(
+      batch.map((member) => lookupMtraceIndividual(fetcher, member, species, deadline)),
+    )
+    for (const result of results) {
+      if (!result.ok) {
+        return result
+      }
+      if (
+        earliest === null ||
+        Temporal.PlainDate.compare(result.slaughterPeriod.startDate, earliest) < 0
+      ) {
+        earliest = result.slaughterPeriod.startDate
+      }
+    }
   }
+  return earliest === null
+    ? { ok: false, error: { kind: "malformed_response" } }
+    : { ok: true, slaughterPeriod: { endDate: null, startDate: earliest } }
 }
 
-function singleElementText(source: string, tag: string): string | null {
-  const pattern = new RegExp(`<${tag}>\\s*([^<]*)\\s*</${tag}>`, "gu")
-  const matches = [...source.matchAll(pattern)]
-  return matches.length === 1 ? (matches[0]?.[1]?.trim() ?? null) : null
-}
-
-function parseMtraceDate(value: string | null): Temporal.PlainDate | null {
-  if (value === null || !/^\d{8}$/u.test(value)) {
-    return null
-  }
-  try {
-    return Temporal.PlainDate.from(`${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}`)
-  } catch {
-    return null
-  }
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError")
+function isEmptyRecord(value: unknown): boolean {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.keys(value).length === 0
+  )
 }

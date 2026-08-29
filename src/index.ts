@@ -74,8 +74,8 @@ export {
   createBlockedMeatWatchGateway,
   createMeatWatchRestGateway,
 } from "./meatwatch-gateway.ts"
-export type { MtraceOpenApiGatewayOptions } from "./mtrace-gateway.ts"
-export { createMtraceOpenApiGateway } from "./mtrace-gateway.ts"
+export type { MtracePublicGatewayOptions } from "./mtrace-gateway.ts"
+export { createMtracePublicGateway } from "./mtrace-gateway.ts"
 export type {
   LabelDataWorkbookError,
   LabelDataWorkbookResult,

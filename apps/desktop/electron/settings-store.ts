@@ -15,7 +15,6 @@ const desktopSettingsSchema = z.object({
   inventoryWorkbook: SettingsPathSchema,
   labelFolder: SettingsPathSchema,
   meatWatchSystemId: z.string().trim().max(11).default(""),
-  mtraceServiceKey: z.string().trim().max(100).default(""),
   openAtLogin: z.boolean().default(false),
   outputDirectory: SettingsPathSchema,
 })
@@ -27,7 +26,6 @@ export const emptyDesktopSettings: DesktopSettings = {
   inventoryWorkbook: "",
   labelFolder: "",
   meatWatchSystemId: "",
-  mtraceServiceKey: "",
   openAtLogin: false,
   outputDirectory: "",
 }
@@ -43,9 +41,15 @@ export async function readDesktopSettings(settingsPath: string): Promise<Desktop
       throw new Error("Stored desktop settings are not a bounded regular file")
     }
 
-    const parsed = desktopSettingsSchema.safeParse(JSON.parse(source.bytes.toString("utf8")))
+    const storedValue: unknown = JSON.parse(source.bytes.toString("utf8"))
+    const parsed = desktopSettingsSchema.safeParse(storedValue)
     if (!parsed.success) {
       throw new Error("Stored desktop settings do not match the required schema")
+    }
+    if (hasLegacyMtraceServiceKey(storedValue)) {
+      await persistDesktopSettings(settingsPath, parsed.data)
+    } else {
+      await removeStaleSettingsBackup(settingsPath)
     }
     return parsed.data
   })
@@ -116,11 +120,27 @@ function isMissingFile(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT"
 }
 
+function hasLegacyMtraceServiceKey(value: unknown): boolean {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.hasOwn(value, "mtraceServiceKey")
+  )
+}
+
 async function pathExists(filePath: string): Promise<boolean> {
   return access(filePath).then(
     () => true,
     () => false,
   )
+}
+
+async function removeStaleSettingsBackup(settingsPath: string): Promise<void> {
+  const backupPath = `${settingsPath}.bak`
+  if (!(await pathExists(backupPath))) return
+  await rm(backupPath, { force: true })
+  await syncDirectory(path.dirname(settingsPath))
 }
 
 async function restoreSettingsBackup(settingsPath: string): Promise<void> {

@@ -118,10 +118,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
   }, [api, result])
 
   const checkConnection = useCallback(
-    async (
-      credentials: Pick<DesktopSettings, "meatWatchSystemId" | "mtraceServiceKey">,
-      reportFailure: boolean,
-    ) => {
+    async (credentials: Pick<DesktopSettings, "meatWatchSystemId">, reportFailure: boolean) => {
       const requestId = connectionRequestIdRef.current + 1
       connectionRequestIdRef.current = requestId
       connectionCheckingRef.current = true
@@ -132,7 +129,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
           connection: { kind: "checking" },
           traceReadiness: {
             meatwatchImport: { kind: "unchecked" },
-            mtraceDomestic: { kind: "unchecked" },
+            mtraceDomestic: { kind: "checking", source: "mtrace_domestic" },
           },
         },
       }))
@@ -141,53 +138,56 @@ export function ProductApp({ scenario }: ProductAppProps) {
           readonly connection: DesktopConnection
           readonly source: DesktopSourceConnection | { readonly kind: "unchecked" }
         }> => {
-          const source = await api.checkSourceConnection?.({
-            source: "meatwatch_import",
-            systemId: credentials.meatWatchSystemId,
-          })
-          if (source === undefined) {
-            const connection = await api.getConnection(credentials.meatWatchSystemId)
-            return {
-              connection,
-              source:
-                connection.kind === "connected"
-                  ? { kind: "ready", source: "meatwatch_import" }
-                  : connection.kind === "blocked"
-                    ? {
-                        kind: "unavailable",
-                        reason: connection.reason,
-                        source: "meatwatch_import",
-                      }
-                    : { kind: "unchecked" },
+          try {
+            const source = await api.checkSourceConnection?.({
+              source: "meatwatch_import",
+              systemId: credentials.meatWatchSystemId,
+            })
+            if (source === undefined) {
+              const connection = await api.getConnection(credentials.meatWatchSystemId)
+              return {
+                connection,
+                source:
+                  connection.kind === "connected"
+                    ? { kind: "ready", source: "meatwatch_import" }
+                    : connection.kind === "blocked"
+                      ? {
+                          kind: "unavailable",
+                          reason: connection.reason,
+                          source: "meatwatch_import",
+                        }
+                      : { kind: "unchecked" },
+              }
             }
-          }
-          return {
-            connection:
-              source.kind === "ready"
-                ? { kind: "connected" }
-                : {
-                    kind: "blocked",
-                    reason:
-                      source.kind === "unavailable"
-                        ? source.reason
-                        : ("contract_unverified" as const),
-                  },
-            source,
+            return {
+              connection:
+                source.kind === "ready"
+                  ? { kind: "connected" }
+                  : {
+                      kind: "blocked",
+                      reason: source.reason,
+                    },
+              source,
+            }
+          } catch {
+            return {
+              connection: { kind: "blocked", reason: "network_failure" },
+              source: {
+                kind: "unavailable",
+                reason: "network_failure",
+                source: "meatwatch_import",
+              },
+            }
           }
         }
         const mtraceCheck = async (): Promise<
           DesktopSourceConnection | { readonly kind: "unchecked" }
         > => {
           if (api.checkSourceConnection === undefined) {
-            return (credentials.mtraceServiceKey ?? "").trim() === ""
-              ? { kind: "unavailable", reason: "unconfigured", source: "mtrace_domestic" }
-              : { kind: "configured", source: "mtrace_domestic" }
+            return { kind: "unchecked" }
           }
           try {
-            return await api.checkSourceConnection({
-              serviceKey: credentials.mtraceServiceKey ?? "",
-              source: "mtrace_domestic",
-            })
+            return await api.checkSourceConnection({ source: "mtrace_domestic" })
           } catch {
             return { kind: "unavailable", reason: "network_failure", source: "mtrace_domestic" }
           }
@@ -487,10 +487,10 @@ export function ProductApp({ scenario }: ProductAppProps) {
           feedback={settingsFeedback}
           labelList={labelList}
           mtraceConnection={snapshot.traceReadiness?.mtraceDomestic ?? { kind: "unchecked" }}
-          onApiCredentialChange={(key, value) => {
+          onApiCredentialChange={(value) => {
             setSettingsUi((current) => ({
               ...current,
-              draftSettings: { ...current.draftSettings, [key]: value },
+              draftSettings: { ...current.draftSettings, meatWatchSystemId: value },
               settingsFeedback: null,
             }))
           }}

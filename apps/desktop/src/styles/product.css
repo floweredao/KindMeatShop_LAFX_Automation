@@ -509,6 +509,19 @@
   position: static;
 }
 
+.connection-panel h3 {
+  margin: 0;
+  font-size: var(--font-body);
+  line-height: var(--line-body);
+}
+
+.connection-panel > p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-caption);
+  line-height: var(--line-caption);
+}
+
 .system-id-field {
   display: grid;
   gap: var(--space-2);

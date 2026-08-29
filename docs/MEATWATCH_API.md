@@ -1,6 +1,6 @@
 # MeatWatch 공식 조회오픈서비스 계약
 
-검증 기준일: 2026-07-30
+검증 기준일: 2026-08-29
 
 ## 1차 자료
 
@@ -12,6 +12,7 @@
   - SHA-256: `91edf63f729ffafa35f04b116f0990e9b11765d5dd0f319e832947b9d8a63f52`
 - [오픈서비스 신청 절차](https://meatwatch.go.kr/cs/cmu/inf/selectBeginerCssIntro.do)
 - [축산물이력제(MTrace) 오픈API 안내](https://mtrace.go.kr/api/apiGuide.do)
+- [축산물이력제 공개 이력조회](https://www.mtrace.go.kr/mtracesearch/mtraceSearchKr.do)
 
 ## 사용 계약
 
@@ -23,24 +24,49 @@ GET https://www.meatwatch.go.kr/rest/selectDistbHistInfoWsrvDetail/{SYS_ID}/{DIS
 
 프로그램은 도메인과 HTTPS 경로를 고정한다. 사용자 설정으로 호스트나 경로를 바꿀 수 없다. `SYS_ID`는 오픈서비스 신청 시 등록한 시스템 ID이며 공식 인터페이스 정의의 최대 길이인 11자를 적용한다.
 
-이 REST 계약은 **수입축산물 전용**이다. MeatWatch 소비자 조회 화면은 국내 번호를 다음
-MTrace 조회로 분기하지만, 이 화면 내부 endpoint는 외부 프로그램용 API 계약이 아니다.
+이 REST 계약은 **수입축산물 전용**이다. 국내 번호는 축산물이력제 공식 사이트가 로그인
+없이 제공하는 공개 이력조회로 분리한다.
 
 - 12자리 `0...`: 국내 소
 - 12자리 `1...`: 국내 돼지
 - `L0...`·`LOT0...`: 국내 소 묶음번호
 - `L1...`·`LOT1...`: 국내 돼지 묶음번호
 
-프로그램은 이 번호를 수입 REST로 보내지 않고, 설정된 Mtrace 공식 오픈API로 직접
-조회한다. 수입 번호는 MeatWatch만 사용하며 한 API의 미등록 응답을 다른 API로
-재시도하지 않는다.
+프로그램은 이 번호를 수입 REST로 보내지 않고 다음 Mtrace 공개 조회를 사용한다.
 
-Mtrace 공식 서비스 URL은 공공데이터포털이 `http://data.ekape.or.kr/...`로만 제공한다.
-HTTPS 공식 주소와 승인된 보안 중계 경로가 없음을 확인했으며, 프로젝트 소유자는 이
-공식 HTTP 전송의 네트워크 도청·변조 위험을 인지하고도 현업 처리를 계속하도록
-명시적으로 결정했다. 프로그램은 임의의 비공식 host나 범용 proxy로 우회하지 않는다.
+```text
+POST https://www.mtrace.go.kr/mtracesearch/mtraceSearchKr.do
+Content-Type: application/x-www-form-urlencoded; charset=UTF-8
+Body: searchNo={이력번호}
+```
 
-필요한 응답 필드는 다음과 같다.
+분류 응답의 `type`과 `noType` 조합만 허용한다.
+
+| `type` | `noType` | 후속 공식 페이지 |
+| --- | --- | --- |
+| `CATTLE` | `CATTLE_NO` | `/mtracesearch/cattleNoSearch.do` |
+| `CATTLE` | `LOT_NO` | `/mtracesearch/cattleLotNoSearch.do?btsProgNo=0109008201&btsActionMethod=SELECT&lotNo={묶음번호}` |
+| `PIG` | `PIG_NO` | `/mtracesearch/pigNoSearch.do` |
+| `PIG` | `LOT_NO` | `/mtracesearch/pigLotNoSearch.do?lotNo={묶음번호}` |
+
+개체 페이지는 요청 이력번호와 페이지 안의 숨은 이력번호가 정확히 일치해야 하며,
+`도축 및 가공정보` 또는 `도축ㆍ등급정보` 표의 `도축일자` 하나만 허용한다. 묶음 페이지는
+요청 묶음번호가 일치해야 하고 구성 이력번호를 1개 이상 100개 이하로 제한한다. 모든
+구성 번호를 같은 축종의 개체 페이지에서 검증한 뒤 **가장 이른 도축일**을 사용한다.
+구성 번호 하나라도 조회·식별·날짜 검증에 실패하면 묶음 전체를 실패 처리한다.
+Mtrace 게이트웨이는 한 번호의 전체 조회를 50초 안에 끝내며, 각 HTTP 요청은 남은 시간과
+10초 중 짧은 쪽에서 취소한다. 상위 검증 세션의 60초 제한 뒤에 요청이 남지 않게 한다.
+
+Mtrace 공개 조회는 개인 OpenAPI 인증키나 로그인이 필요하지 않다. 개인 인증키를 설정
+파일에 저장하거나 네트워크 요청에 보내지 않는다. 공개 페이지의 HTML 구조는 공식
+오픈API 가이드의 정형 응답 계약이 아니므로, 예상한 표·식별번호·날짜 구조가 달라지면
+추측하지 않고 `malformed_response`로 중단한다.
+HTML은 정규식 전체 탐색이 아닌 크기 제한 단일 통과 tokenizer로 읽는다. `id`·`value`
+속성명, 날짜 셀 전체 값, 묶음번호 표시를 정확히 확인하고 중복·상충 표시, 12자리가 아닌
+구성 번호, 소·돼지 구성 링크가 섞인 묶음은 모두 거부한다. 이전 버전 설정에 남은
+`mtraceServiceKey`는 설정을 읽는 즉시 transactional 저장으로 물리적으로 제거한다.
+
+MeatWatch 수입 응답에 필요한 필드는 다음과 같다.
 
 | 공식 필드 | 현재 JSON 필드 | 용도 |
 | --- | --- | --- |
@@ -53,11 +79,14 @@ HTTPS 공식 주소와 승인된 보안 중계 경로가 없음을 확인했으�
 
 ## 실패 폐쇄 규칙
 
-- 시스템 ID 없음: `unconfigured`
-- 시스템 ID가 11자를 초과함: `contract_unverified`
-- HTTP 401·403·404: `approval_pending`
+- MeatWatch 시스템 ID 없음: `unconfigured`
+- MeatWatch 시스템 ID가 11자를 초과함: `contract_unverified`
+- MeatWatch HTTP 401·403·404: `approval_pending`
 - 국내 소·돼지·묶음번호: MeatWatch를 호출하지 않고 Mtrace로 직접 분기
-- Mtrace 인증키가 있더라도 공식 샘플 조회가 실패하면 해당 source는 준비되지 않은 것으로 처리
+- Mtrace 공개 샘플의 분류와 실제 도축일 조회가 실패하면 해당 source는 준비되지 않은 것으로 처리
+- Mtrace 분류 결과가 빈 객체: `unknown_record`
+- 지원하지 않는 축종·번호 종류: `unsupported_domestic_record`
+- 묶음 구성번호 누락·과다, 구성번호 조회 실패: 묶음 전체 실패
 - 응답코드 `-102` 또는 `-401`: `unknown_record`
 - 타임아웃: `timeout`
 - 네트워크 또는 5xx: `network_failure`
@@ -80,6 +109,16 @@ HTTPS 공식 주소와 승인된 보안 중계 경로가 없음을 확인했으�
 
 공식 샘플의 `SYS_ID=test2000`, 이력번호 `803003009023`을 2026-07-30에 운영·테스트 REST 주소에서 조회했다. 두 주소 모두 HTTP 200, `returnCode="0"`, `butchfromDt="2013-11-27"`을 반환했다.
 
+Mtrace는 2026-08-29에 인증 없이 운영 페이지를 직접 확인했다. 돼지 이력번호
+`130045702646`은 `PIG/PIG_NO`와 도축일 `2026-06-02`, 소 이력번호 `002191968126`은
+`CATTLE/CATTLE_NO`와 도축일 `2026-02-04`를 반환했다. 공식 공개 묶음 샘플
+`L01709271277007`의 두 구성 소 이력번호는 각각 `2017-09-20`, `2017-09-09`를 반환해
+묶음에는 가장 이른 날짜를 적용해야 함을 교차 확인했다.
+실매장 돼지 묶음번호 1건도 번호를 기록하지 않는 조건으로 확인했다. 공식
+`pigLotNoSearch.do?lotNo=...` 페이지가 요청 묶음번호와 7개 구성 이력번호를 반환했고,
+7개 개체 페이지 모두 같은 도축일을 반환했다. `cattleNo` 매개변수는 구성 결과가 없는
+빈 조회 화면만 반환하므로 돼지 묶음에는 `lotNo`만 사용한다.
+
 제품 어댑터 자체의 재현 명령:
 
 ```bash
@@ -94,9 +133,8 @@ MEATWATCH_SYSTEM_ID='발급받은 시스템 ID' bun run qa:meatwatch:official
 
 실제 매장 시스템 ID가 제공되기 전에는 공개 샘플 계약만 검증된 상태이며, 매장 데이터 조회 성공을 의미하지 않는다.
 
-Mtrace 인증키의 실제 승인·응답 계약은 키를 로그나 명령행 인자에 남기지 않고 환경변수로
-전달해 다음 명령으로 확인한다.
+Mtrace 공개 조회는 별도 인증값 없이 다음 명령으로 확인한다.
 
 ```bash
-MTRACE_SERVICE_KEY='발급받은 일반 인증키' bun run qa:mtrace:official
+bun run qa:mtrace:official
 ```

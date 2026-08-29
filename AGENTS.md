@@ -53,7 +53,7 @@ LSP reference counts include declarations.
 | `createSessionFixture` | function | `tests/session-test-support.ts:19` | 24 | Shared filesystem/XLSX integration fixture |
 | `DesktopSettings` | type | `apps/desktop/electron/contracts.ts:1` | 27 | Cross-process settings contract |
 | `runDesktopValidation` | function | `apps/desktop/electron/validation-adapter.ts:120` | 11 | Desktop-to-core adapter |
-| `createDesktopMeatWatchGateway` | function | `apps/desktop/electron/validation-adapter.ts:24` | 6 | Production gateway construction |
+| `createDesktopHistoryGateway` | function | `apps/desktop/electron/validation-adapter.ts:36` | 6 | Production gateway construction |
 | `ProductApp` | function | `apps/desktop/src/ProductApp.tsx:29` | 4 | Renderer state and workflow root |
 
 AST export mapping shows the densest contracts in `src/` (145 export declarations),
@@ -88,8 +88,8 @@ components (20 named component exports).
 - Output publication uses temporary directories, source revalidation, atomic swap, archive, and rollback.
 - An exact `냉장` path segment selects the six-day expiry policy; history still resolves XLSX-first
   and must pass its routed MeatWatch or Mtrace lookup.
-- The project owner explicitly accepts Mtrace's official HTTP-only transport; keep the host fixed,
-  verify readiness with the published sample, and never substitute an unofficial proxy or fallback.
+- Mtrace domestic lookup uses the fixed official HTTPS public classifier and type-specific result
+  pages without credentials; lots validate every constituent and use the earliest slaughter date.
 - Legacy label headings and safe product aliases are explicit allowlists; fuzzy fallback stays blocked.
 - UI safety states use icon, text, and explanation together; color is never the sole signal.
 

@@ -26,39 +26,121 @@ export function StatusBadge({ children, tone }: StatusBadgeProps) {
   )
 }
 
+export type ConnectionBannerMode =
+  | "approval_pending"
+  | "checking"
+  | "connected"
+  | "contract_unverified"
+  | "malformed_response"
+  | "network_failure"
+  | "timeout"
+  | "unchecked"
+  | "unconfigured"
+
+type ConnectionSource = "meatwatch_import" | "mtrace_domestic"
+type ConnectionCopy = { readonly detail: string; readonly title: string }
+
 type ConnectionBannerProps = {
-  readonly mode:
-    | "approval_pending"
-    | "checking"
-    | "connected"
-    | "contract_unverified"
-    | "malformed_response"
-    | "network_failure"
-    | "timeout"
-    | "unconfigured"
+  readonly mode: ConnectionBannerMode
+  readonly source: ConnectionSource
 }
 
-const connectionCopy: Record<ConnectionBannerProps["mode"], string> = {
-  approval_pending: "MeatWatch API 사용 승인을 기다리고\u00a0있습니다",
-  checking: "MeatWatch API 연결을 확인하고\u00a0있습니다",
-  connected: "이력 조회 준비됨",
-  contract_unverified: "승인된 MeatWatch API 계약 확인이\u00a0필요합니다",
-  malformed_response: "MeatWatch API 응답을 확인할 수\u00a0없습니다",
-  network_failure: "MeatWatch API 네트워크 연결을 확인하세요",
-  timeout: "MeatWatch API 응답 시간이 초과되었습니다",
-  unconfigured: "승인된 MeatWatch API 설정이\u00a0필요합니다",
+const connectionCopy: Record<ConnectionSource, Record<ConnectionBannerMode, ConnectionCopy>> = {
+  meatwatch_import: {
+    approval_pending: {
+      detail: "승인이 완료된 뒤 이력 조회 연결 확인을 다시 누르세요.",
+      title: "MeatWatch API 사용 승인을 기다리고 있습니다",
+    },
+    checking: {
+      detail: "수입 이력 조회 상태를 확인하고 있습니다.",
+      title: "MeatWatch API 연결 확인 중",
+    },
+    connected: {
+      detail: "수입 이력번호와 도축일을 확인할 수\u00a0있습니다.",
+      title: "이력 조회 준비됨",
+    },
+    contract_unverified: {
+      detail: "등록한 시스템 ID를 확인한 뒤 이력 조회 연결 확인을 다시 누르세요.",
+      title: "승인된 MeatWatch API 계약 확인이 필요합니다",
+    },
+    malformed_response: {
+      detail: "잠시 후 이력 조회 연결 확인을 다시 누르세요.",
+      title: "MeatWatch API 응답을 확인할 수 없습니다",
+    },
+    network_failure: {
+      detail: "네트워크를 확인한 뒤 이력 조회 연결 확인을 다시 누르세요.",
+      title: "MeatWatch API에 연결하지 못했습니다",
+    },
+    timeout: {
+      detail: "잠시 후 이력 조회 연결 확인을 다시 누르세요.",
+      title: "MeatWatch API 응답 시간이 초과되었습니다",
+    },
+    unchecked: {
+      detail: "시스템 ID를 입력하고 이력 조회 연결 확인을 누르세요.",
+      title: "MeatWatch 연결 확인 전",
+    },
+    unconfigured: {
+      detail: "MeatWatch 시스템 ID를 입력한 뒤 설정을 저장하세요.",
+      title: "승인된 MeatWatch API 설정이 필요합니다",
+    },
+  },
+  mtrace_domestic: {
+    approval_pending: {
+      detail: "잠시 후 이력 조회 연결 확인을 다시 누르세요.",
+      title: "Mtrace 공개 조회를 사용할 수 없습니다",
+    },
+    checking: {
+      detail: "국내 이력 조회 상태를 확인하고 있습니다.",
+      title: "Mtrace 공개 조회 연결 확인 중",
+    },
+    connected: {
+      detail: "국내 소·돼지·묶음번호와 도축일을 확인할 수\u00a0있습니다.",
+      title: "Mtrace 공개 조회 연결됨",
+    },
+    contract_unverified: {
+      detail: "잠시 후 이력 조회 연결 확인을 다시 누르세요.",
+      title: "Mtrace 공개 조회 계약을 확인할 수 없습니다",
+    },
+    malformed_response: {
+      detail: "잠시 후 이력 조회 연결 확인을 다시 누르세요.",
+      title: "Mtrace 공개 조회 응답을 확인할 수 없습니다",
+    },
+    network_failure: {
+      detail: "네트워크를 확인한 뒤 이력 조회 연결 확인을 다시 누르세요.",
+      title: "Mtrace 공개 조회에 연결하지 못했습니다",
+    },
+    timeout: {
+      detail: "잠시 후 이력 조회 연결 확인을 다시 누르세요.",
+      title: "Mtrace 공개 조회 응답 시간이 초과되었습니다",
+    },
+    unchecked: {
+      detail: "인증키 없이 연결 상태를 확인할 수 있습니다.",
+      title: "Mtrace 공개 조회 연결 확인 전",
+    },
+    unconfigured: {
+      detail: "잠시 후 이력 조회 연결 확인을 다시 누르세요.",
+      title: "Mtrace 공개 조회를 사용할 수 없습니다",
+    },
+  },
 }
 
-export function ConnectionBanner({ mode }: ConnectionBannerProps) {
-  const blocked = mode !== "connected" && mode !== "checking"
-  const Icon = mode === "checking" ? LoaderCircle : blocked ? CloudOff : Check
+export function ConnectionBanner({ mode, source }: ConnectionBannerProps) {
+  const blocked = mode !== "connected" && mode !== "checking" && mode !== "unchecked"
+  const Icon =
+    mode === "checking" ? LoaderCircle : mode === "unchecked" ? Clock3 : blocked ? CloudOff : Check
+  const copy = connectionCopy[source][mode]
 
   return (
-    <div className="connection-banner" data-mode={mode} role={blocked ? "alert" : "status"}>
+    <div
+      className="connection-banner"
+      data-mode={mode}
+      data-source={source}
+      role={blocked ? "alert" : "status"}
+    >
       <Icon className={mode === "checking" ? "spin" : undefined} aria-hidden="true" />
       <span>
-        <strong>{connectionCopy[mode]}</strong>
-        {blocked ? <small>설정에서 연결 정보를 확인한 뒤 다시 시도하세요.</small> : null}
+        <strong>{copy.title}</strong>
+        <small>{copy.detail}</small>
       </span>
     </div>
   )

@@ -7,7 +7,7 @@ export {
   classifyHistoryProvider,
   createRoutedHistoryGateway,
 } from "./history-provider-routing.ts"
-export { createMtraceOpenApiGateway } from "./mtrace-gateway.ts"
+export { createMtracePublicGateway } from "./mtrace-gateway.ts"
 
 export type MeatWatchBlockedReason =
   | "approval_pending"
@@ -128,12 +128,14 @@ async function lookupOfficialMeatWatchRecord(
   }
 
   if (response.status === 401 || response.status === 403 || response.status === 404) {
+    await response.body?.cancel()
     return {
       ok: false,
       error: { kind: "unavailable", reason: "approval_pending" },
     }
   }
   if (!response.ok) {
+    await response.body?.cancel()
     return { ok: false, error: { kind: "network_failure" } }
   }
 

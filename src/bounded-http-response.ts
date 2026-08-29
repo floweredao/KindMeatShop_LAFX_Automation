@@ -7,7 +7,10 @@ export async function readBoundedResponseText(
   const declaredLength = response.headers.get("content-length")
   if (declaredLength !== null) {
     const parsedLength = Number(declaredLength)
-    if (Number.isFinite(parsedLength) && parsedLength > maximumBytes) return null
+    if (Number.isFinite(parsedLength) && parsedLength > maximumBytes) {
+      await response.body?.cancel()
+      return null
+    }
   }
   if (response.body === null) return ""
 

@@ -3,7 +3,6 @@ export type DesktopSettings = {
   readonly inventoryWorkbook: string
   readonly labelFolder: string
   readonly meatWatchSystemId: string
-  readonly mtraceServiceKey?: string
   readonly openAtLogin: boolean
   readonly outputDirectory: string
 }
@@ -24,13 +23,9 @@ export type DesktopConnection =
 
 export type DesktopSourceConnectionRequest =
   | { readonly source: "meatwatch_import"; readonly systemId: string }
-  | { readonly serviceKey: string; readonly source: "mtrace_domestic" }
+  | { readonly source: "mtrace_domestic" }
 
 export type DesktopSourceConnection =
-  | {
-      readonly kind: "configured"
-      readonly source: "mtrace_domestic"
-    }
   | {
       readonly kind: "ready"
       readonly source: "meatwatch_import" | "mtrace_domestic"
@@ -47,9 +42,17 @@ export type DesktopSourceConnection =
       readonly source: "meatwatch_import" | "mtrace_domestic"
     }
 
+export type DesktopSourceReadinessState =
+  | DesktopSourceConnection
+  | {
+      readonly kind: "checking"
+      readonly source: "meatwatch_import" | "mtrace_domestic"
+    }
+  | { readonly kind: "unchecked" }
+
 export type DesktopTraceReadiness = {
-  readonly meatwatchImport: DesktopSourceConnection | { readonly kind: "unchecked" }
-  readonly mtraceDomestic: DesktopSourceConnection | { readonly kind: "unchecked" }
+  readonly meatwatchImport: DesktopSourceReadinessState
+  readonly mtraceDomestic: DesktopSourceReadinessState
 }
 
 export type DesktopSnapshot = {

@@ -192,18 +192,30 @@ describe("createMeatWatchRestGateway", () => {
 
   test("MW-REST-005 distinguishes timeout, network, and rejected system-ID failures", async () => {
     // Given
+    let cancelledErrorBodies = 0
     const failures: unknown[] = [
       new DOMException("timed out", "AbortError"),
       new DOMException("timed out", "TimeoutError"),
       new TypeError("network down"),
     ]
+    const rejectedResponses = [404, 500].map(
+      (status) =>
+        new Response(
+          new ReadableStream({
+            cancel: () => {
+              cancelledErrorBodies += 1
+            },
+          }),
+          { status },
+        ),
+    )
     const gateway = createMeatWatchRestGateway({
       fetcher: async () => {
         const failure = failures.shift()
         if (failure !== undefined) {
           throw failure
         }
-        return new Response(null, { status: 404 })
+        return rejectedResponses.shift() ?? new Response(null, { status: 500 })
       },
       systemId: "shop2000",
     })
@@ -225,6 +237,11 @@ describe("createMeatWatchRestGateway", () => {
       ok: false,
       error: { kind: "unavailable", reason: "approval_pending" },
     })
+    expect(await gateway.lookupSlaughterPeriod(historyNumber())).toEqual({
+      ok: false,
+      error: { kind: "network_failure" },
+    })
+    expect(cancelledErrorBodies).toBe(2)
   })
 
   test("MW-REST-006 preserves preflight failure reasons", async () => {

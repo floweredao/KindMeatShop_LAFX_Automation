@@ -1,7 +1,7 @@
 import type {
   DesktopConnection,
   DesktopSettings,
-  DesktopSourceConnection,
+  DesktopSourceReadinessState,
 } from "../../electron/contracts.ts"
 import {
   ExclusionLabelList,
@@ -9,7 +9,7 @@ import {
 } from "../components/ExclusionLabelList.tsx"
 import { InlineAlert } from "../components/Feedback.tsx"
 import { FileSettingField } from "../components/FileSettingField.tsx"
-import { ConnectionBanner } from "../components/Status.tsx"
+import { ConnectionBanner, type ConnectionBannerMode } from "../components/Status.tsx"
 
 type PathSettingKey = "archiveDirectory" | "inventoryWorkbook" | "labelFolder" | "outputDirectory"
 
@@ -18,11 +18,8 @@ type SettingsViewProps = {
   readonly excludedLabelPaths: readonly string[]
   readonly feedback: { readonly message: string; readonly tone: "error" | "success" } | null
   readonly labelList: ExclusionLabelListState
-  readonly mtraceConnection: DesktopSourceConnection | { readonly kind: "unchecked" }
-  readonly onApiCredentialChange: (
-    key: "meatWatchSystemId" | "mtraceServiceKey",
-    value: string,
-  ) => void
+  readonly mtraceConnection: DesktopSourceReadinessState
+  readonly onApiCredentialChange: (value: string) => void
   readonly onChoose: (key: PathSettingKey) => void
   readonly onChooseExcludedLabels: () => void
   readonly onExcludedLabelRemove: (relativePath: string) => void
@@ -45,24 +42,14 @@ function fieldState(value: string, savedValue: string) {
   return value === savedValue ? ("selected" as const) : ("changed" as const)
 }
 
-function mtraceConnectionMessage(
-  connection: DesktopSourceConnection | { readonly kind: "unchecked" },
-): string {
-  if (connection.kind === "ready") return "Mtrace API 연결됨"
-  if (connection.kind === "configured") return "Mtrace 인증키 설정됨 · 실제 조회 전 미확인"
-  if (connection.kind === "unchecked") return "Mtrace 연결 확인 전"
-  switch (connection.reason) {
-    case "unconfigured":
-      return "Mtrace 인증키가 필요합니다"
-    case "approval_pending":
-      return "Mtrace 인증키 승인 상태를 확인하세요"
-    case "timeout":
-    case "network_failure":
-      return "Mtrace API에 연결하지 못했습니다"
-    case "contract_unverified":
-    case "malformed_response":
-      return "Mtrace API 응답을 확인할 수 없습니다"
-  }
+function mtraceConnectionMode(connection: DesktopSourceReadinessState): ConnectionBannerMode {
+  return connection.kind === "ready"
+    ? "connected"
+    : connection.kind === "checking"
+      ? "checking"
+      : connection.kind === "unavailable"
+        ? connection.reason
+        : "unchecked"
 }
 
 export function SettingsView({
@@ -185,7 +172,7 @@ export function SettingsView({
               disabled={saving}
               id="meatwatch-system-id"
               maxLength={11}
-              onChange={(event) => onApiCredentialChange("meatWatchSystemId", event.target.value)}
+              onChange={(event) => onApiCredentialChange(event.target.value)}
               placeholder="오픈서비스 시스템 ID"
               spellCheck={false}
               type="password"
@@ -196,7 +183,16 @@ export function SettingsView({
               <span className="semantic-nowrap">시스템 ID</span>를 입력하세요.
             </small>
           </div>
-          <ConnectionBanner mode={connectionMode(connection)} />
+          <ConnectionBanner mode={connectionMode(connection)} source="meatwatch_import" />
+          <h3>Mtrace (국내 이력)</h3>
+          <p>
+            축산물이력제 공개 이력조회에서 이력번호와 도축일을 확인합니다.{" "}
+            <span className="semantic-nowrap">인증키는 필요 없습니다.</span>
+          </p>
+          <ConnectionBanner
+            mode={mtraceConnectionMode(mtraceConnection)}
+            source="mtrace_domestic"
+          />
           <button
             aria-busy={connection.kind === "checking"}
             className="secondary-button"
@@ -204,45 +200,8 @@ export function SettingsView({
             onClick={onRefreshConnection}
             type="button"
           >
-            {connection.kind === "checking" ? "API 확인 중" : "API 연결 확인"}
+            {connection.kind === "checking" ? "이력 조회 확인 중" : "이력 조회 연결 확인"}
           </button>
-          <h3>Mtrace (국내 이력)</h3>
-          <div
-            className="system-id-field"
-            data-state={fieldState(
-              settings.mtraceServiceKey ?? "",
-              savedSettings.mtraceServiceKey ?? "",
-            )}
-          >
-            <label htmlFor="mtrace-service-key">Mtrace 공공데이터 인증키</label>
-            <input
-              autoComplete="off"
-              disabled={saving}
-              id="mtrace-service-key"
-              maxLength={100}
-              onChange={(event) => onApiCredentialChange("mtraceServiceKey", event.target.value)}
-              placeholder="공공데이터포털 일반 인증키"
-              spellCheck={false}
-              type="password"
-              value={settings.mtraceServiceKey ?? ""}
-            />
-            <small>
-              공공데이터포털 축산물통합이력정보 활용신청 후 받은 일반 인증키를 입력하세요.
-            </small>
-          </div>
-          <div
-            className="connection-banner"
-            data-mode={
-              mtraceConnection.kind === "ready"
-                ? "connected"
-                : mtraceConnection.kind === "unavailable"
-                  ? mtraceConnection.reason
-                  : "checking"
-            }
-            role="status"
-          >
-            {mtraceConnectionMessage(mtraceConnection)}
-          </div>
         </section>
       </div>
 

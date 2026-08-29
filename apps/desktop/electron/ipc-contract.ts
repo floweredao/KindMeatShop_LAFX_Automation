@@ -72,7 +72,6 @@ const SourceConnectionRequestSchema = z.discriminatedUnion("source", [
     systemId: MeatWatchSystemIdSchema,
   }),
   z.strictObject({
-    serviceKey: z.string().trim().max(100),
     source: z.literal("mtrace_domestic"),
   }),
 ])
