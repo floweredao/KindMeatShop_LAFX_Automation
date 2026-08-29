@@ -146,7 +146,15 @@ try {
     throw "Packaged provenance database did not use the non-ASCII user-data root"
   }
 
-  $smokeRuntime = Join-Path $tempRoot "electron-smoke.exe"
+  $sourceRuntimeRoot = (Resolve-Path (Split-Path $ExecutablePath -Parent)).Path
+  $smokeRuntimeRoot = Join-Path $tempRoot "electron-smoke-runtime"
+  New-Item $smokeRuntimeRoot -ItemType Directory -Force | Out-Null
+  Copy-Item `
+    (Join-Path $sourceRuntimeRoot "*") `
+    $smokeRuntimeRoot `
+    -Recurse `
+    -Force
+  $smokeRuntime = Join-Path $smokeRuntimeRoot (Split-Path $ExecutablePath -Leaf)
   & bun `
     "scripts/prepare-electron-smoke-runtime.mjs" `
     (Resolve-Path $ExecutablePath).Path `
