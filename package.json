@@ -20,6 +20,7 @@
     "package:windows:archives": "bun scripts/package-windows-archives.ts",
     "qa:desktop:happy-path": "bun run build:desktop && bun build apps/desktop/qa/happy-path-bridge.ts --target=node --packages=external --external electron --format=esm --outfile .omo/qa/happy-path-bridge.mjs && bun build apps/desktop/qa/happy-path-electron.mjs --target=node --packages=external --format=esm --outfile .omo/qa/happy-path-electron.mjs && node .omo/qa/happy-path-electron.mjs",
     "qa:desktop:meatwatch": "bun run build:desktop && node apps/desktop/qa/meatwatch-connection-electron.mjs",
+    "qa:desktop:provenance": "bun run build:desktop && bun build apps/desktop/qa/provenance-workflow-bridge.ts --target=node --packages=external --external electron --format=esm --outfile .omo/qa/provenance-workflow-bridge.mjs && bun build apps/desktop/qa/provenance-workflow_electron.mjs --target=node --packages=external --format=esm --outfile .omo/qa/provenance-workflow_electron.mjs && node .omo/qa/provenance-workflow_electron.mjs",
     "qa:meatwatch:official": "bun apps/desktop/qa/meatwatch-official-probe.ts",
     "qa:mtrace:official": "bun apps/desktop/qa/mtrace-official-probe.ts",
     "test": "bun test --max-concurrency=1 --only-failures --parallel=1 --timeout=15000",
