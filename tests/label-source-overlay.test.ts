@@ -283,6 +283,43 @@ describe("label source overlay", () => {
     }
   })
 
+  test("explicitly_allows_a_trusted_current_root_inside_the_output_root", async () => {
+    // Given
+    const fixture = await createFixture()
+    const trustedCurrentRoot = join(fixture.outputRoot, "이력번호(라벨지)_26.09.01")
+    await mkdir(trustedCurrentRoot)
+    await addLabel(fixture.originalRoot, "known.lafx", "original")
+    await addLabel(trustedCurrentRoot, "known.lafx", "current")
+    let overlay: LabelSourceOverlay | undefined
+
+    try {
+      // When
+      const result = await createLabelSourceOverlay({
+        allowCurrentInsideOutputRoot: true,
+        current: {
+          rootIdentity: await rootIdentity(trustedCurrentRoot),
+          rootPath: trustedCurrentRoot,
+        },
+        original: {
+          rootIdentity: await rootIdentity(fixture.originalRoot),
+          rootPath: fixture.originalRoot,
+        },
+        outputRootPaths: [fixture.outputRoot],
+        resolveRootIdentity: rootIdentity,
+        stagingParentPath: fixture.stagingParent,
+      })
+
+      // Then
+      expect(result.ok).toBe(true)
+      if (!result.ok) return
+      overlay = result.overlay
+      expect(await readFile(join(overlay.stagingRootPath, "known.lafx"), "utf8")).toBe("current")
+      expect(overlay.manifest.files[0]?.selectedSource).toBe("current")
+    } finally {
+      await removeFixture(fixture, overlay)
+    }
+  })
+
   test("source_mutation_after_scan_is_rejected_and_removes_the_staging_directory", async () => {
     // Given
     const fixture = await createFixture()

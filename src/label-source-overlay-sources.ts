@@ -8,7 +8,11 @@ import {
   type OverlaySourceRoot,
   type RootIdentityResolver,
 } from "./label-source-overlay-contract.ts"
-import { canonicalizePotentialPath, pathsOverlap } from "./patched-label-path-safety.ts"
+import {
+  canonicalizePotentialPath,
+  pathIsWithin,
+  pathsOverlap,
+} from "./patched-label-path-safety.ts"
 
 const PathSchema = z.string().trim().min(1)
 
@@ -57,21 +61,27 @@ async function findTopologyError(
   }
   try {
     const stagingParent = await canonicalizePotentialPath(input.stagingParentPath)
-    const sources = await Promise.all(
-      sourceRootPaths(input).map((path) => canonicalizePotentialPath(path)),
-    )
+    const original = await canonicalizePotentialPath(input.original.rootPath)
+    const current =
+      input.current === undefined ? null : await canonicalizePotentialPath(input.current.rootPath)
+    const sources = current === null ? [original] : [original, current]
     const outputs = await Promise.all(
       input.outputRootPaths.map((path) => canonicalizePotentialPath(path)),
     )
     if ([...sources, ...outputs].some((path) => pathsOverlap(path, stagingParent))) {
       return { kind: "unsafe_staging_parent" }
     }
-    const sourcesOverlapEachOther =
-      sources.length === 2 && pathsOverlap(sources[0] ?? "", sources[1] ?? "")
-    if (
-      sourcesOverlapEachOther ||
-      outputs.some((output) => sources.some((source) => pathsOverlap(output, source)))
-    ) {
+    const sourcesOverlapEachOther = current !== null && pathsOverlap(original, current)
+    const unsafeOutputOverlap = outputs.some((output) => {
+      if (pathsOverlap(output, original)) return true
+      if (current === null || !pathsOverlap(output, current)) return false
+      return !(
+        input.allowCurrentInsideOutputRoot === true &&
+        output !== current &&
+        pathIsWithin(output, current)
+      )
+    })
+    if (sourcesOverlapEachOther || unsafeOutputOverlap) {
       return { kind: "unsafe_output_root" }
     }
     return null

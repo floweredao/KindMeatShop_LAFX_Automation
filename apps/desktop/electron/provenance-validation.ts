@@ -128,6 +128,7 @@ export async function prepareProvenanceValidation(
     return { kind: "blocked", reason: workspace.reason }
   }
   const created = await createLabelSourceOverlay({
+    allowCurrentInsideOutputRoot: workspace.value.current !== null,
     ...(workspace.value.current === null ? {} : { current: workspace.value.current }),
     original: workspace.value.original,
     outputRootPaths: [request.roots.outputRoot],
