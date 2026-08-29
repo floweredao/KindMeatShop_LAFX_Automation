@@ -6,6 +6,29 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+function Invoke-ElectronLedgerSmoke {
+  param(
+    [string]$RuntimePath,
+    [string]$Scenario
+  )
+
+  $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
+  $startInfo.FileName = $RuntimePath
+  $startInfo.UseShellExecute = $false
+  foreach ($argument in @(
+    "apps/desktop/qa/provenance-ledger-smoke.mjs"
+    "--scenario"
+    $Scenario
+  )) {
+    $startInfo.ArgumentList.Add($argument)
+  }
+  $process = [System.Diagnostics.Process]::Start($startInfo)
+  $process.WaitForExit()
+  if ($process.ExitCode -ne 0) {
+    throw "Electron SQLite smoke failed: $Scenario"
+  }
+}
+
 function Start-PackagedApp {
   param(
     [string]$Path,
@@ -164,18 +187,8 @@ try {
   }
   $env:ELECTRON_RUN_AS_NODE = "1"
   $env:KINDMEAT_LEDGER_EVIDENCE_DIR = $evidenceRoot
-  & $smokeRuntime `
-    "apps/desktop/qa/provenance-ledger-smoke.mjs" `
-    "--scenario" "fresh-and-reopen"
-  if ($LASTEXITCODE -ne 0) {
-    throw "Fresh/reopen Electron SQLite smoke failed"
-  }
-  & $smokeRuntime `
-    "apps/desktop/qa/provenance-ledger-smoke.mjs" `
-    "--scenario" "corruption-and-recovery"
-  if ($LASTEXITCODE -ne 0) {
-    throw "Corruption/recovery Electron SQLite smoke failed"
-  }
+  Invoke-ElectronLedgerSmoke -RuntimePath $smokeRuntime -Scenario "fresh-and-reopen"
+  Invoke-ElectronLedgerSmoke -RuntimePath $smokeRuntime -Scenario "corruption-and-recovery"
 
   $fresh = Get-Content (Join-Path $evidenceRoot "fresh-and-reopen.json") -Raw |
     ConvertFrom-Json
