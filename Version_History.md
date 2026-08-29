@@ -34,6 +34,9 @@
 - Windows x64 안전·릴리스 workflow는 실제 packaged app을 한글 사용자 데이터 경로에서
   두 번 실행하고 SQLite 생성·재실행을 확인한 뒤, 같은 Electron runtime으로 transaction,
   rollback, migration, backup·복구 smoke와 report hash를 검증합니다.
+- transaction·recovery smoke는 verified packaged EXE의 임시 복사본에서 RunAsNode fuse만
+  켜 동일 Electron runtime으로 실행하고 즉시 삭제하며, 배포 EXE의 hardening fuse는
+  변경하지 않습니다.
 - Windows workflow는 Node.js 24를 고정하고 SQLite backend Vitest를 browser simulation이
   아닌 Node environment에서 실행해 `node:sqlite`의 Windows bundling 차이를 차단합니다.
 - Windows에서 SQLite 복구 staging 파일을 쓰기 가능한 handle로 동기화해 read-only

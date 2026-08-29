@@ -65,6 +65,7 @@ function Start-PackagedApp {
 }
 
 $originalAppData = $env:APPDATA
+$originalElectronRunAsNode = $env:ELECTRON_RUN_AS_NODE
 $originalTemp = $env:TEMP
 $originalTmp = $env:TMP
 $smokeRoot = Join-Path $env:RUNNER_TEMP "친절정육점-sqlite-smoke"
@@ -145,14 +146,23 @@ try {
     throw "Packaged provenance database did not use the non-ASCII user-data root"
   }
 
+  $smokeRuntime = Join-Path $tempRoot "electron-smoke.exe"
+  & bun `
+    "scripts/prepare-electron-smoke-runtime.mjs" `
+    (Resolve-Path $ExecutablePath).Path `
+    $smokeRuntime
+  if ($LASTEXITCODE -ne 0) {
+    throw "Isolated Electron smoke runtime preparation failed"
+  }
+  $env:ELECTRON_RUN_AS_NODE = "1"
   $env:KINDMEAT_LEDGER_EVIDENCE_DIR = $evidenceRoot
-  & ".\node_modules\electron\dist\electron.exe" `
+  & $smokeRuntime `
     "apps/desktop/qa/provenance-ledger-smoke.mjs" `
     "--scenario" "fresh-and-reopen"
   if ($LASTEXITCODE -ne 0) {
     throw "Fresh/reopen Electron SQLite smoke failed"
   }
-  & ".\node_modules\electron\dist\electron.exe" `
+  & $smokeRuntime `
     "apps/desktop/qa/provenance-ledger-smoke.mjs" `
     "--scenario" "corruption-and-recovery"
   if ($LASTEXITCODE -ne 0) {
@@ -203,6 +213,11 @@ try {
 }
 finally {
   Remove-Item Env:KINDMEAT_LEDGER_EVIDENCE_DIR -ErrorAction SilentlyContinue
+  if ($null -eq $originalElectronRunAsNode) {
+    Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
+  } else {
+    $env:ELECTRON_RUN_AS_NODE = $originalElectronRunAsNode
+  }
   $env:APPDATA = $originalAppData
   $env:TEMP = $originalTemp
   $env:TMP = $originalTmp
