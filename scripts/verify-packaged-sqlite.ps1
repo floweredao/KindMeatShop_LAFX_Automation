@@ -6,6 +6,51 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+function Start-PackagedApp {
+  param(
+    [string]$Path,
+    [string]$UserDataPath
+  )
+
+  $ledgerName = "label-provenance.sqlite3"
+  $watcher = [System.IO.FileSystemWatcher]::new($UserDataPath, $ledgerName)
+  $watcher.IncludeSubdirectories = $true
+  $watcher.EnableRaisingEvents = $true
+  $argument = "--user-data-dir=`"$UserDataPath`""
+  $process = Start-Process -FilePath $Path -ArgumentList $argument -PassThru
+  try {
+    $databases = @(Get-ChildItem $UserDataPath -Recurse -File -Filter $ledgerName)
+    if ($databases.Count -eq 0) {
+      $change = $watcher.WaitForChanged(
+        [System.IO.WatcherChangeTypes]::Created,
+        15000
+      )
+      if ($change.TimedOut) {
+        throw "Packaged application did not create the provenance database"
+      }
+      $databases = @(Get-ChildItem $UserDataPath -Recurse -File -Filter $ledgerName)
+    }
+    if ($databases.Count -ne 1 -or $databases[0].Length -le 0) {
+      throw "Packaged application did not open exactly one non-empty provenance database"
+    }
+    if (-not $process.WaitForInputIdle(15000) -or $process.HasExited) {
+      throw "Packaged application did not reach an interactive message loop"
+    }
+    $process.Refresh()
+    if ($process.MainWindowHandle -eq 0) {
+      throw "Packaged application did not create its main window"
+    }
+    return $databases[0]
+  }
+  finally {
+    $watcher.Dispose()
+    if (-not $process.HasExited) {
+      Stop-Process -Id $process.Id -Force
+      $process.WaitForExit()
+    }
+  }
+}
+
 $originalAppData = $env:APPDATA
 $originalTemp = $env:TEMP
 $originalTmp = $env:TMP
@@ -24,13 +69,14 @@ try {
   $env:TEMP = $tempRoot
   $env:TMP = $tempRoot
 
-  & node `
-    "apps/desktop/qa/packaged-sqlite-launch.mjs" `
-    (Resolve-Path $ExecutablePath).Path `
-    $appDataRoot `
-    $evidenceRoot
-  if ($LASTEXITCODE -ne 0) {
-    throw "Packaged application launch/reopen smoke failed"
+  $firstDatabase = Start-PackagedApp `
+    -Path $ExecutablePath `
+    -UserDataPath $appDataRoot
+  $secondDatabase = Start-PackagedApp `
+    -Path $ExecutablePath `
+    -UserDataPath $appDataRoot
+  if ($firstDatabase.FullName -ne $secondDatabase.FullName) {
+    throw "Packaged application reopen used a different provenance database"
   }
 
   $databases = @(Get-ChildItem $appDataRoot -Recurse -File -Filter "label-provenance.sqlite3")

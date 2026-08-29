@@ -31,6 +31,100 @@ jobs:
         run: bun audit
       - name: Build Windows release archives
         run: bun run package:windows
+      - name: Verify Windows archive contents
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $base = "KindMeatShop-LAFX-Automation-v$version-Windows-x64"
+          $installer = "release/$base-Installer.zip"
+          $portable = "release/$base-Portable.zip"
+          $checksums = "release/$base-SHA256SUMS.txt"
+          foreach ($asset in @($installer, $portable, $checksums)) {
+            if (-not (Test-Path $asset -PathType Leaf)) {
+              throw "Missing expected Windows archive asset: $asset"
+            }
+          }
+          $setupExecutables = @(Get-ChildItem "release/*-Windows-x64-Setup.exe")
+          if ($setupExecutables.Count -ne 1) {
+            throw "Expected exactly one unpacked Windows setup executable"
+          }
+          $appExecutable = "release/win-unpacked/친절정육점 라벨 관리 프로그램.exe"
+          $setupHash = (Get-FileHash $setupExecutables[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          $appHash = (Get-FileHash $appExecutable -Algorithm SHA256).Hash.ToLowerInvariant()
+          function Get-TreeManifest($root) {
+            return @(
+              Get-ChildItem $root -Recurse -File | ForEach-Object {
+                $relativePath = [System.IO.Path]::GetRelativePath($root, $_.FullName)
+                "$relativePath $((Get-FileHash $_.FullName -Algorithm SHA256).Hash)"
+              } | Sort-Object
+            )
+          }
+          function Get-TreeHash($root) {
+            $manifest = Get-TreeManifest $root
+            $bytes = [System.Text.Encoding]::UTF8.GetBytes(($manifest -join "`n"))
+            return [Convert]::ToHexString(
+              [System.Security.Cryptography.SHA256]::HashData($bytes)
+            ).ToLowerInvariant()
+          }
+          $unpackedTreeHash = Get-TreeHash "release/win-unpacked"
+          $contentRoot = Join-Path $env:RUNNER_TEMP "windows-archive-content"
+          $installerContent = Join-Path $contentRoot "installer"
+          $portableContent = Join-Path $contentRoot "portable"
+          Remove-Item $contentRoot -Recurse -Force -ErrorAction SilentlyContinue
+          Expand-Archive $installer -DestinationPath $installerContent
+          Expand-Archive $portable -DestinationPath $portableContent
+          $installerFiles = @(Get-ChildItem $installerContent -Recurse -File)
+          if (
+            $installerFiles.Count -ne 1 -or
+            $installerFiles[0].Name -ne "$base-Setup.exe" -or
+            (Get-FileHash $installerFiles[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant() -ne
+              $setupHash
+          ) {
+            throw "Installer ZIP does not contain the verified setup executable"
+          }
+          $portableEntries = @(Get-ChildItem $portableContent)
+          $portableRoot = Join-Path $portableContent "$base-Portable"
+          if (
+            $portableEntries.Count -ne 1 -or
+            -not $portableEntries[0].PSIsContainer -or
+            $portableEntries[0].FullName -ne $portableRoot
+          ) {
+            throw "Portable ZIP does not contain exactly the versioned root"
+          }
+          if ((Get-TreeHash $portableRoot) -ne $unpackedTreeHash) {
+            throw "Portable ZIP tree does not match release/win-unpacked"
+          }
+          $portableExecutable = Join-Path $portableRoot "친절정육점 라벨 관리 프로그램.exe"
+          if (
+            -not (Test-Path $portableExecutable -PathType Leaf) -or
+            (Get-FileHash $portableExecutable -Algorithm SHA256).Hash.ToLowerInvariant() -ne
+              $appHash
+          ) {
+            throw "Portable ZIP does not contain the verified application executable"
+          }
+          $installerHash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          $portableHash = (Get-FileHash $portable -Algorithm SHA256).Hash.ToLowerInvariant()
+          $checksumsHash = (Get-FileHash $checksums -Algorithm SHA256).Hash.ToLowerInvariant()
+          $checksumLines = @(Get-Content $checksums)
+          if (
+            $checksumLines.Count -ne 2 -or
+            $checksumLines[0] -ne "$installerHash  $(Split-Path $installer -Leaf)" -or
+            $checksumLines[1] -ne "$portableHash  $(Split-Path $portable -Leaf)"
+          ) {
+            throw "SHA256SUMS does not match the exact Windows ZIP files"
+          }
+          @(
+            "status=PASS"
+            "version=$version"
+            "installerZipSha256=$installerHash"
+            "portableZipSha256=$portableHash"
+            "checksumsSha256=$checksumsHash"
+            "setupExecutableSha256=$setupHash"
+            "portableExecutableSha256=$appHash"
+            "portableTreeSha256=$unpackedTreeHash"
+            "cleanup=expanded archive directory removed"
+          ) | Set-Content "release/archive-manifest.txt" -Encoding utf8
+          Remove-Item $contentRoot -Recurse -Force
       - name: Verify packaged Electron fuses
         shell: pwsh
         run: |
@@ -76,4 +170,5 @@ jobs:
             release/*-Windows-x64-Installer.zip
             release/*-Windows-x64-Portable.zip
             release/*-Windows-x64-SHA256SUMS.txt
+            release/archive-manifest.txt
             release/sqlite-smoke/*.json

@@ -286,19 +286,29 @@ jobs:
           Assert-Hash $assets[0] "${{ steps.assets.outputs.installerHash }}"
           Assert-Hash $assets[1] "${{ steps.assets.outputs.portableHash }}"
           Assert-Hash $assets[2] "${{ steps.assets.outputs.checksumsHash }}"
+          $createdRelease = $false
           try {
             & gh @arguments
+            if ($LASTEXITCODE -ne 0) {
+              throw "GitHub release creation failed"
+            }
+            $createdRelease = $true
             $verificationDirectory = Join-Path $env:RUNNER_TEMP "published-release"
             New-Item -ItemType Directory -Path $verificationDirectory | Out-Null
             foreach ($asset in $assets) {
               gh release download $env:GITHUB_REF_NAME `
                 --dir $verificationDirectory `
                 --pattern (Split-Path $asset -Leaf)
+              if ($LASTEXITCODE -ne 0) {
+                throw "Published release asset download failed: $asset"
+              }
             }
             Assert-Hash (Join-Path $verificationDirectory (Split-Path $assets[0] -Leaf)) "${{ steps.assets.outputs.installerHash }}"
             Assert-Hash (Join-Path $verificationDirectory (Split-Path $assets[1] -Leaf)) "${{ steps.assets.outputs.portableHash }}"
             Assert-Hash (Join-Path $verificationDirectory (Split-Path $assets[2] -Leaf)) "${{ steps.assets.outputs.checksumsHash }}"
           } catch {
-            gh release delete $env:GITHUB_REF_NAME --yes
+            if ($createdRelease) {
+              gh release delete $env:GITHUB_REF_NAME --yes
+            }
             throw
           }
