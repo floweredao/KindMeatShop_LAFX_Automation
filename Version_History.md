@@ -36,6 +36,8 @@
   rollback, migration, backup·복구 smoke와 report hash를 검증합니다.
 - Windows workflow는 Node.js 24를 고정하고 SQLite backend Vitest를 browser simulation이
   아닌 Node environment에서 실행해 `node:sqlite`의 Windows bundling 차이를 차단합니다.
+- Windows에서 SQLite 복구 staging 파일을 쓰기 가능한 handle로 동기화해 read-only
+  handle의 `fsync EPERM`으로 검증된 백업 복구가 막히지 않게 했습니다.
 
 ## 0.7.1 — 2026-08-29
 

@@ -94,7 +94,7 @@ export async function restoreFromVerifiedBackup(
     const stagingPath = `${databasePath}.restore-staging-${randomUUID()}`
     try {
       await copyFile(candidate.path, stagingPath)
-      const staging = await open(stagingPath, "r")
+      const staging = await open(stagingPath, "r+")
       try {
         await staging.sync()
       } finally {
