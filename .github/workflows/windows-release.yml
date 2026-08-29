@@ -286,13 +286,18 @@ jobs:
           Assert-Hash $assets[0] "${{ steps.assets.outputs.installerHash }}"
           Assert-Hash $assets[1] "${{ steps.assets.outputs.portableHash }}"
           Assert-Hash $assets[2] "${{ steps.assets.outputs.checksumsHash }}"
-          $createdRelease = $false
+          $createdReleaseId = $null
           try {
             & gh @arguments
             if ($LASTEXITCODE -ne 0) {
               throw "GitHub release creation failed"
             }
-            $createdRelease = $true
+            $createdReleaseId = & gh api `
+              "repos/$env:GITHUB_REPOSITORY/releases/tags/$env:GITHUB_REF_NAME" `
+              --jq ".id"
+            if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($createdReleaseId)) {
+              throw "Created GitHub release identity could not be verified"
+            }
             $verificationDirectory = Join-Path $env:RUNNER_TEMP "published-release"
             New-Item -ItemType Directory -Path $verificationDirectory | Out-Null
             foreach ($asset in $assets) {
@@ -307,8 +312,18 @@ jobs:
             Assert-Hash (Join-Path $verificationDirectory (Split-Path $assets[1] -Leaf)) "${{ steps.assets.outputs.portableHash }}"
             Assert-Hash (Join-Path $verificationDirectory (Split-Path $assets[2] -Leaf)) "${{ steps.assets.outputs.checksumsHash }}"
           } catch {
-            if ($createdRelease) {
-              gh release delete $env:GITHUB_REF_NAME --yes
+            $failure = $_
+            if ($null -ne $createdReleaseId) {
+              $currentReleaseId = & gh api `
+                "repos/$env:GITHUB_REPOSITORY/releases/tags/$env:GITHUB_REF_NAME" `
+                --jq ".id" 2>$null
+              if (
+                $LASTEXITCODE -eq 0 -and
+                "$currentReleaseId".Trim() -eq "$createdReleaseId".Trim()
+              ) {
+                & gh api --method DELETE `
+                  "repos/$env:GITHUB_REPOSITORY/releases/$createdReleaseId"
+              }
             }
-            throw
+            throw $failure
           }

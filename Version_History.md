@@ -39,7 +39,8 @@
 - Windows에서 SQLite 복구 staging 파일을 쓰기 가능한 handle로 동기화해 read-only
   handle의 `fsync EPERM`으로 검증된 백업 복구가 막히지 않게 했습니다.
 - packaged Windows smoke는 `--user-data-dir`로 한글 경로를 직접 지정하고 원장 생성
-  event와 실제 main window를 기다린 뒤 같은 경로로 재실행해 startup·reopen을 확인합니다.
+  event·interactive loop·원장 exclusive-open 차단을 확인한 뒤 같은 경로로 재실행해
+  startup·reopen을 확인합니다.
 - overlay staging root와 하위 폴더 identity를 복사 전후에 다시 확인해 symlink·junction
   교체 race가 private staging 밖으로 파일을 쓰지 못하도록 차단합니다.
 - release workflow는 이번 실행이 만든 release만 검증 실패 시 삭제하며, 직원용 README의
@@ -53,6 +54,13 @@
   복구하며 successful publication transaction에서 권한을 제거합니다.
 - Windows safety CI는 Installer·Portable ZIP을 모두 해제해 setup/app executable hash,
   portable 전체 tree hash와 ordered SHA256SUMS를 unpacked package와 비교합니다.
+- overlay destination은 빈 file handle을 독점 생성한 뒤 path·handle identity를 확인하고
+  bytes를 handle에만 기록해 검사와 쓰기 사이의 link replacement가 staging 밖으로
+  label bytes를 전달하지 못하게 했습니다.
+- previous-backup capability binding은 workspace root를 조기 갱신하지 않고 verified
+  candidate만 영속화하며, publication 전 source identity 재확인 뒤 성공 transaction에서만
+  workspace를 전진시킵니다. Release cleanup도 생성한 immutable release ID가 그대로일
+  때만 해당 ID를 삭제합니다.
 
 ## 0.7.1 — 2026-08-29
 
