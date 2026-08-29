@@ -273,10 +273,6 @@ jobs:
             "${{ steps.assets.outputs.portable }}"
             "${{ steps.assets.outputs.checksums }}"
           )
-          $arguments = @("release", "create", $env:GITHUB_REF_NAME) + $assets + @(
-            "--verify-tag",
-            "--generate-notes"
-          )
           function Assert-Hash($path, $expected) {
             $actual = (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
             if ($actual -ne $expected) {
@@ -288,15 +284,23 @@ jobs:
           Assert-Hash $assets[2] "${{ steps.assets.outputs.checksumsHash }}"
           $createdReleaseId = $null
           try {
-            & gh @arguments
+            $createdRelease = & gh api `
+              --method POST `
+              "repos/$env:GITHUB_REPOSITORY/releases" `
+              -f "tag_name=$env:GITHUB_REF_NAME" `
+              -F "generate_release_notes=true"
             if ($LASTEXITCODE -ne 0) {
               throw "GitHub release creation failed"
             }
-            $createdReleaseId = & gh api `
-              "repos/$env:GITHUB_REPOSITORY/releases/tags/$env:GITHUB_REF_NAME" `
-              --jq ".id"
-            if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($createdReleaseId)) {
+            $createdReleaseId = ($createdRelease | ConvertFrom-Json).id
+            if ([string]::IsNullOrWhiteSpace($createdReleaseId)) {
               throw "Created GitHub release identity could not be verified"
+            }
+            foreach ($asset in $assets) {
+              gh release upload $env:GITHUB_REF_NAME $asset
+              if ($LASTEXITCODE -ne 0) {
+                throw "GitHub release asset upload failed: $asset"
+              }
             }
             $verificationDirectory = Join-Path $env:RUNNER_TEMP "published-release"
             New-Item -ItemType Directory -Path $verificationDirectory | Out-Null
