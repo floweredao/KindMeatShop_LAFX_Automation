@@ -1,7 +1,8 @@
-import { readFile, writeFile } from "node:fs/promises"
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Temporal } from "@js-temporal/polyfill"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { makeLafxTestFixture } from "../../../tests/lafx-test-fixture.ts"
 import {
   createFixtureGateway,
@@ -10,6 +11,9 @@ import {
   type SessionFixture,
 } from "../../../tests/session-test-support.ts"
 import { listDesktopLabelFiles } from "../electron/label-list-adapter.ts"
+import { createLedgerCloser, openProvenanceLedger } from "../electron/provenance-ledger.ts"
+import type { DesktopProvenanceInput } from "../electron/provenance-validation-desktop.ts"
+import * as provenanceDesktop from "../electron/provenance-validation-desktop.ts"
 import {
   createDesktopHistoryGateway,
   errorMessage,
@@ -200,6 +204,145 @@ describe("runDesktopValidation", () => {
       modifiedFiles: [],
       outputPath: null,
     })
+  })
+
+  it("passes_an_entered_history_correction_to_the_provenance_coordinator", async () => {
+    // Given
+    fixture = await createSessionFixture(
+      [["돼지고기", "항정살", "국내산", "915047900063"]],
+      ["돼지고기/항정살500g.lafx"],
+    )
+    const userData = await mkdtemp(join(tmpdir(), "kindmeat-correction-propagation-"))
+    const opened = await openProvenanceLedger({
+      databasePath: join(userData, "label-provenance.sqlite3"),
+    })
+    if (opened.kind !== "ready") throw new Error(`Expected a ready ledger: ${opened.kind}`)
+    const closeLedger = createLedgerCloser(opened.ledger)
+    let capturedInput: DesktopProvenanceInput | undefined
+    const coordinator = vi
+      .spyOn(provenanceDesktop, "withProvenanceRun")
+      .mockImplementation(async (input) => {
+        capturedInput = input
+        return {
+          kind: "blocked",
+          message: "captured",
+          reason: "captured",
+        }
+      })
+
+    try {
+      // When
+      await runDesktopValidation(
+        {
+          archiveDirectory: "",
+          inventoryWorkbook: fixture.inventoryWorkbook,
+          labelFolder: fixture.labelFolder,
+          meatWatchSystemId: "qa-local",
+          openAtLogin: false,
+          outputDirectory: fixture.outputDirectory,
+        },
+        {
+          excludedLabelPaths: [],
+          historyCorrection: {
+            historyNumber: "912009700435",
+            relativePath: "돼지고기/항정살500g.lafx",
+          },
+          listedLabelFolder: fixture.labelFolder,
+          listedLabelPaths: ["돼지고기/항정살500g.lafx"],
+          mode: "bulk",
+        },
+        {
+          historyGateway: {
+            checkConnections: async () => ({ ok: true }),
+            lookupSlaughterPeriod: async () => ({
+              ok: false,
+              error: { kind: "unknown_record" },
+            }),
+          },
+          manufacturingDate: Temporal.PlainDate.from("2026-07-30"),
+          provenance: {
+            currentRoot: null,
+            ledger: opened.ledger,
+            stagingParentPath: userData,
+          },
+          sessionId: "desktop-correction-propagation",
+        },
+      )
+
+      // Then
+      expect(capturedInput?.appCorrections).toEqual(
+        new Map([["돼지고기/항정살500g.lafx", "912009700435"]]),
+      )
+    } finally {
+      coordinator.mockRestore()
+      closeLedger()
+      await rm(userData, { force: true, recursive: true })
+    }
+  })
+
+  it("rejects_an_individual_correction_for_a_different_relative_label", async () => {
+    // Given
+    fixture = await createSessionFixture(
+      [["돼지고기", "항정살", "국내산", "915047900063"]],
+      ["돼지고기/항정살500g.lafx", "돼지고기/목살500g.lafx"],
+    )
+    const userData = await mkdtemp(join(tmpdir(), "kindmeat-correction-mismatch-"))
+    const opened = await openProvenanceLedger({
+      databasePath: join(userData, "label-provenance.sqlite3"),
+    })
+    if (opened.kind !== "ready") throw new Error(`Expected a ready ledger: ${opened.kind}`)
+    const closeLedger = createLedgerCloser(opened.ledger)
+    const coordinator = vi.spyOn(provenanceDesktop, "withProvenanceRun")
+
+    try {
+      // When
+      const result = await runDesktopValidation(
+        {
+          archiveDirectory: "",
+          inventoryWorkbook: fixture.inventoryWorkbook,
+          labelFolder: fixture.labelFolder,
+          meatWatchSystemId: "qa-local",
+          openAtLogin: false,
+          outputDirectory: fixture.outputDirectory,
+        },
+        {
+          historyCorrection: {
+            historyNumber: "912009700435",
+            relativePath: "돼지고기/목살500g.lafx",
+          },
+          labelPath: join(fixture.labelFolder, "돼지고기", "항정살500g.lafx"),
+          mode: "individual",
+        },
+        {
+          historyGateway: {
+            checkConnections: async () => ({ ok: true }),
+            lookupSlaughterPeriod: async () => ({
+              ok: false,
+              error: { kind: "unknown_record" },
+            }),
+          },
+          manufacturingDate: Temporal.PlainDate.from("2026-07-30"),
+          provenance: {
+            currentRoot: null,
+            ledger: opened.ledger,
+            stagingParentPath: userData,
+          },
+          sessionId: "desktop-correction-mismatch",
+        },
+      )
+
+      // Then
+      expect(result).toEqual({
+        kind: "blocked",
+        message: "선택한 라벨과 이력번호 수정 대상이 다릅니다. 다시 선택하세요.",
+        reason: "invalid_history_correction",
+      })
+      expect(coordinator).not.toHaveBeenCalled()
+    } finally {
+      coordinator.mockRestore()
+      closeLedger()
+      await rm(userData, { force: true, recursive: true })
+    }
   })
 
   it("blocks_when_the_list_was_loaded_from_a_different_source_folder", async () => {

@@ -10,6 +10,7 @@ import type {
   DesktopSourceConnection,
 } from "./contracts.ts"
 import {
+  createTrustedIpcHandler,
   parseCompletionEntryId,
   parseDesktopValidationRequest,
   parseMeatWatchSystemId,
@@ -23,6 +24,7 @@ import {
   type ProvenanceLedger,
   provenanceLedgerFileName,
 } from "./provenance-ledger.ts"
+import { resolveDesktopHistoryReviews } from "./provenance-validation-desktop.ts"
 import {
   isAllowedRendererNavigation,
   isDevelopmentQaBridgeFileSafe,
@@ -48,10 +50,10 @@ const appStateFileName = "app-state.json"
 const settingsFileName = "settings.json"
 const localRendererUrl = pathToFileURL(path.join(currentDirectory, "../dist/index.html")).toString()
 const developmentUrl = resolveDevelopmentRendererUrl(
-  process.env.KINDMEAT_DESKTOP_DEV_URL,
+  process.env["KINDMEAT_DESKTOP_DEV_URL"],
   app.isPackaged,
 )
-let validationRunning = false
+const desktopOperationGate = { running: false }
 let closeProvenanceLedger: (() => void) | null = null
 let provenanceLedger: ProvenanceLedger | null = null
 let provenanceRecoveryReason: string | null = null
@@ -158,18 +160,7 @@ function registerHandlers() {
     return selectedPath
   }
 
-  function handle<Argument>(channel: string, handler: (argument: Argument) => unknown) {
-    ipcMain.handle(channel, (event, argument: Argument) => {
-      const frameUrl = event.senderFrame?.url
-      if (
-        frameUrl === undefined ||
-        !isAllowedRendererNavigation(frameUrl, localRendererUrl, developmentUrl)
-      ) {
-        throw new Error("Rejected IPC request from an untrusted renderer")
-      }
-      return handler(argument)
-    })
-  }
+  const handle = createTrustedIpcHandler(ipcMain, localRendererUrl, developmentUrl)
 
   handle("kindmeat:get-snapshot", snapshot)
   handle("kindmeat:get-connection", connection)
@@ -209,7 +200,7 @@ function registerHandlers() {
     return snapshot()
   })
   handle("kindmeat:clear-completion-history", async () => {
-    if (validationRunning) {
+    if (desktopOperationGate.running) {
       throw new Error("Validation is in progress")
     }
     await createAppStateStore(appStatePath()).clearCompletionHistory()
@@ -289,6 +280,21 @@ function registerHandlers() {
     )
     return snapshot()
   })
+  handle("kindmeat:accept-history-reviews", (rawDecisions: unknown) =>
+    resolveDesktopHistoryReviews(desktopOperationGate, rawDecisions, async () => {
+      if (provenanceLedger === null) return null
+      const settings = await readDesktopSettings(settingsPath())
+      const state = await createAppStateStore(appStatePath()).read()
+      return {
+        currentRoot: state.completionHistory[0]?.result.outputPath ?? null,
+        historyGateway: createDesktopHistoryGateway(settings),
+        ledger: provenanceLedger,
+        mappingBindings: state.mappings,
+        settings,
+        stagingParentPath: app.getPath("userData"),
+      }
+    }),
+  )
   handle("kindmeat:run-validation", async (rawRequest: unknown) => {
     const request = parseDesktopValidationRequest(rawRequest)
     if (request === null) {
@@ -298,7 +304,7 @@ function registerHandlers() {
         reason: "invalid_request",
       }
     }
-    if (validationRunning) {
+    if (desktopOperationGate.running) {
       return {
         kind: "blocked",
         message: "다른 라벨 검증이 진행 중입니다. 완료된 뒤 다시 시도하세요.",
@@ -312,7 +318,7 @@ function registerHandlers() {
         reason: provenanceRecoveryReason ?? "provenance_recovery_required",
       }
     }
-    validationRunning = true
+    desktopOperationGate.running = true
     try {
       const settings = await readDesktopSettings(settingsPath())
       const store = createAppStateStore(appStatePath())
@@ -349,7 +355,7 @@ function registerHandlers() {
         }
       }
     } finally {
-      validationRunning = false
+      desktopOperationGate.running = false
     }
   })
 }

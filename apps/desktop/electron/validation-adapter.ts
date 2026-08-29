@@ -1,4 +1,4 @@
-import { resolve } from "node:path"
+import { isAbsolute, relative, resolve, sep } from "node:path"
 import { Temporal } from "@js-temporal/polyfill"
 import {
   createRoutedHistoryGateway,
@@ -89,10 +89,32 @@ export async function runDesktopValidation(
   request: DesktopValidationRequest,
   dependencies: DesktopValidationDependencies = createDesktopValidationDependencies(settings),
 ): Promise<DesktopValidationResult> {
+  if (request.mode === "individual" && request.historyCorrection !== undefined) {
+    const selectedRelativePath = relative(resolve(settings.labelFolder), resolve(request.labelPath))
+    const portableRelativePath = selectedRelativePath.split(sep).join("/")
+    if (
+      selectedRelativePath.startsWith("..") ||
+      isAbsolute(selectedRelativePath) ||
+      portableRelativePath !== request.historyCorrection.relativePath
+    ) {
+      return {
+        kind: "blocked",
+        message: "선택한 라벨과 이력번호 수정 대상이 다릅니다. 다시 선택하세요.",
+        reason: "invalid_history_correction",
+      }
+    }
+  }
   if (dependencies.provenance !== undefined) {
     const gateway = dependencies.historyGateway ?? createDesktopHistoryGateway(settings)
     const wrapped = await withProvenanceRun(
       {
+        ...(request.historyCorrection === undefined
+          ? {}
+          : {
+              appCorrections: new Map([
+                [request.historyCorrection.relativePath, request.historyCorrection.historyNumber],
+              ]),
+            }),
         currentRoot: dependencies.provenance.currentRoot,
         historyGateway: gateway,
         ledger: dependencies.provenance.ledger,

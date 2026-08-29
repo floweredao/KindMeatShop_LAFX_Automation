@@ -170,6 +170,172 @@ describe("Electron security boundaries", () => {
     expect(parseDesktopValidationRequest(null)).toBeNull()
   })
 
+  test("validation_IPC_accepts_one_portable_supported_history_correction", () => {
+    // Given
+    const request = {
+      excludedLabelPaths: [],
+      historyCorrection: {
+        historyNumber: " 915047900063 ",
+        relativePath: "돼지고기/항정살500g.lafx",
+      },
+      listedLabelFolder: "C:\\KindMeat\\Labels",
+      listedLabelPaths: ["돼지고기/항정살500g.lafx"],
+      mode: "bulk",
+    }
+
+    // When
+    const parsed = parseDesktopValidationRequest(request)
+
+    // Then
+    expect(parsed).toEqual({
+      ...request,
+      historyCorrection: { ...request.historyCorrection, historyNumber: "915047900063" },
+    })
+  })
+
+  test("validation_IPC_rejects_malformed_history_corrections", () => {
+    // Given
+    const request = {
+      excludedLabelPaths: [],
+      listedLabelFolder: "C:\\KindMeat\\Labels",
+      listedLabelPaths: ["돼지고기/항정살500g.lafx"],
+      mode: "bulk",
+    }
+
+    // When / Then
+    expect(
+      parseDesktopValidationRequest({
+        ...request,
+        historyCorrection: { historyNumber: "915047900063", relativePath: "../outside.lafx" },
+      }),
+    ).toBeNull()
+    expect(
+      parseDesktopValidationRequest({
+        ...request,
+        historyCorrection: { historyNumber: "", relativePath: "항정살500g.lafx" },
+      }),
+    ).toBeNull()
+    expect(
+      parseDesktopValidationRequest({
+        ...request,
+        historyCorrection: {
+          historyNumber: "915047900063",
+          relativePath: "돼지고기/목살500g.lafx",
+        },
+      }),
+    ).toBeNull()
+    expect(
+      parseDesktopValidationRequest({
+        ...request,
+        historyCorrection: {
+          extra: true,
+          historyNumber: "915047900063",
+          relativePath: "항정살500g.lafx",
+        },
+      }),
+    ).toBeNull()
+  })
+
+  test("history_review_IPC_parses_a_strict_bounded_decision_batch", () => {
+    // Given
+    const parseReviews = Reflect.get(ipcContractModule, "parseHistoryReviewDecisions")
+    const token = {
+      candidateHistories: { current: "912009700435", xlsx: "915047900063" },
+      currentContentSha256: "a".repeat(64),
+      productMappingKey: "수입 돼지고기|수입삼겹살|독일",
+      reason: "novel_external_conflict",
+      relativePath: "돼지고기/수입삼겹살500g.lafx",
+      workspaceId: "b".repeat(32),
+    }
+    expect(typeof parseReviews).toBe("function")
+    if (typeof parseReviews !== "function") return
+
+    // When / Then
+    expect(
+      parseReviews([
+        { choice: "current", token },
+        {
+          choice: "xlsx",
+          token: {
+            ...token,
+            currentContentSha256: "c".repeat(64),
+            relativePath: "돼지고기/목살500g.lafx",
+          },
+        },
+      ]),
+    ).toHaveLength(2)
+    expect(parseReviews([])).toBeNull()
+    expect(
+      parseReviews(
+        Array.from({ length: 513 }, (_, index) => ({
+          choice: "current",
+          token: {
+            ...token,
+            currentContentSha256: index.toString(16).padStart(64, "0"),
+          },
+        })),
+      ),
+    ).toBeNull()
+    expect(parseReviews([{ choice: "other", token }])).toBeNull()
+    expect(parseReviews([{ choice: "current", token: { ...token, extra: true } }])).toBeNull()
+    expect(
+      parseReviews([
+        { choice: "current", token },
+        { choice: "xlsx", token: { ...token, productMappingKey: "different" } },
+      ]),
+    ).toBeNull()
+    expect(
+      parseReviews([{ choice: "current", token: { ...token, currentContentSha256: "malformed" } }]),
+    ).toBeNull()
+    expect(
+      parseReviews([{ choice: "current", token: { ...token, relativePath: "../outside.lafx" } }]),
+    ).toBeNull()
+    expect(
+      parseReviews([
+        {
+          choice: "current",
+          token: { ...token, candidateHistories: { current: "", xlsx: null } },
+        },
+      ]),
+    ).toBeNull()
+  })
+
+  test("trusted_IPC_handler_rejects_an_untrusted_renderer_before_dispatch", async () => {
+    // Given
+    const createHandler = Reflect.get(ipcContractModule, "createTrustedIpcHandler")
+    expect(typeof createHandler).toBe("function")
+    if (typeof createHandler !== "function") return
+    let registered: Parameters<Electron.IpcMain["handle"]>[1] | undefined
+    const handle = createHandler(
+      {
+        handle: (_channel: string, listener: Parameters<Electron.IpcMain["handle"]>[1]) => {
+          registered = listener
+        },
+      },
+      "file:///opt/kindmeat/index.html",
+      null,
+    )
+    const dispatched: unknown[] = []
+    handle("kindmeat:accept-history-reviews", (argument: unknown) => {
+      dispatched.push(argument)
+      return { kind: "accepted" }
+    })
+    const listener = registered
+    if (listener === undefined) throw new Error("Expected an IPC listener")
+
+    // When
+    const invocation = Promise.resolve().then(() =>
+      Reflect.apply(listener, null, [
+        { senderFrame: { url: "https://attacker.example/" } },
+        { forged: true },
+      ]),
+    )
+
+    // Then
+    await expect(invocation).rejects.toThrow("untrusted renderer")
+    expect(dispatched).toEqual([])
+  })
+
   test("validation IPC rejects oversized path strings and label collections", () => {
     const excessivePaths = Array.from(
       { length: 513 },

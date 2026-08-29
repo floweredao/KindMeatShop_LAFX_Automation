@@ -2,6 +2,8 @@ import { contextBridge, ipcRenderer } from "electron"
 import type { KindMeatDesktopApi } from "./contracts.ts"
 
 const desktopApi: KindMeatDesktopApi = {
+  acceptHistoryReviews: (decisions) =>
+    ipcRenderer.invoke("kindmeat:accept-history-reviews", decisions),
   checkSourceConnection: (request) =>
     ipcRenderer.invoke("kindmeat:check-source-connection", request),
   clearCompletionHistory: () => ipcRenderer.invoke("kindmeat:clear-completion-history"),

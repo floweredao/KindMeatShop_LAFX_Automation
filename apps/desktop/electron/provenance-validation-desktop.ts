@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import path from "node:path"
 import {
   maximumLabelFiles,
@@ -5,7 +6,14 @@ import {
   maximumLabelFolderEntries,
 } from "../../../src/label-inventory.ts"
 import type { ValidationSessionError } from "../../../src/validation-session.ts"
-import type { DesktopValidationRequest } from "./contracts.ts"
+import type {
+  DesktopHistoryReviewDecision,
+  DesktopHistoryReviewResult,
+  DesktopValidationRequest,
+} from "./contracts.ts"
+import { parseHistoryReviewDecisions } from "./ipc-contract.ts"
+import { acceptProvenanceReview } from "./provenance-validation.ts"
+import type { DesktopProvenanceInput } from "./provenance-validation-lifecycle.ts"
 
 export {
   type DesktopProvenanceInput,
@@ -15,6 +23,78 @@ export {
   provenanceBlockedMessage,
   withProvenanceRun,
 } from "./provenance-validation-lifecycle.ts"
+
+/** Mutable because this gate coordinates validation and review IPC operations. */
+export type DesktopOperationGate = { running: boolean }
+
+export async function resolveDesktopHistoryReviews(
+  gate: DesktopOperationGate,
+  rawDecisions: unknown,
+  loadInput: () => Promise<DesktopProvenanceInput | null>,
+): Promise<DesktopHistoryReviewResult> {
+  const decisions = parseHistoryReviewDecisions(rawDecisions)
+  if (decisions === null) throw new TypeError("Invalid history review decisions")
+  if (gate.running) {
+    return {
+      acceptedRelativePaths: [],
+      failedRelativePath: decisions[0].token.relativePath,
+      kind: "rejected",
+      reason: "validation_in_progress",
+    }
+  }
+  gate.running = true
+  try {
+    const input = await loadInput()
+    return input === null
+      ? {
+          acceptedRelativePaths: [],
+          failedRelativePath: decisions[0].token.relativePath,
+          kind: "rejected",
+          reason: "source_changed",
+        }
+      : await acceptDesktopHistoryReviews(input, decisions)
+  } finally {
+    gate.running = false
+  }
+}
+
+export async function acceptDesktopHistoryReviews(
+  input: DesktopProvenanceInput,
+  decisions: readonly DesktopHistoryReviewDecision[],
+): Promise<DesktopHistoryReviewResult> {
+  const acceptedRelativePaths: string[] = []
+  for (const decision of decisions) {
+    const acceptance = await acceptProvenanceReview(
+      {
+        ledger: input.ledger,
+        roots: {
+          currentRoot: input.currentRoot,
+          originalRoot: input.settings.labelFolder,
+          outputRoot: input.settings.outputDirectory,
+          stagingParentPath: input.stagingParentPath,
+        },
+        runId: randomUUID(),
+        sources: {
+          historyGateway: input.historyGateway,
+          inventoryWorkbook: input.settings.inventoryWorkbook,
+          mappingBindings: input.mappingBindings,
+        },
+      },
+      decision.token,
+      decision.choice,
+    )
+    if (acceptance.kind === "rejected") {
+      return {
+        acceptedRelativePaths,
+        failedRelativePath: decision.token.relativePath,
+        kind: "rejected",
+        reason: acceptance.reason,
+      }
+    }
+    acceptedRelativePaths.push(decision.token.relativePath)
+  }
+  return { acceptedRelativePaths, kind: "accepted" }
+}
 
 /** Re-roots an individual selection onto the staged copy the session reads from. */
 export function stagedValidationRequest(
@@ -28,7 +108,7 @@ export function stagedValidationRequest(
   const relative = path.relative(path.resolve(labelFolder), path.resolve(request.labelPath))
   return relative.startsWith("..") || path.isAbsolute(relative)
     ? request
-    : { labelPath: path.join(stagingRootPath, relative), mode: "individual" }
+    : { ...request, labelPath: path.join(stagingRootPath, relative) }
 }
 
 export function errorMessage(error: ValidationSessionError): string {

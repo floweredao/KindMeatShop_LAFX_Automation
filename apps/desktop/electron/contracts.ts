@@ -1,4 +1,4 @@
-import type { ProvenanceReviewToken } from "./provenance-validation-contract.ts"
+import type { ProvenanceReviewToken, ReviewChoice } from "./provenance-validation-contract.ts"
 
 export type DesktopSettings = {
   readonly archiveDirectory: string
@@ -78,7 +78,14 @@ export type DesktopSplitLabelFolderResult =
   | { readonly kind: "opened" }
   | { readonly kind: "unavailable"; readonly message: string }
 
-export type DesktopValidationRequest =
+export type DesktopHistoryCorrection = {
+  readonly historyNumber: string
+  readonly relativePath: string
+}
+
+export type DesktopValidationRequest = {
+  readonly historyCorrection?: DesktopHistoryCorrection
+} & (
   | {
       readonly excludedLabelPaths: readonly string[]
       readonly listedLabelFolder: string
@@ -86,6 +93,21 @@ export type DesktopValidationRequest =
       readonly mode: "bulk"
     }
   | { readonly labelPath: string; readonly mode: "individual" }
+)
+
+export type DesktopHistoryReviewDecision = {
+  readonly choice: ReviewChoice
+  readonly token: ProvenanceReviewToken
+}
+
+export type DesktopHistoryReviewResult =
+  | { readonly acceptedRelativePaths: readonly string[]; readonly kind: "accepted" }
+  | {
+      readonly acceptedRelativePaths: readonly string[]
+      readonly failedRelativePath: string
+      readonly kind: "rejected"
+      readonly reason: "source_changed" | "unknown_choice" | "validation_in_progress"
+    }
 
 export type DesktopNotice = {
   readonly daysRemaining: number
@@ -195,6 +217,9 @@ export type DesktopValidationResult =
     }
 
 export type KindMeatDesktopApi = {
+  readonly acceptHistoryReviews?: (
+    decisions: readonly DesktopHistoryReviewDecision[],
+  ) => Promise<DesktopHistoryReviewResult>
   readonly clearCompletionHistory?: () => Promise<DesktopSnapshot>
   readonly checkSourceConnection?: (
     request: DesktopSourceConnectionRequest,

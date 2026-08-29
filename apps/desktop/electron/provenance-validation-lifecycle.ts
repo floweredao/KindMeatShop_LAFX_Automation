@@ -11,6 +11,7 @@ import type {
 import type { ProvenanceBlockedReason } from "./provenance-validation-observations.ts"
 
 export type DesktopProvenanceInput = {
+  readonly appCorrections?: ReadonlyMap<string, string>
   readonly currentRoot: string | null
   readonly historyGateway: RoutedHistoryGateway
   readonly ledger: ProvenanceLedger
@@ -87,6 +88,7 @@ export async function openProvenanceRun(
     },
     runId,
     sources: {
+      ...(input.appCorrections === undefined ? {} : { appCorrections: input.appCorrections }),
       historyGateway: input.historyGateway,
       inventoryWorkbook: input.settings.inventoryWorkbook,
       mappingBindings: input.mappingBindings,
