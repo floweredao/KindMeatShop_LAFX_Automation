@@ -439,12 +439,16 @@ describe("G004 correction and review workflow", () => {
       await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
       const dialog = await screen.findByRole("dialog", { name: "이력번호 선택 필요 · 2개" })
       const body = dialog.querySelector<HTMLElement>(".history-review-body")
+      const form = dialog.querySelector<HTMLFormElement>(".history-review-form")
       const header = dialog.querySelector<HTMLElement>(".result-details-header")
       if (body === null) throw new Error("Expected history review body")
+      if (form === null) throw new Error("Expected history review form")
       if (header === null) throw new Error("Expected history review header")
 
       // When / Then
       expect(getComputedStyle(dialog).overflow).toBe("hidden")
+      expect(header.parentElement).toBe(form)
+      expect(getComputedStyle(form).gridTemplateRows).toBe("auto minmax(0, 1fr) auto")
       expect(getComputedStyle(header).position).toBe("relative")
       expect(getComputedStyle(header).zIndex).toBe("2")
       expect(getComputedStyle(body).overflowY).toBe("auto")

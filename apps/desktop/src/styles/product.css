@@ -932,6 +932,10 @@
   grid-template-rows: auto minmax(0, 1fr);
 }
 
+.history-review-dialog[open] {
+  display: block;
+}
+
 .history-workflow-dialog::backdrop {
   background: var(--scrim);
 }
@@ -944,7 +948,12 @@
   grid-template-rows: minmax(0, 1fr) auto;
 }
 
-.history-workflow-dialog > .result-details-header,
+.history-review-form {
+  max-block-size: inherit;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.history-workflow-dialog .result-details-header,
 .history-workflow-footer {
   position: relative;
   z-index: 2;

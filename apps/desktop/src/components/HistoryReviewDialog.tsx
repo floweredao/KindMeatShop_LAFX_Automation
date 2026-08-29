@@ -80,17 +80,17 @@ export function HistoryReviewDialog({
       }}
       ref={dialogRef}
     >
-      <header className="result-details-header">
-        <div>
-          <h2 id="history-review-title" ref={titleRef} tabIndex={-1}>
-            이력번호 선택 필요 · {items.length}개
-          </h2>
-          <p id="history-review-description">
-            각 파일에 사용할 번호를 선택한 뒤 한 번에 검증을 계속하세요.
-          </p>
-        </div>
-      </header>
       <form className="history-review-form" onSubmit={submitReviews}>
+        <header className="result-details-header">
+          <div>
+            <h2 id="history-review-title" ref={titleRef} tabIndex={-1}>
+              이력번호 선택 필요 · {items.length}개
+            </h2>
+            <p id="history-review-description">
+              각 파일에 사용할 번호를 선택한 뒤 한 번에 검증을 계속하세요.
+            </p>
+          </div>
+        </header>
         <div className="history-review-body">
           {error === null ? null : <InlineAlert tone="error">{error}</InlineAlert>}
           <ol className="history-review-list">
