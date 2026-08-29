@@ -536,9 +536,10 @@ describe("ProductApp", () => {
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
 
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "라벨 검증 및 수정" })).toBeEnabled(),
-    )
+    await waitFor(() => expect(api.listLabelFiles).toHaveBeenCalledOnce(), { timeout: 5_000 })
+    expect(
+      await screen.findByRole("button", { name: "라벨 검증 및 수정" }, { timeout: 5_000 }),
+    ).toBeEnabled()
   })
 
   test("selects one cold label and requires MeatWatch without XLSX", async () => {

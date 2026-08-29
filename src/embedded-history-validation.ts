@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
-import { readFile } from "node:fs/promises"
+import { readRegularFileWithinLimit } from "./bounded-file-read.ts"
 import type { HistoryNumber } from "./inventory-table.ts"
-import type { LabelFile } from "./label-inventory.ts"
+import { type LabelFile, maximumLabelFileBytes } from "./label-inventory.ts"
 import { locateLafxHistoryNumber } from "./lafx-editable-fields.ts"
 
 export type EmbeddedHistoryValidationResult =
@@ -24,12 +24,11 @@ export async function validateEmbeddedHistories(
   const histories: { historyNumber: HistoryNumber; label: LabelFile }[] = []
   const invalidLabels: LabelFile[] = []
   for (const label of labels) {
-    let bytes: Buffer
-    try {
-      bytes = await readFile(label.absolutePath)
-    } catch {
+    const source = await readRegularFileWithinLimit(label.absolutePath, maximumLabelFileBytes)
+    if (!source.ok) {
       return { ok: false, error: { kind: "source_changed" } }
     }
+    const bytes = source.bytes
     if (createHash("sha256").update(bytes).digest("hex") !== label.sha256) {
       return { ok: false, error: { kind: "source_changed" } }
     }
