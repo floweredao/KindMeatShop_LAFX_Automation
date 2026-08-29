@@ -37,7 +37,7 @@ export function createMtraceOpenApiGateway(options: MtraceOpenApiGatewayOptions)
         serviceKey,
         MTRACE_PUBLISHED_SAMPLE_HISTORY_NUMBER,
       )
-      if (lookup.ok || lookup.error.kind === "unknown_record") {
+      if (lookup.ok) {
         return { kind: "connected" }
       }
       return {
@@ -45,7 +45,8 @@ export function createMtraceOpenApiGateway(options: MtraceOpenApiGatewayOptions)
         reason:
           lookup.error.kind === "unavailable"
             ? lookup.error.reason
-            : lookup.error.kind === "unsupported_domestic_record"
+            : lookup.error.kind === "unsupported_domestic_record" ||
+                lookup.error.kind === "unknown_record"
               ? "contract_unverified"
               : lookup.error.kind,
       }
@@ -69,6 +70,7 @@ async function lookupMtraceRecord(
   try {
     response = await fetcher(url, {
       headers: { Accept: "application/xml" },
+      redirect: "error",
       signal: AbortSignal.timeout(MTRACE_REQUEST_TIMEOUT_MS),
     })
   } catch (error) {

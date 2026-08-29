@@ -130,6 +130,7 @@ export type DesktopCompletedValidationResult = {
   }[]
   readonly archivedCount: number
   readonly archivedPath?: string | null
+  readonly completionEntryId?: string
   readonly editedCount: number
   readonly failedFiles: readonly DesktopFileFailure[]
   readonly historySources: readonly DesktopHistorySource[]

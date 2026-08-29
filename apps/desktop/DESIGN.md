@@ -119,9 +119,9 @@ Korean body text never drops below 14px. Long part names and messages wrap; hist
 - Mid: 192px icon-and-label navigation rail; notice sections stack.
 - Narrow: the native window can resize to 375px; top navigation plus its text status row replaces the rail, and all content regions become one column.
 - The app owns one vertical scroll region: `main`. Navigation and title bar do not create nested scroll areas.
-- Explicit user-requested exception: the settings-screen `예외 파일 등록` checklist owns a
-  clearly bounded `320px` maximum-height scroll region with `overflow-y: auto`. This prevents
-  a large source folder from pushing the remaining settings out of reach.
+- Explicit user-requested exception: the settings-screen selected-exclusion list owns a clearly
+  bounded `320px` maximum-height scroll region with `overflow-y: auto`. This prevents many selected
+  exclusions from pushing the remaining settings out of reach.
 - Completed validation results appear above the workbench after the run. The visible summary stays
   in the main scroll region; long file ledgers open in a bounded details dialog.
 - At 200% zoom, content stacks without horizontal scrolling and primary controls remain reachable.

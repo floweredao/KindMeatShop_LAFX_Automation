@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process"
 import { createHash } from "node:crypto"
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { promisify } from "node:util"
@@ -439,11 +439,6 @@ try {
     "Previous bulk output was not archived before the normal generation",
   )
 
-  await cp(fixture.labelFolder, path.join(evidenceDirectory, "source-labels"), { recursive: true })
-  await cp(bulkOutput, path.join(evidenceDirectory, "bulk-output-labels"), { recursive: true })
-  await cp(individualOutput, path.join(evidenceDirectory, "individual-output-labels"), {
-    recursive: true,
-  })
   const individualOutputBeforeHistoryReset = await readFile(
     path.join(individualOutput, ...coldLabel.split("/")),
   )

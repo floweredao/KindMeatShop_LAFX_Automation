@@ -1,7 +1,9 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, spyOn, test } from "bun:test"
 import { access } from "node:fs/promises"
 import { Temporal } from "@js-temporal/polyfill"
+import { parseInventoryTable } from "../src/inventory-table.ts"
 import type { MeatWatchGateway } from "../src/meatwatch-gateway.ts"
+import { lookupSlaughterPeriods } from "../src/validation-data.ts"
 import { runValidationSession } from "../src/validation-session.ts"
 import {
   createFailingGateway,
@@ -111,6 +113,52 @@ describe("session lookup failures", () => {
       expect(await outputExists(fixture.outputDirectory)).toBe(false)
     } finally {
       await removeSessionFixture(fixture)
+    }
+  })
+
+  test("lookup_session_enforces_one_deadline_across_readiness_and_records", async () => {
+    const parsed = parseInventoryTable([
+      ["품목", "상품명", "원산지", "이력번호"],
+      ...Array.from({ length: 7 }, (_, index) => [
+        "수입 소고기",
+        `부위${index}`,
+        "호주산",
+        `81234567890${index}`,
+      ]),
+    ])
+    if (!parsed.ok) throw new Error(JSON.stringify(parsed.error))
+    const histories = parsed.rows.flatMap((row) =>
+      row.historyNumber === null ? [] : [row.historyNumber],
+    )
+    let virtualNow = 0
+    let calls = 0
+    const now = spyOn(Date, "now").mockImplementation(() => virtualNow)
+    try {
+      const result = await lookupSlaughterPeriods(histories, {
+        checkConnections: async () => ({ ok: true }),
+        lookupSlaughterPeriod: async () => {
+          calls += 1
+          virtualNow += 9_999
+          return {
+            ok: true,
+            slaughterPeriod: {
+              endDate: null,
+              startDate: Temporal.PlainDate.from("2025-01-01"),
+            },
+          }
+        },
+      })
+
+      expect(result).toEqual({
+        error: {
+          failures: [{ provider: "meatwatch_import", reason: "timeout" }],
+          ok: false,
+        },
+        ok: false,
+      })
+      expect(calls).toBe(7)
+    } finally {
+      now.mockRestore()
     }
   })
 })

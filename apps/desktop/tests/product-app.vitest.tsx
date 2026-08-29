@@ -22,6 +22,7 @@ const emptySettings: DesktopSettings = {
 }
 
 const completedResult: DesktopValidationResult = {
+  completionEntryId: "11111111-1111-4111-8111-111111111111",
   editedCount: 3,
   failedFiles: [],
   historySources: [
@@ -928,7 +929,7 @@ describe("ProductApp", () => {
     await user.click(openFolders)
 
     expect(api.openSplitLabelFolders).toHaveBeenCalledTimes(1)
-    expect(api.openSplitLabelFolders).toHaveBeenCalledWith(undefined)
+    expect(api.openSplitLabelFolders).toHaveBeenCalledWith("11111111-1111-4111-8111-111111111111")
     expect(await screen.findByText("총 1건")).toBeVisible()
     expect(screen.getByText("수정한 소고기·돼지고기 폴더를 나란히 열었습니다.")).toBeVisible()
   })
@@ -949,6 +950,38 @@ describe("ProductApp", () => {
     expect(
       screen.queryByRole("button", { name: "소고기·돼지고기 폴더 나란히 열기" }),
     ).not.toBeInTheDocument()
+  })
+
+  test("hides_current_output_action_when_history_persistence_failed", async () => {
+    const api: KindMeatDesktopApi = {
+      ...createDesktopApi({
+        connection: { kind: "connected" },
+        settings: {
+          archiveDirectory: "C:\\KindMeat\\Archive",
+          inventoryWorkbook: "C:\\KindMeat\\inventory.xlsx",
+          labelFolder: "C:\\KindMeat\\Labels",
+          meatWatchSystemId: "shop2000",
+          openAtLogin: false,
+          outputDirectory: "C:\\KindMeat\\Output",
+        },
+      }),
+      runValidation: vi.fn(async () => {
+        const { completionEntryId, ...result } = completedResult
+        void completionEntryId
+        return {
+          ...result,
+          historyPersistenceWarning: "완료 내역을 저장하지 못했습니다.",
+        }
+      }),
+    }
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+    await screen.findByRole("heading", { name: "전체 라벨 수정" })
+
+    await userEvent.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
+
+    expect(screen.queryByRole("button", { name: "소고기·돼지고기 폴더 나란히 열기" })).toBeNull()
+    expect(await screen.findByRole("alert")).toHaveTextContent("완료 내역을 저장하지 못했습니다")
   })
 
   test("prevents duplicate output-folder launches while PowerShell is pending", async () => {

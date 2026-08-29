@@ -87,16 +87,34 @@ export async function lookupSlaughterPeriods(
   const historyProviders = new Map(
     [...uniqueHistoryNumbers].map(([value]) => [value, classifyHistoryProvider(value)] as const),
   )
-  const connections = await historyGateway.checkConnections([...new Set(historyProviders.values())])
+  const requiredProviders = [...new Set(historyProviders.values())]
+  const lookupDeadline = Date.now() + maximumLookupDurationMs
+  const connectionCheck = await withinDeadline(
+    () => historyGateway.checkConnections(requiredProviders),
+    lookupDeadline,
+  )
+  if (connectionCheck.kind === "timeout") {
+    return {
+      error: {
+        failures: [{ provider: requiredProviders[0] ?? "meatwatch_import", reason: "timeout" }],
+        ok: false,
+      },
+      ok: false,
+    }
+  }
+  const connections = connectionCheck.value
   if (!connections.ok) {
     return { ok: false, error: connections }
   }
   const periods = new Map<string, SlaughterPeriod>()
   const failedHistoryNumbers = new Set<string>()
   const unknownHistoryNumbers = new Set<string>()
-  const lookupDeadline = Date.now() + maximumLookupDurationMs
   for (const [historyNumberText, historyNumber] of uniqueHistoryNumbers) {
-    if (Date.now() >= lookupDeadline) {
+    const lookupResult = await withinDeadline(
+      () => historyGateway.lookupSlaughterPeriod(historyNumber),
+      lookupDeadline,
+    )
+    if (lookupResult.kind === "timeout") {
       return {
         error: {
           failures: [
@@ -110,7 +128,7 @@ export async function lookupSlaughterPeriods(
         ok: false,
       }
     }
-    const lookup = await historyGateway.lookupSlaughterPeriod(historyNumber)
+    const lookup = lookupResult.value
     if (!lookup.ok) {
       if (lookup.error.kind === "unknown_record") {
         unknownHistoryNumbers.add(historyNumberText)
@@ -132,6 +150,24 @@ export async function lookupSlaughterPeriods(
     periods.set(historyNumberText, lookup.slaughterPeriod)
   }
   return { failedHistoryNumbers, historyProviders, ok: true, periods, unknownHistoryNumbers }
+}
+
+async function withinDeadline<Result>(
+  operation: () => Promise<Result>,
+  deadline: number,
+): Promise<{ readonly kind: "timeout" } | { readonly kind: "value"; readonly value: Result }> {
+  const remaining = deadline - Date.now()
+  if (remaining <= 0) return { kind: "timeout" }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<{ readonly kind: "timeout" }>((resolve) => {
+    timer = setTimeout(() => resolve({ kind: "timeout" }), remaining)
+  })
+  const result = await Promise.race([
+    operation().then((value) => ({ kind: "value" as const, value })),
+    timeout,
+  ])
+  if (timer !== undefined) clearTimeout(timer)
+  return result.kind === "value" && Date.now() >= deadline ? { kind: "timeout" } : result
 }
 
 function lookupFailureReason(error: MeatWatchLookupError): MeatWatchBlockedReason {

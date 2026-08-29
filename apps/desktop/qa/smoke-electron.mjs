@@ -22,7 +22,7 @@ try {
     },
   })
   const window = await desktopApp.firstWindow()
-  await window.getByRole("heading", { level: 1, name: "라벨 검증" }).waitFor()
+  await window.getByRole("heading", { level: 1, name: "전체 라벨 수정" }).waitFor()
   const snapshot = await window.evaluate(() => window.kindMeatDesktop?.getSnapshot())
   const runtime = await window.evaluate(() => ({
     desktopBridge: typeof window.kindMeatDesktop,

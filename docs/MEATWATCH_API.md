@@ -93,3 +93,10 @@ MEATWATCH_SYSTEM_ID='발급받은 시스템 ID' bun run qa:meatwatch:official
 ```
 
 실제 매장 시스템 ID가 제공되기 전에는 공개 샘플 계약만 검증된 상태이며, 매장 데이터 조회 성공을 의미하지 않는다.
+
+Mtrace 인증키의 실제 승인·응답 계약은 키를 로그나 명령행 인자에 남기지 않고 환경변수로
+전달해 다음 명령으로 확인한다.
+
+```bash
+MTRACE_SERVICE_KEY='발급받은 일반 인증키' bun run qa:mtrace:official
+```

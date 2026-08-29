@@ -297,14 +297,15 @@ function registerHandlers() {
         if (archivedOutputs.length > 0) {
           await store.relocateCompletionOutputs(archivedOutputs)
         }
+        const completionEntryId = randomUUID()
         await store.appendCompletion({
           archivedPath: persistedResult.archivedPath ?? null,
           completedAt: new Date().toISOString(),
-          id: randomUUID(),
+          id: completionEntryId,
           mode: request.mode,
           result: persistedResult,
         })
-        return persistedResult
+        return { ...persistedResult, completionEntryId }
       } catch {
         return {
           ...persistedResult,

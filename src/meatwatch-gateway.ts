@@ -117,6 +117,7 @@ async function lookupOfficialMeatWatchRecord(
   try {
     response = await fetcher(url, {
       headers: { Accept: "application/json" },
+      redirect: "error",
       signal: AbortSignal.timeout(MEATWATCH_REQUEST_TIMEOUT_MS),
     })
   } catch (error) {

@@ -154,16 +154,18 @@ function installHappyPathQaHandlers(): void {
       "utf8",
     )
     if (result.kind === "completed") {
+      const completionEntryId = `qa-${currentConfig.sessionId}`
       completionHistory = [
         {
           archivedPath: result.archivedPath ?? null,
           completedAt: new Date().toISOString(),
-          id: `qa-${currentConfig.sessionId}`,
+          id: completionEntryId,
           mode: request.mode,
           result,
         },
         ...completionHistory,
       ]
+      return { ...result, completionEntryId }
     }
     return result
   })

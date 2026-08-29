@@ -56,9 +56,11 @@ describe("createMeatWatchRestGateway", () => {
   test("MW-REST-001 uses the official HTTPS lookup and parses the slaughter period", async () => {
     // Given
     let requestedUrl = ""
+    let redirectMode: RequestInit["redirect"]
     const gateway = createMeatWatchRestGateway({
-      fetcher: async (input) => {
+      fetcher: async (input, init) => {
         requestedUrl = String(input)
+        redirectMode = init?.redirect
         return Response.json({
           butchfromDt: "2025-02-14",
           butchtoDt: "20250220",
@@ -77,6 +79,7 @@ describe("createMeatWatchRestGateway", () => {
     expect(requestedUrl).toBe(
       "https://www.meatwatch.go.kr/rest/selectDistbHistInfoWsrvDetail/shop2000/912009700435/list.do",
     )
+    expect(redirectMode).toBe("error")
     expect(result.ok).toBe(true)
     if (result.ok) {
       expect(result.slaughterPeriod.startDate.toString()).toBe("2025-02-14")

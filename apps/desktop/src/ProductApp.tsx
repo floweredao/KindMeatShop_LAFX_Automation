@@ -449,11 +449,13 @@ export function ProductApp({ scenario }: ProductAppProps) {
       }
       onNavigate={navigate}
       splitFolderAction={
-        result?.kind === "completed" && (result.outputPath?.trim().length ?? 0) > 0
+        result?.kind === "completed" &&
+        result.completionEntryId !== undefined &&
+        (result.outputPath?.trim().length ?? 0) > 0
           ? {
               disabled: splitFoldersOpening,
               feedback: splitFolderFeedback,
-              onOpen: () => openSplitLabelFolders(),
+              onOpen: () => openSplitLabelFolders(result.completionEntryId),
               opening: splitFoldersOpening,
             }
           : undefined

@@ -64,9 +64,11 @@ describe("Mtrace Open API gateway", () => {
     if (!isMtraceGatewayFactory(candidate)) return
 
     let requestedUrl = ""
+    let redirectMode: RequestInit["redirect"]
     const gateway = candidate({
-      fetcher: async (input) => {
+      fetcher: async (input, init) => {
         requestedUrl = String(input)
+        redirectMode = init?.redirect
         return new Response(
           `<?xml version="1.0" encoding="UTF-8"?>
           <response>
@@ -93,6 +95,7 @@ describe("Mtrace Open API gateway", () => {
     expect(url.searchParams.get("optionNo")).toBe("3")
     expect(url.searchParams.get("serviceKey")).toBe("decoded-service-key")
     expect(url.searchParams.get("traceNo")).toBe("112345678901")
+    expect(redirectMode).toBe("error")
     expect(result.ok).toBe(true)
     if (result.ok) {
       expect(result.slaughterPeriod).toEqual({
@@ -167,12 +170,23 @@ describe("Mtrace Open API gateway", () => {
         ),
       serviceKey: "invalid-service-key",
     })
+    const unknown = candidate({
+      fetcher: async () =>
+        new Response(
+          "<response><header><resultCode>03</resultCode></header><body><totalCount>0</totalCount></body></response>",
+        ),
+      serviceKey: "decoded-service-key",
+    })
 
     expect(await connected.checkConnection()).toEqual({ kind: "connected" })
     expect(new URL(requestedUrl).searchParams.get("traceNo")).toBe("L01709271277007")
     expect(await rejected.checkConnection()).toEqual({
       kind: "blocked",
       reason: "malformed_response",
+    })
+    expect(await unknown.checkConnection()).toEqual({
+      kind: "blocked",
+      reason: "contract_unverified",
     })
   })
 

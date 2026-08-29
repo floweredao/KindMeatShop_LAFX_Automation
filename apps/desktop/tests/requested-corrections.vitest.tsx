@@ -24,6 +24,7 @@ const configuredSnapshot: DesktopSnapshot = {
 
 const completedResult: DesktopValidationResult = {
   archivedCount: 1,
+  completionEntryId: "11111111-1111-4111-8111-111111111111",
   historySources: [
     { relativePath: "돼지고기/항정살500g.lafx", source: "xlsx" },
     { relativePath: "돼지고기/가브리살500g.lafx", source: "embedded" },

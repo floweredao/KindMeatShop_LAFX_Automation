@@ -1,13 +1,13 @@
 # Windows release verification
 
-Every GitHub release and release-email delivery includes these three assets:
+Every GitHub release includes these three assets:
 
 - `KindMeatShop-LAFX-Automation-v<version>-Windows-x64-Installer.zip`
 - `KindMeatShop-LAFX-Automation-v<version>-Windows-x64-Portable.zip`
 - `KindMeatShop-LAFX-Automation-v<version>-Windows-x64-SHA256SUMS.txt`
 
-Before opening either ZIP, download the matching `SHA256SUMS.txt` from the same release or
-email. In Windows PowerShell, run this in the download folder:
+Before opening either ZIP, download the matching `SHA256SUMS.txt` from the same release.
+In Windows PowerShell, run this in the download folder:
 
 ```powershell
 Get-FileHash .\KindMeatShop-LAFX-Automation-v<version>-Windows-x64-Installer.zip -Algorithm SHA256
