@@ -103,12 +103,24 @@ export function stagedValidationRequest(
   stagingRootPath: string,
 ): DesktopValidationRequest {
   if (request.mode === "bulk") {
-    return request
+    return {
+      excludedLabelPaths: request.excludedLabelPaths,
+      listedLabelFolder: request.listedLabelFolder,
+      listedLabelPaths: request.listedLabelPaths,
+      mode: request.mode,
+    }
   }
-  const relative = path.relative(path.resolve(labelFolder), path.resolve(request.labelPath))
-  return relative.startsWith("..") || path.isAbsolute(relative)
-    ? request
-    : { ...request, labelPath: path.join(stagingRootPath, relative) }
+  const pathApi =
+    path.win32.isAbsolute(labelFolder) || path.win32.isAbsolute(request.labelPath)
+      ? path.win32
+      : path
+  const relative = pathApi.relative(
+    pathApi.resolve(labelFolder),
+    pathApi.resolve(request.labelPath),
+  )
+  return relative.startsWith("..") || pathApi.isAbsolute(relative)
+    ? { labelPath: request.labelPath, mode: request.mode }
+    : { labelPath: pathApi.join(stagingRootPath, relative), mode: request.mode }
 }
 
 export function errorMessage(error: ValidationSessionError): string {

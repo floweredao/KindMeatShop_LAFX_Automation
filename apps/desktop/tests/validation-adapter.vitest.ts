@@ -345,6 +345,50 @@ describe("runDesktopValidation", () => {
     }
   })
 
+  it("removes_the_consumed_correction_when_re_rooting_an_individual_run", () => {
+    const staged = provenanceDesktop.stagedValidationRequest(
+      {
+        historyCorrection: {
+          historyNumber: "912009700435",
+          relativePath: "돼지고기/항정살500g.lafx",
+        },
+        labelPath: "C:\\KindMeat\\Labels\\돼지고기\\항정살500g.lafx",
+        mode: "individual",
+      },
+      "C:\\KindMeat\\Labels",
+      "C:\\KindMeat\\AppData\\staging",
+    )
+
+    expect(staged).toEqual({
+      labelPath: "C:\\KindMeat\\AppData\\staging\\돼지고기\\항정살500g.lafx",
+      mode: "individual",
+    })
+  })
+
+  it("removes_the_consumed_correction_when_staging_a_bulk_run", () => {
+    const staged = provenanceDesktop.stagedValidationRequest(
+      {
+        excludedLabelPaths: [],
+        historyCorrection: {
+          historyNumber: "912009700435",
+          relativePath: "돼지고기/항정살500g.lafx",
+        },
+        listedLabelFolder: "C:\\KindMeat\\Labels",
+        listedLabelPaths: ["돼지고기/항정살500g.lafx"],
+        mode: "bulk",
+      },
+      "C:\\KindMeat\\Labels",
+      "C:\\KindMeat\\AppData\\staging",
+    )
+
+    expect(staged).toEqual({
+      excludedLabelPaths: [],
+      listedLabelFolder: "C:\\KindMeat\\Labels",
+      listedLabelPaths: ["돼지고기/항정살500g.lafx"],
+      mode: "bulk",
+    })
+  })
+
   it("blocks_when_the_list_was_loaded_from_a_different_source_folder", async () => {
     fixture = await createSessionFixture([], ["냉장/꽃등심500g.lafx"])
     const settings = {
