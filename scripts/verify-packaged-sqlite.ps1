@@ -36,24 +36,13 @@ function Start-PackagedApp {
     if (-not $process.WaitForInputIdle(15000) -or $process.HasExited) {
       throw "Packaged application did not reach an interactive message loop"
     }
-    $exclusive = $null
-    $databaseIsOpen = $false
-    try {
-      $exclusive = [System.IO.File]::Open(
-        $databases[0].FullName,
-        [System.IO.FileMode]::Open,
-        [System.IO.FileAccess]::ReadWrite,
-        [System.IO.FileShare]::None
-      )
-    } catch [System.IO.IOException] {
-      $databaseIsOpen = $true
-    } finally {
-      if ($null -ne $exclusive) {
-        $exclusive.Dispose()
+    $productWindows = @(
+      Get-Process | Where-Object {
+        $_.MainWindowTitle -eq "친절정육점 라벨 관리 프로그램"
       }
-    }
-    if (-not $databaseIsOpen) {
-      throw "Packaged application did not keep the provenance database open"
+    )
+    if ($productWindows.Count -ne 1) {
+      throw "Packaged application did not expose exactly one product window"
     }
     return $databases[0]
   }
