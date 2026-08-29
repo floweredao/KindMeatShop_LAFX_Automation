@@ -82,6 +82,14 @@ export const PublicationEntryInputSchema = z.strictObject({
   phase: z.enum(["prepared", "published", "archived", "rolled_back"]),
   runId: IdentifierSchema,
 })
+export const PublishedRunCommitSchema = z.strictObject({
+  absorptionAdoptionIds: z.array(IdentifierSchema).max(10_000),
+  currentRoot: LedgerPathSchema,
+  currentRootIdentity: RootIdentitySchema,
+  outputRootIdentity: RootIdentitySchema,
+  runId: IdentifierSchema,
+  workspaceId: IdentifierSchema,
+})
 export const AdoptionInputSchema = z.strictObject({
   acceptedRunId: IdentifierSchema.nullable(),
   adoptedHistoryNumber: HistoryNumberSchema,
@@ -181,6 +189,8 @@ export type ProvenanceLedger = {
   readonly beginRun: (input: unknown) => LedgerRun
   readonly close: () => void
   readonly commitRun: (runId: string) => LedgerRun
+  readonly commitRunWithAbsorptions: (runId: string, adoptionIds: readonly string[]) => LedgerRun
+  readonly commitPublishedRun: (input: unknown) => LedgerRun
   readonly createVerifiedBackup: () => Promise<LedgerBackupReport>
   readonly createWorkspace: (input: unknown) => LedgerWorkspace
   readonly failRun: (runId: string) => LedgerRun
@@ -192,6 +202,7 @@ export type ProvenanceLedger = {
   readonly getRun: (runId: string) => LedgerRun | null
   readonly getRunObservations: (runId: string) => readonly LedgerObservation[]
   readonly getWorkspace: (workspaceId: string) => LedgerWorkspace | null
+  readonly interruptRun: (runId: string) => LedgerRun
   readonly recordObservations: (runId: string, observations: unknown) => number
   readonly recordPublicationPhase: (input: unknown) => void
   readonly runtimeFacts: () => LedgerRuntimeFacts

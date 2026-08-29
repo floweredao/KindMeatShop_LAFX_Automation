@@ -35,14 +35,24 @@ export type ProvenanceValidationRequest = {
 /** Which candidate the operator accepted for a reviewed label. */
 export type ReviewChoice = "current" | "xlsx"
 
-export type ProvenanceReviewItem = {
+export type ProvenanceReviewToken = {
   readonly candidateHistories: {
     readonly current: string | null
     readonly xlsx: string | null
   }
+  readonly currentContentSha256: string
   readonly productMappingKey: string
   readonly reason: "adoption_scope_changed" | "novel_external_conflict" | "xlsx_mapping_changed"
   readonly relativePath: string
+  readonly workspaceId: string
+}
+
+export type ProvenanceReviewItem = {
+  readonly candidateHistories: ProvenanceReviewToken["candidateHistories"]
+  readonly productMappingKey: string
+  readonly reason: ProvenanceReviewToken["reason"]
+  readonly relativePath: string
+  readonly token: ProvenanceReviewToken
 }
 
 export type ReviewAcceptance =

@@ -83,26 +83,3 @@ export function enrollWorkspace(
     outputRootIdentity: null,
   })
 }
-
-/** Promotes a verified publication to the workspace's committed current root. */
-export async function advanceWorkspaceCurrentRoot(
-  ledger: ProvenanceLedger,
-  workspaceId: string,
-  publishedPath: string,
-): Promise<boolean> {
-  const stored = ledger.getWorkspace(workspaceId)
-  if (stored === null) {
-    return false
-  }
-  const published = await overlayRoot(publishedPath)
-  if (published === null) {
-    return false
-  }
-  ledger.createWorkspace({
-    ...stored,
-    currentRoot: published.rootPath,
-    currentRootIdentity: published.rootIdentity,
-    outputRootIdentity: published.rootIdentity,
-  })
-  return true
-}

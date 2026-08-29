@@ -187,15 +187,18 @@ export function reconcileProvenance(input: ProvenanceReconciliationInput): Recon
     ) {
       return resolved(facts, facts.xlsx.historyNumber, "xlsx", "absorb")
     }
-    if (facts.current.historyNumber !== adoption.adoptedHistoryNumber) {
-      return review(facts, "novel_external_conflict")
-    }
     if (
       facts.xlsx.kind === "selected" &&
       facts.xlsx.historyNumber !== adoption.adoptedHistoryNumber &&
       facts.xlsx.historyNumber !== adoption.resolvedXlsxHistoryNumber
     ) {
       return review(facts, "xlsx_mapping_changed")
+    }
+    if (
+      facts.current.historyNumber !== adoption.adoptedHistoryNumber &&
+      facts.current.contentSha256 !== adoption.fieldSha256
+    ) {
+      return review(facts, "novel_external_conflict")
     }
     return resolved(facts, adoption.adoptedHistoryNumber, "active_adoption", "none")
   }

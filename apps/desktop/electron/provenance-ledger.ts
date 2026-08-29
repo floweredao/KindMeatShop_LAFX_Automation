@@ -30,6 +30,16 @@ export { provenanceBackupPath, provenancePreviousBackupPath, provenanceSchemaVer
 
 export const provenanceLedgerFileName = "label-provenance.sqlite3"
 
+/** Returns an idempotent shutdown callback safe for multiple Electron quit events. */
+export function createLedgerCloser(ledger: Pick<ProvenanceLedger, "close">): () => void {
+  let open = true
+  return () => {
+    if (!open) return
+    open = false
+    ledger.close()
+  }
+}
+
 const synchronousLabels: Record<number, string> = { 0: "off", 1: "normal", 2: "full", 3: "extra" }
 const PragmaNumberSchema = z.object({ value: z.number() })
 const PragmaTextSchema = z.object({ value: z.string() })

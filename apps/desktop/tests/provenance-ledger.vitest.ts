@@ -441,6 +441,38 @@ describe("provenance ledger", () => {
     opened.ledger.close()
   })
 
+  test("published_commit_rolls_back_workspace_and_baseline_when_absorption_fails", async () => {
+    // Given
+    const path = await databasePath()
+    const opened = await openProvenanceLedger({ databasePath: path })
+    expect(opened.kind).toBe("ready")
+    if (opened.kind !== "ready") return
+    const ledger = opened.ledger
+    ledger.createWorkspace(workspaceInput())
+    ledger.beginRun(runInput(firstRunId))
+    ledger.recordObservations(firstRunId, [observationInput()])
+    ledger.commitRun(firstRunId)
+    ledger.beginRun(runInput(secondRunId, firstRunId))
+
+    // When
+    const commit = () =>
+      ledger.commitPublishedRun({
+        absorptionAdoptionIds: ["missing-adoption"],
+        currentRoot: "/labels/published",
+        currentRootIdentity: "volume:9f2c|inode:99",
+        outputRootIdentity: "volume:9f2c|inode:99",
+        runId: secondRunId,
+        workspaceId,
+      })
+
+    // Then
+    expect(commit).toThrow(/missing-adoption/)
+    expect(ledger.getWorkspace(workspaceId)?.currentRoot).toBe("/labels/current")
+    expect(ledger.getActiveBaseline(workspaceId)?.run.id).toBe(firstRunId)
+    expect(ledger.getRun(secondRunId)?.status).toBe("pending")
+    ledger.close()
+  })
+
   test("migration_failure_rolls_back_schema_and_version", async () => {
     // Given
     const path = await databasePath()

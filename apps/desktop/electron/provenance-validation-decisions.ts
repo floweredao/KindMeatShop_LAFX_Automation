@@ -149,7 +149,8 @@ export async function applyDecisions(
   const effectiveHistories = new Map<string, EffectiveHistoryDecision>()
   const reviewItems: ProvenanceReviewItem[] = []
   const entryMap = new Map<string, LabelEntry>()
-  const adoptionWrites: (() => void)[] = []
+  const absorptionAdoptionIds: string[] = []
+  let adoptionWritten = false
 
   for (const entry of scope.entries) {
     const relativePath = entry.observation.relativePath
@@ -205,15 +206,11 @@ export async function applyDecisions(
           workspaceId: workspace.workspaceId,
         },
       )
-      adoptionWrites.push(() => {
-        request.ledger.adoptHistory(record)
-      })
+      request.ledger.adoptHistory(record)
+      adoptionWritten = true
     }
     if (decided.transition === "absorb" && entry.adoption !== null) {
-      const adoptionId = entry.adoption.id
-      adoptionWrites.push(() => {
-        request.ledger.settleAdoption({ adoptionId, status: "absorbed" })
-      })
+      absorptionAdoptionIds.push(entry.adoption.id)
     }
   }
 
@@ -230,10 +227,16 @@ export async function applyDecisions(
     workspaceId: workspace.workspaceId,
   })
   recordBaselineObservations(request.ledger, request.runId, scope.entries, effectiveHistories)
-  for (const write of adoptionWrites) {
-    write()
+  if (adoptionWritten) {
+    try {
+      await request.ledger.createVerifiedBackup()
+    } catch (error) {
+      request.ledger.interruptRun(request.runId)
+      throw error
+    }
   }
   const context: ProvenanceSessionContext = {
+    absorptionAdoptionIds,
     ledger: request.ledger,
     overlay,
     runId: request.runId,

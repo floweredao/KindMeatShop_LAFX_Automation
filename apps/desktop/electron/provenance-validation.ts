@@ -8,8 +8,11 @@ import { createLabelSourceOverlay } from "../../../src/label-source-overlay.ts"
 import type { LabelSourceOverlay } from "../../../src/label-source-overlay-contract.ts"
 import { readStandardLabelData, type StandardLabelMatches } from "../../../src/validation-data.ts"
 import type {
+  ProvenanceReviewToken,
   ProvenanceValidationRequest,
   ProvenanceValidationSession,
+  ReviewAcceptance,
+  ReviewChoice,
 } from "./provenance-validation-contract.ts"
 import { applyDecisions, candidateHistories } from "./provenance-validation-decisions.ts"
 import {
@@ -78,6 +81,42 @@ async function observeEntry(
       historyNumber: original.historyNumber,
     },
     xlsx,
+  }
+}
+
+function reviewTokenMatches(
+  expected: ProvenanceReviewToken,
+  actual: ProvenanceReviewToken,
+): boolean {
+  return (
+    expected.workspaceId === actual.workspaceId &&
+    expected.relativePath === actual.relativePath &&
+    expected.currentContentSha256 === actual.currentContentSha256 &&
+    expected.productMappingKey === actual.productMappingKey &&
+    expected.reason === actual.reason &&
+    expected.candidateHistories.current === actual.candidateHistories.current &&
+    expected.candidateHistories.xlsx === actual.candidateHistories.xlsx
+  )
+}
+
+/** Re-prepares and re-verifies every source before accepting a serialized review choice. */
+export async function acceptProvenanceReview(
+  request: ProvenanceValidationRequest,
+  token: ProvenanceReviewToken,
+  choice: ReviewChoice,
+): Promise<ReviewAcceptance> {
+  const prepared = await prepareProvenanceValidation(request)
+  if (prepared.kind !== "history_review_required") {
+    if (prepared.kind === "ready") await prepared.cleanup()
+    return { kind: "rejected", reason: "source_changed" }
+  }
+  try {
+    const item = prepared.items.find((candidate) => reviewTokenMatches(token, candidate.token))
+    return item === undefined
+      ? { kind: "rejected", reason: "source_changed" }
+      : await prepared.accept(item.relativePath, choice)
+  } finally {
+    await prepared.cleanup()
   }
 }
 

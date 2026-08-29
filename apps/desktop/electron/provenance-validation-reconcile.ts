@@ -188,6 +188,14 @@ export function decideLabel(context: DecisionContext): LabelDecision {
           productMappingKey: outcome.productMappingKey,
           reason: outcome.reason,
           relativePath: observation.relativePath,
+          token: {
+            candidateHistories: outcome.candidateHistories,
+            currentContentSha256: observation.contentSha256,
+            productMappingKey: outcome.productMappingKey,
+            reason: outcome.reason,
+            relativePath: observation.relativePath,
+            workspaceId: context.workspace.workspaceId,
+          },
         },
         kind: "review",
       }

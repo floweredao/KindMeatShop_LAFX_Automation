@@ -8,12 +8,13 @@ import type { OutputPhaseObserver } from "../../../src/patched-label-output-cont
 import type { SourceSnapshotVerification } from "../../../src/source-integrity.ts"
 import type { ProvenanceLedger } from "./provenance-ledger.ts"
 import { labelKeyFor } from "./provenance-validation-observations.ts"
-import { advanceWorkspaceCurrentRoot } from "./provenance-validation-workspace.ts"
+import { overlayRoot } from "./provenance-validation-workspace.ts"
 
 export type ProvenanceRunOutcome =
   | { readonly currentPath: string; readonly kind: "published" }
   | { readonly kind: "failed" }
   | { readonly kind: "interrupted" }
+  | { readonly kind: "no_output" }
 
 export type ProvenanceSettlement =
   | { readonly kind: "committed"; readonly outputObservations: number }
@@ -21,7 +22,12 @@ export type ProvenanceSettlement =
   | { readonly kind: "interrupted" }
   | {
       readonly kind: "recovery_required"
-      readonly reason: "output_missing" | "publication_unverified"
+      readonly reason:
+        | "backup_failed"
+        | "ledger_commit_failed"
+        | "output_missing"
+        | "publication_unverified"
+        | "source_changed"
     }
 
 export type ProvenanceSourceVerification =
@@ -29,6 +35,7 @@ export type ProvenanceSourceVerification =
   | { readonly ok: false; readonly source: OverlaySource }
 
 export type ProvenanceSessionContext = {
+  readonly absorptionAdoptionIds: readonly string[]
   readonly ledger: ProvenanceLedger
   readonly overlay: LabelSourceOverlay
   readonly runId: string
@@ -104,12 +111,51 @@ async function commitPublishedRun(
   if (outputObservations === null) {
     return { kind: "recovery_required", reason: "output_missing" }
   }
-  if (!(await advanceWorkspaceCurrentRoot(context.ledger, context.workspaceId, currentPath))) {
-    return { kind: "recovery_required", reason: "output_missing" }
+  const published = await overlayRoot(currentPath)
+  if (published === null) return { kind: "recovery_required", reason: "output_missing" }
+  try {
+    context.ledger.commitPublishedRun({
+      absorptionAdoptionIds: context.absorptionAdoptionIds,
+      currentRoot: published.rootPath,
+      currentRootIdentity: published.rootIdentity,
+      outputRootIdentity: published.rootIdentity,
+      runId: context.runId,
+      workspaceId: context.workspaceId,
+    })
+  } catch (error) {
+    if (!(error instanceof Error)) throw error
+    context.ledger.interruptRun(context.runId)
+    return { kind: "recovery_required", reason: "ledger_commit_failed" }
   }
-  context.ledger.commitRun(context.runId)
-  await context.ledger.createVerifiedBackup()
+  try {
+    await context.ledger.createVerifiedBackup()
+  } catch (error) {
+    if (!(error instanceof Error)) throw error
+    return { kind: "recovery_required", reason: "backup_failed" }
+  }
   return { kind: "committed", outputObservations }
+}
+
+async function commitNoOutputRun(context: ProvenanceSessionContext): Promise<ProvenanceSettlement> {
+  const verified = await verifyOverlaySources(context.overlay)
+  if (!verified.ok) {
+    context.ledger.interruptRun(context.runId)
+    return { kind: "recovery_required", reason: "source_changed" }
+  }
+  try {
+    context.ledger.commitRunWithAbsorptions(context.runId, context.absorptionAdoptionIds)
+  } catch (error) {
+    if (!(error instanceof Error)) throw error
+    context.ledger.interruptRun(context.runId)
+    return { kind: "recovery_required", reason: "ledger_commit_failed" }
+  }
+  try {
+    await context.ledger.createVerifiedBackup()
+  } catch (error) {
+    if (!(error instanceof Error)) throw error
+    return { kind: "recovery_required", reason: "backup_failed" }
+  }
+  return { kind: "committed", outputObservations: 0 }
 }
 
 export function createSettlement(
@@ -118,10 +164,13 @@ export function createSettlement(
   return async (outcome) => {
     switch (outcome.kind) {
       case "interrupted":
+        context.ledger.interruptRun(context.runId)
         return { kind: "interrupted" }
       case "failed":
         context.ledger.failRun(context.runId)
         return { kind: "failed" }
+      case "no_output":
+        return await commitNoOutputRun(context)
       case "published":
         return await commitPublishedRun(context, outcome.currentPath)
       default: {

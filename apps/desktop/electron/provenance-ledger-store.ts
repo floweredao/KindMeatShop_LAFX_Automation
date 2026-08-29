@@ -1,11 +1,13 @@
 import type { DatabaseSync } from "node:sqlite"
 import {
+  AdoptionSettlementSchema,
   type LedgerBaseline,
   LedgerError,
   type LedgerRun,
   type LedgerWorkspace,
   ObservationBatchSchema,
   PublicationEntryInputSchema,
+  PublishedRunCommitSchema,
   publicationPhaseRanks,
   RunInputSchema,
   WorkspaceInputSchema,
@@ -40,11 +42,38 @@ export function createProvenanceStore(database: DatabaseSync, now: () => string)
     if (run === null) throw new LedgerError(`Provenance run ${runId} is unknown`)
     return run
   }
-  const settleRun = (runId: string, status: "committed" | "failed"): void => {
+  const settleRun = (runId: string, status: "committed" | "failed" | "interrupted"): void => {
     const settled = database
       .prepare("UPDATE runs SET status = ?, settled_at = ? WHERE id = ? AND status = 'pending'")
       .run(status, now(), runId)
     if (settled.changes !== 1) throw new LedgerError(`Provenance run ${runId} is not pending`)
+  }
+  const settleAbsorptions = (adoptionIds: readonly string[]): void => {
+    for (const adoptionId of adoptionIds) {
+      const settlement = AdoptionSettlementSchema.parse({ adoptionId, status: "absorbed" })
+      const settled = database
+        .prepare("UPDATE history_adoptions SET status = ? WHERE id = ? AND status = 'active'")
+        .run(settlement.status, settlement.adoptionId)
+      if (settled.changes !== 1) {
+        throw new LedgerError(`Provenance adoption ${settlement.adoptionId} is not active`)
+      }
+    }
+  }
+  const commitRunState = (runId: string, adoptionIds: readonly string[]): LedgerRun => {
+    inLedgerTransaction(database, () => {
+      settleAbsorptions(adoptionIds)
+      settleRun(runId, "committed")
+      const advanced = database
+        .prepare(
+          `UPDATE workspaces SET active_baseline_run_id = ?
+           WHERE id = (SELECT workspace_id FROM runs WHERE id = ?)`,
+        )
+        .run(runId, runId)
+      if (advanced.changes !== 1) {
+        throw new LedgerError(`Provenance run ${runId} did not advance exactly one baseline`)
+      }
+    })
+    return requireRun(runId)
   }
 
   return {
@@ -58,20 +87,36 @@ export function createProvenanceStore(database: DatabaseSync, now: () => string)
         .run(run.id, run.workspaceId, run.parentRunId, now())
       return requireRun(run.id)
     },
-    commitRun: (runId: string): LedgerRun => {
+    commitRun: (runId: string): LedgerRun => commitRunState(runId, []),
+    commitRunWithAbsorptions: (runId: string, adoptionIds: readonly string[]): LedgerRun =>
+      commitRunState(runId, adoptionIds),
+    commitPublishedRun: (input: unknown): LedgerRun => {
+      const commit = PublishedRunCommitSchema.parse(input)
       inLedgerTransaction(database, () => {
-        settleRun(runId, "committed")
+        settleAbsorptions(commit.absorptionAdoptionIds)
+        settleRun(commit.runId, "committed")
         const advanced = database
           .prepare(
-            `UPDATE workspaces SET active_baseline_run_id = ?
-             WHERE id = (SELECT workspace_id FROM runs WHERE id = ?)`,
+            `UPDATE workspaces SET
+               current_root = ?, current_root_identity = ?, output_root_identity = ?,
+               active_baseline_run_id = ?
+             WHERE id = ? AND id = (SELECT workspace_id FROM runs WHERE id = ?)`,
           )
-          .run(runId, runId)
+          .run(
+            commit.currentRoot,
+            commit.currentRootIdentity,
+            commit.outputRootIdentity,
+            commit.runId,
+            commit.workspaceId,
+            commit.runId,
+          )
         if (advanced.changes !== 1) {
-          throw new LedgerError(`Provenance run ${runId} did not advance exactly one baseline`)
+          throw new LedgerError(
+            `Provenance run ${commit.runId} did not atomically advance workspace`,
+          )
         }
       })
-      return requireRun(runId)
+      return requireRun(commit.runId)
     },
     createWorkspace: (input: unknown): LedgerWorkspace => {
       const workspace = WorkspaceInputSchema.parse(input)
@@ -117,6 +162,10 @@ export function createProvenanceStore(database: DatabaseSync, now: () => string)
     getRun: (runId: string) => readRun(database, runId),
     getRunObservations: (runId: string) => readObservations(database, runId),
     getWorkspace: (workspaceId: string) => readWorkspace(database, workspaceId),
+    interruptRun: (runId: string): LedgerRun => {
+      settleRun(runId, "interrupted")
+      return requireRun(runId)
+    },
     recordObservations: (runId: string, observations: unknown): number => {
       const batch = ObservationBatchSchema.parse(observations)
       const statement = database.prepare(insertObservationSql)

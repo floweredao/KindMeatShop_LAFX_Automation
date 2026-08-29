@@ -239,6 +239,82 @@ describe("provenance reconciliation adversarial paths", () => {
     })
   })
 
+  test("exact_field_hash_reuses_an_adjudicated_xlsx_choice", () => {
+    // Given
+    const xlsxChoice = {
+      ...activeAdoption,
+      adoptedHistoryNumber: "915047900063",
+    }
+
+    // When
+    const result = reconcileProvenance(
+      facts({
+        activeAdoption: xlsxChoice,
+        byteAudit: "editable_fields_only",
+        current: editedCurrent("912009700435"),
+      }),
+    )
+
+    // Then
+    expect(result).toMatchObject({
+      effectiveHistoryNumber: "915047900063",
+      effectiveSource: "active_adoption",
+      kind: "resolved",
+      transition: "none",
+    })
+  })
+
+  test("changed_field_hash_reopens_an_adjudicated_xlsx_choice", () => {
+    // Given
+    const xlsxChoice = {
+      ...activeAdoption,
+      adoptedHistoryNumber: "915047900063",
+    }
+
+    // When
+    const result = reconcileProvenance(
+      facts({
+        activeAdoption: xlsxChoice,
+        byteAudit: "editable_fields_only",
+        current: editedCurrent("912009700435", sha("3")),
+      }),
+    )
+
+    // Then
+    expect(result).toMatchObject({
+      kind: "review_required",
+      reason: "novel_external_conflict",
+    })
+  })
+
+  test("third_xlsx_value_reopens_an_adjudicated_xlsx_choice", () => {
+    // Given
+    const xlsxChoice = {
+      ...activeAdoption,
+      adoptedHistoryNumber: "915047900063",
+    }
+
+    // When
+    const result = reconcileProvenance(
+      facts({
+        activeAdoption: xlsxChoice,
+        byteAudit: "editable_fields_only",
+        current: editedCurrent("912009700435"),
+        xlsx: {
+          historyNumber: "112345678901",
+          kind: "selected",
+          productMappingKey: "beef:loin",
+        },
+      }),
+    )
+
+    // Then
+    expect(result).toMatchObject({
+      kind: "review_required",
+      reason: "xlsx_mapping_changed",
+    })
+  })
+
   test("third_xlsx_value_requires_review_once", () => {
     const result = reconcileProvenance(
       facts({

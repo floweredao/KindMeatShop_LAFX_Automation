@@ -1,3 +1,5 @@
+import type { ProvenanceReviewToken } from "./provenance-validation-contract.ts"
+
 export type DesktopSettings = {
   readonly archiveDirectory: string
   readonly inventoryWorkbook: string
@@ -161,6 +163,7 @@ export type DesktopHistoryReviewItem = {
   readonly productMappingKey: string
   readonly reason: "adoption_scope_changed" | "novel_external_conflict" | "xlsx_mapping_changed"
   readonly relativePath: string
+  readonly token: ProvenanceReviewToken
 }
 
 export type DesktopValidationResult =
@@ -185,6 +188,7 @@ export type DesktopValidationResult =
       }[]
     }
   | {
+      readonly evidencePath?: string | null
       readonly kind: "blocked"
       readonly message: string
       readonly reason: string

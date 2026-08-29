@@ -1,5 +1,14 @@
 import { createHash, randomUUID } from "node:crypto"
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
+import {
+  access,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Temporal } from "@js-temporal/polyfill"
@@ -18,11 +27,19 @@ import {
   removeSessionFixture,
   type SessionFixture,
 } from "../../../tests/session-test-support.ts"
-import { openProvenanceLedger, type ProvenanceLedger } from "../electron/provenance-ledger.ts"
 import {
+  createLedgerCloser,
+  openProvenanceLedger,
+  type ProvenanceLedger,
+  provenanceBackupPath,
+} from "../electron/provenance-ledger.ts"
+import {
+  acceptProvenanceReview,
+  type ProvenanceReadySession,
   type ProvenanceValidationRequest,
   prepareProvenanceValidation,
 } from "../electron/provenance-validation.ts"
+import { withProvenanceRun } from "../electron/provenance-validation-desktop.ts"
 
 const embeddedHistoryNumber = "951089200145"
 const xlsxHistoryNumber = "915047900063"
@@ -146,6 +163,32 @@ async function sha256Of(path: string): Promise<string> {
 async function stagingEntries(): Promise<readonly string[]> {
   const entries = await readdir(userData ?? "")
   return entries.filter((entry) => entry.startsWith(".label-overlay-"))
+}
+
+async function publishPrepared(
+  prepared: ProvenanceReadySession,
+  sessionId: string,
+): Promise<string> {
+  const active = activeFixture()
+  const session = await runValidationSession(
+    {
+      inventoryWorkbook: active.inventoryWorkbook,
+      labelFolder: prepared.labelFolder,
+      manufacturingDate,
+      outputDirectory: active.outputDirectory,
+      sessionId,
+    },
+    {
+      effectiveHistories: prepared.effectiveHistories,
+      historyGateway: prepared.historyGateway,
+      observeOutputPhase: prepared.observeOutputPhase,
+      verifyExternalSources: prepared.verifyExternalSources,
+    },
+  )
+  if (!session.ok) throw new Error(JSON.stringify(session.error))
+  const currentPath = session.output?.currentPath
+  if (currentPath === null || currentPath === undefined) throw new Error("Missing output path")
+  return currentPath
 }
 
 afterEach(async () => {
@@ -436,13 +479,16 @@ describe("provenance validation coordinator", () => {
     })
     const first = await prepareProvenanceValidation(request({ currentRoot }))
     if (first.kind !== "history_review_required") throw new Error(first.kind)
-    expect(await first.accept(labelRelativePath, "current")).toEqual({ kind: "accepted" })
+    const token = first.items[0]?.token
+    if (token === undefined) throw new Error("Missing review token")
     await first.cleanup()
 
     // When
+    const acceptance = await acceptProvenanceReview(request({ currentRoot }), token, "current")
     const second = await prepareProvenanceValidation(request({ currentRoot }))
 
     // Then
+    expect(acceptance).toEqual({ kind: "accepted" })
     expect(second.kind).toBe("ready")
     if (second.kind !== "ready") return
     expect(second.effectiveHistories.get(labelRelativePath)).toEqual({
@@ -598,5 +644,240 @@ describe("provenance validation coordinator", () => {
     if (session.ok) return
     expect(session.error).toEqual({ kind: "source_changed", source: "labels" })
     expect(await readdir(active.outputDirectory).catch(() => [])).toEqual([])
+  })
+
+  test("backs_up_a_new_adoption_before_a_failed_publication", async () => {
+    // Given
+    await setup()
+    const currentRoot = await currentRootWith({
+      [labelRelativePath]: makeEditableLafxTestFixture(xlsxHistoryNumber),
+    })
+
+    // When
+    const prepared = await prepareProvenanceValidation(request({ currentRoot }))
+    if (prepared.kind !== "ready") throw new Error(prepared.kind)
+    const settlement = await prepared.settle({ kind: "failed" })
+
+    // Then
+    expect(settlement).toEqual({ kind: "failed" })
+    expect(
+      await access(provenanceBackupPath(join(userData ?? "", "label-provenance.sqlite3"))),
+    ).toBeUndefined()
+    expect(
+      activeLedger().getActiveAdoption(
+        prepared.workspaceId,
+        createHash("sha256").update(labelRelativePath).digest("hex").slice(0, 32),
+      )?.adoptedHistoryNumber,
+    ).toBe(xlsxHistoryNumber)
+    await prepared.cleanup()
+  })
+
+  test("defers_xlsx_catch_up_absorption_until_a_verified_publication", async () => {
+    // Given
+    await setup()
+    const currentRoot = await currentRootWith({
+      [labelRelativePath]: makeEditableLafxTestFixture(externalHistoryNumber),
+    })
+    const review = await prepareProvenanceValidation(request({ currentRoot }))
+    if (review.kind !== "history_review_required") throw new Error(review.kind)
+    await review.accept(labelRelativePath, "current")
+    await review.cleanup()
+    await rewriteInventory(externalHistoryNumber)
+    const catchUp = await prepareProvenanceValidation(request({ currentRoot }))
+    if (catchUp.kind !== "ready") throw new Error(catchUp.kind)
+    const labelKey = createHash("sha256").update(labelRelativePath).digest("hex").slice(0, 32)
+    const adoption = activeLedger().getActiveAdoption(catchUp.workspaceId, labelKey)
+    if (adoption === null) throw new Error("Missing active adoption")
+
+    // When
+    await catchUp.settle({ kind: "failed" })
+    await catchUp.cleanup()
+    const retry = await prepareProvenanceValidation(request({ currentRoot }))
+    if (retry.kind !== "ready") throw new Error(retry.kind)
+    const currentPath = await publishPrepared(retry, "absorb-after-publish")
+    const settlement = await retry.settle({ currentPath, kind: "published" })
+
+    // Then
+    expect(activeLedger().getAdoption(adoption.id)?.status).toBe("absorbed")
+    expect(settlement.kind).toBe("committed")
+    await retry.cleanup()
+  })
+
+  test("reuses_an_exact_hash_xlsx_review_choice_on_a_second_call", async () => {
+    // Given
+    await setup()
+    const currentRoot = await currentRootWith({
+      [labelRelativePath]: makeEditableLafxTestFixture(externalHistoryNumber),
+    })
+    const firstRequest = request({ currentRoot })
+    const review = await prepareProvenanceValidation(firstRequest)
+    if (review.kind !== "history_review_required") throw new Error(review.kind)
+    const token = review.items[0]?.token
+    if (token === undefined) throw new Error("Missing review token")
+    await review.cleanup()
+
+    // When
+    const acceptance = await acceptProvenanceReview(request({ currentRoot }), token, "xlsx")
+    const repeated = await prepareProvenanceValidation(request({ currentRoot }))
+
+    // Then
+    expect(acceptance).toEqual({ kind: "accepted" })
+    expect(repeated.kind).toBe("ready")
+    if (repeated.kind !== "ready") return
+    expect(repeated.effectiveHistories.get(labelRelativePath)).toEqual({
+      historyNumber: xlsxHistoryNumber,
+      kind: "resolved",
+      source: "adoption",
+    })
+    await repeated.cleanup()
+  })
+
+  test("returns_recovery_required_instead_of_completed_when_settlement_cannot_commit", async () => {
+    // Given
+    await setup()
+    const active = activeFixture()
+
+    // When
+    const result = await withProvenanceRun(
+      {
+        currentRoot: null,
+        historyGateway: routedGateway(),
+        ledger: activeLedger(),
+        mappingBindings: [],
+        settings: {
+          archiveDirectory: "",
+          inventoryWorkbook: active.inventoryWorkbook,
+          labelFolder: active.labelFolder,
+          meatWatchSystemId: "configured",
+          openAtLogin: false,
+          outputDirectory: active.outputDirectory,
+        },
+        stagingParentPath: userData ?? "",
+      },
+      async () => ({
+        publishedPath: join(active.outputDirectory, "missing"),
+        result: { kind: "completed" },
+      }),
+    )
+
+    // Then
+    expect(result).toEqual({
+      evidencePath: join(active.outputDirectory, "missing"),
+      kind: "blocked",
+      message: "출력은 보존했지만 이력 원장 확정을 완료하지 못했습니다.",
+      reason: "publication_recovery_required",
+    })
+  })
+
+  test("commits_a_verified_all_excluded_run_without_publication", async () => {
+    // Given
+    await setup()
+    const active = activeFixture()
+    const originalRoot = await realpath(active.labelFolder)
+
+    // When
+    const result = await withProvenanceRun(
+      {
+        currentRoot: null,
+        historyGateway: routedGateway(),
+        ledger: activeLedger(),
+        mappingBindings: [],
+        settings: {
+          archiveDirectory: "",
+          inventoryWorkbook: active.inventoryWorkbook,
+          labelFolder: active.labelFolder,
+          meatWatchSystemId: "configured",
+          openAtLogin: false,
+          outputDirectory: active.outputDirectory,
+        },
+        stagingParentPath: userData ?? "",
+      },
+      async (prepared) => {
+        const session = await runValidationSession(
+          {
+            inventoryWorkbook: active.inventoryWorkbook,
+            labelFolder: prepared.labelFolder,
+            manufacturingDate,
+            outputDirectory: active.outputDirectory,
+            selection: { excludedRelativePaths: [labelRelativePath], kind: "bulk" },
+            sessionId: "all-excluded-provenance",
+          },
+          {
+            effectiveHistories: prepared.effectiveHistories,
+            historyGateway: prepared.historyGateway,
+            observeOutputPhase: prepared.observeOutputPhase,
+            verifyExternalSources: prepared.verifyExternalSources,
+          },
+        )
+        if (!session.ok) throw new Error(JSON.stringify(session.error))
+        return { publishedPath: session.output?.currentPath ?? null, result: { kind: "completed" } }
+      },
+    )
+
+    // Then
+    expect(result).toEqual({ kind: "ran", result: { kind: "completed" } })
+    const workspaceId = createHash("sha256").update(originalRoot).digest("hex").slice(0, 32)
+    expect(activeLedger().getActiveBaseline(workspaceId)?.run.status).toBe("committed")
+    expect(activeLedger().getWorkspace(workspaceId)?.currentRoot).toBe(originalRoot)
+    expect(
+      activeLedger()
+        .getRunObservations(activeLedger().getActiveBaseline(workspaceId)?.run.id ?? "missing")
+        .some((observation) => observation.role === "output_actual"),
+    ).toBe(false)
+    expect(await readdir(active.outputDirectory).catch(() => [])).toEqual([])
+  })
+
+  test("interrupts_the_run_and_cleans_staging_when_validation_throws", async () => {
+    // Given
+    await setup()
+    const active = activeFixture()
+    const workspaceId = createHash("sha256")
+      .update(await realpath(active.labelFolder))
+      .digest("hex")
+      .slice(0, 32)
+
+    // When
+    const run = withProvenanceRun(
+      {
+        currentRoot: null,
+        historyGateway: routedGateway(),
+        ledger: activeLedger(),
+        mappingBindings: [],
+        settings: {
+          archiveDirectory: "",
+          inventoryWorkbook: active.inventoryWorkbook,
+          labelFolder: active.labelFolder,
+          meatWatchSystemId: "configured",
+          openAtLogin: false,
+          outputDirectory: active.outputDirectory,
+        },
+        stagingParentPath: userData ?? "",
+      },
+      async () => {
+        throw new Error("validation crashed")
+      },
+    )
+
+    // Then
+    await expect(run).rejects.toThrow("validation crashed")
+    expect(activeLedger().getInterruptedRuns(workspaceId)).toHaveLength(1)
+    expect(await stagingEntries()).toEqual([])
+  })
+
+  test("closes_the_ledger_at_most_once_across_shutdown_events", async () => {
+    // Given
+    let closes = 0
+    const close = createLedgerCloser({
+      close: () => {
+        closes += 1
+      },
+    })
+
+    // When
+    close()
+    close()
+
+    // Then
+    expect(closes).toBe(1)
   })
 })

@@ -18,6 +18,7 @@ import {
 } from "./ipc-contract.ts"
 import { listDesktopLabelFiles } from "./label-list-adapter.ts"
 import {
+  createLedgerCloser,
   openProvenanceLedger,
   type ProvenanceLedger,
   provenanceLedgerFileName,
@@ -51,6 +52,7 @@ const developmentUrl = resolveDevelopmentRendererUrl(
   app.isPackaged,
 )
 let validationRunning = false
+let closeProvenanceLedger: (() => void) | null = null
 let provenanceLedger: ProvenanceLedger | null = null
 let provenanceRecoveryReason: string | null = null
 
@@ -68,6 +70,7 @@ async function openDesktopProvenanceLedger(): Promise<void> {
   })
   if (opened.kind === "ready") {
     provenanceLedger = opened.ledger
+    closeProvenanceLedger = createLedgerCloser(opened.ledger)
     provenanceRecoveryReason = null
     return
   }
@@ -420,10 +423,14 @@ if (!app.requestSingleInstanceLock()) {
   })
 }
 
-app.on("before-quit", () => {
-  provenanceLedger?.close()
+function closeDesktopProvenanceLedger(): void {
+  closeProvenanceLedger?.()
+  closeProvenanceLedger = null
   provenanceLedger = null
-})
+}
+
+app.on("before-quit", closeDesktopProvenanceLedger)
+app.on("will-quit", closeDesktopProvenanceLedger)
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") {
