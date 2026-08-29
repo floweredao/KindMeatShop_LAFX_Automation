@@ -1,29 +1,31 @@
 import { lstat, mkdir, realpath, rm, writeFile } from "node:fs/promises"
 import { dirname, join, relative, resolve, sep } from "node:path"
-import type { Temporal } from "@js-temporal/polyfill"
 import { z } from "zod"
 import { publishManagedLabelDirectory } from "./patched-label-archive.ts"
 import {
   INDIVIDUAL_PATCHED_LABEL_DIRECTORY_NAME,
+  notifyOutputPhase,
+  OUTPUT_PHASE,
+  type OutputPhase,
+  type OutputPhaseEvent,
   PATCHED_LABEL_DIRECTORY_NAME,
   PATCHED_LABEL_OUTPUT_KIND,
-  type PatchedLabelOutputKind,
   type PatchedLabelOutputResult,
+  patchedLabelDirectoryBaseName,
+  patchedLabelDirectoryName,
   type WritePatchedLabelDirectoryInput,
 } from "./patched-label-output-contract.ts"
 
 export { archivePathsShareVolume } from "./archive-volume-preflight.ts"
 
-import {
-  preparedDirectoryMatches,
-  restoreArchivedDirectories,
-} from "./patched-label-output-verification.ts"
+import { preparedDirectoryMatches } from "./patched-label-output-verification.ts"
 import {
   canonicalizePotentialPath,
   pathIsWithin,
   pathsOverlap,
 } from "./patched-label-path-safety.ts"
 import { maximumPreparedLabelBytes, preparePatchedLabels } from "./patched-label-preparation.ts"
+import { finalizePublication } from "./patched-label-publication.ts"
 import {
   isManagedTransientEntryName,
   recoverInterruptedPatchedLabelOutput,
@@ -59,26 +61,6 @@ async function inspectOutputEntry(path: string): Promise<OutputEntryState> {
   }
 }
 
-function outputDirectoryBaseName(kind: PatchedLabelOutputKind): string {
-  return kind === PATCHED_LABEL_OUTPUT_KIND.individual
-    ? INDIVIDUAL_PATCHED_LABEL_DIRECTORY_NAME
-    : PATCHED_LABEL_DIRECTORY_NAME
-}
-
-function outputDirectoryName(
-  kind: PatchedLabelOutputKind,
-  outputDate: Temporal.PlainDate | undefined,
-): string {
-  const baseName = outputDirectoryBaseName(kind)
-  if (outputDate === undefined) {
-    return baseName
-  }
-  const year = String(outputDate.year % 100).padStart(2, "0")
-  const month = String(outputDate.month).padStart(2, "0")
-  const day = String(outputDate.day).padStart(2, "0")
-  return `${baseName}_${year}.${month}.${day}`
-}
-
 export async function writePatchedLabelDirectory(
   input: WritePatchedLabelDirectoryInput,
 ): Promise<PatchedLabelOutputResult> {
@@ -93,10 +75,12 @@ export async function writePatchedLabelDirectory(
   }
   const sourceRoot = resolve(sourceRootPath.data)
   const outputKind = input.outputKind ?? PATCHED_LABEL_OUTPUT_KIND.bulk
-  const baseName = outputDirectoryBaseName(outputKind)
-  const directoryName = outputDirectoryName(outputKind, input.outputDate)
+  const baseName = patchedLabelDirectoryBaseName(outputKind)
+  const directoryName = patchedLabelDirectoryName(outputKind, input.outputDate)
   const reportedOutputRoot = resolve(outputDirectory.data)
   const reportedArchiveRoot = resolve(input.archiveDirectory ?? join(reportedOutputRoot, "archive"))
+  const reportedCurrentPath = join(reportedOutputRoot, directoryName)
+  const reportedArchivePath = join(reportedArchiveRoot, `${baseName}_보관_${sessionId.data}`)
   let outputRoot: string
   let archiveRoot: string
   let sourceCanonical: string
@@ -188,8 +172,24 @@ export async function writePatchedLabelDirectory(
     if (!sourceVerification.ok) {
       return { ok: false, error: { kind: "source_changed", source: sourceVerification.source } }
     }
+    const externalVerification = await input.verifyExternalSources?.()
+    if (externalVerification !== undefined && !externalVerification.ok) {
+      return { ok: false, error: { kind: "source_changed", source: externalVerification.source } }
+    }
     if (!(await preparedDirectoryMatches(temporaryPath, prepared.labels))) {
       return { ok: false, error: { kind: "output_failed" } }
+    }
+    const preparedJournaled = await notifyOutputPhase(input.observeOutputPhase, {
+      archivedPath: null,
+      currentPath: reportedCurrentPath,
+      modifiedFiles,
+      phase: OUTPUT_PHASE.prepared,
+    })
+    if (!preparedJournaled) {
+      return {
+        ok: false,
+        error: { kind: "publication_journal_failed", phase: OUTPUT_PHASE.prepared },
+      }
     }
     const publication = await publishManagedLabelDirectory({
       archiveRoot,
@@ -205,35 +205,31 @@ export async function writePatchedLabelDirectory(
     }
     temporaryCreated = false
     await input.afterPublicationSwap?.(currentPath)
-    if (!(await preparedDirectoryMatches(currentPath, prepared.labels))) {
-      try {
-        await rm(currentPath, { force: true, recursive: true })
-        if (publication.archivedPath !== null) {
-          await restoreArchivedDirectories(publication.archivedPath, outputRoot)
-        }
-      } catch {
-        return {
-          ok: false,
-          error: {
-            kind: "rollback_failed",
-            recoveryPath: publication.archivedPath ?? currentPath,
-          },
-        }
-      }
-      return { ok: false, error: { kind: "output_failed" } }
+    const reportedArchivedPath = publication.archivedPath === null ? null : reportedArchivePath
+    const phaseEvent = (phase: OutputPhase): OutputPhaseEvent => ({
+      archivedPath: reportedArchivedPath,
+      currentPath: reportedCurrentPath,
+      modifiedFiles,
+      phase,
+    })
+    const finalized = await finalizePublication({
+      archived: reportedArchivedPath !== null,
+      notify: (phase) => notifyOutputPhase(input.observeOutputPhase, phaseEvent(phase)),
+      paths: { archivedPath: publication.archivedPath, currentPath, outputRoot },
+      swapVerified: await preparedDirectoryMatches(currentPath, prepared.labels),
+    })
+    if (!finalized.ok) {
+      return { ok: false, error: finalized.error }
     }
     return {
       archivedCount: publication.archivedCount,
       archivedOutputs: publication.archivedNames.map((name) => ({
         fromPath: join(reportedOutputRoot, name),
-        toPath: join(reportedArchiveRoot, `${baseName}_보관_${sessionId.data}`, name),
+        toPath: join(reportedArchivePath, name),
       })),
-      archivedPath:
-        publication.archivedPath === null
-          ? null
-          : join(reportedArchiveRoot, `${baseName}_보관_${sessionId.data}`),
+      archivedPath: reportedArchivedPath,
       copiedCount: 0,
-      currentPath: join(reportedOutputRoot, directoryName),
+      currentPath: reportedCurrentPath,
       editedCount: prepared.labels.length,
       failedFiles: prepared.failedFiles,
       modifiedFiles,

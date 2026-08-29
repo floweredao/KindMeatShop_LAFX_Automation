@@ -36,7 +36,7 @@ const FailureSchema = z.strictObject({
 })
 const HistorySourceSchema = z.strictObject({
   relativePath: PathSchema,
-  source: z.enum(["embedded", "xlsx"]),
+  source: z.enum(["adoption", "embedded", "external", "xlsx"]),
 })
 const NoticeSchema = z.strictObject({
   daysRemaining: z.number().int().safe(),

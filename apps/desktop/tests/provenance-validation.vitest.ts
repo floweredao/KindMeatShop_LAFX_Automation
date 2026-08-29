@@ -1,0 +1,602 @@
+import { createHash, randomUUID } from "node:crypto"
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { Temporal } from "@js-temporal/polyfill"
+import ExcelJS from "exceljs"
+import { afterEach, describe, expect, test } from "vitest"
+import type { RoutedHistoryGateway } from "../../../src/history-provider-routing.ts"
+import type { HistoryNumber } from "../../../src/inventory-table.ts"
+import { runValidationSession } from "../../../src/validation-session.ts"
+import {
+  makeEditableLafxTestFixture,
+  makeEditableLafxWithProductTextFixture,
+  makeLafxTestFixture,
+} from "../../../tests/lafx-test-fixture.ts"
+import {
+  createSessionFixture,
+  removeSessionFixture,
+  type SessionFixture,
+} from "../../../tests/session-test-support.ts"
+import { openProvenanceLedger, type ProvenanceLedger } from "../electron/provenance-ledger.ts"
+import {
+  type ProvenanceValidationRequest,
+  prepareProvenanceValidation,
+} from "../electron/provenance-validation.ts"
+
+const embeddedHistoryNumber = "951089200145"
+const xlsxHistoryNumber = "915047900063"
+const externalHistoryNumber = "912009700435"
+const thirdHistoryNumber = "002123456789"
+const labelRelativePath = "돼지고기/수입삼겹살(구이용)500g.lafx"
+const otherLabelRelativePath = "돼지고기/항정살500g.lafx"
+const manufacturingDate = Temporal.PlainDate.from("2026-09-01")
+const slaughterStart = manufacturingDate.subtract({ days: 3 })
+
+let fixture: SessionFixture | undefined
+let userData: string | undefined
+let ledger: ProvenanceLedger | undefined
+
+function routedGateway(): RoutedHistoryGateway {
+  const registered = new Set([
+    embeddedHistoryNumber,
+    xlsxHistoryNumber,
+    externalHistoryNumber,
+    thirdHistoryNumber,
+  ])
+  return {
+    checkConnections: async () => ({ ok: true }),
+    lookupSlaughterPeriod: async (historyNumber: HistoryNumber) =>
+      registered.has(String(historyNumber))
+        ? { ok: true, slaughterPeriod: { endDate: null, startDate: slaughterStart } }
+        : { ok: false, error: { kind: "unknown_record" } },
+  }
+}
+
+const unavailableGateway: RoutedHistoryGateway = {
+  checkConnections: async () => ({
+    failures: [{ provider: "meatwatch_import", reason: "network_failure" }],
+    ok: false,
+  }),
+  lookupSlaughterPeriod: async () => ({ ok: false, error: { kind: "network_failure" } }),
+}
+
+async function setup(): Promise<SessionFixture> {
+  fixture = await createSessionFixture(
+    [["수입 돼지고기", "수입삼겹살", "독일", xlsxHistoryNumber]],
+    [labelRelativePath],
+    embeddedHistoryNumber,
+  )
+  userData = await mkdtemp(join(tmpdir(), "kindmeat-userdata-"))
+  const opened = await openProvenanceLedger({
+    databasePath: join(userData, "label-provenance.sqlite3"),
+  })
+  if (opened.kind !== "ready") throw new Error(`ledger ${opened.kind}`)
+  ledger = opened.ledger
+  return fixture
+}
+
+function activeFixture(): SessionFixture {
+  if (fixture === undefined) throw new Error("fixture is not initialised")
+  return fixture
+}
+
+function activeLedger(): ProvenanceLedger {
+  if (ledger === undefined) throw new Error("ledger is not initialised")
+  return ledger
+}
+
+function request(
+  overrides: {
+    readonly appCorrections?: ReadonlyMap<string, string>
+    readonly currentRoot?: string | null
+    readonly historyGateway?: RoutedHistoryGateway
+  } = {},
+): ProvenanceValidationRequest {
+  const active = activeFixture()
+  return {
+    ledger: activeLedger(),
+    roots: {
+      currentRoot: overrides.currentRoot ?? null,
+      originalRoot: active.labelFolder,
+      outputRoot: active.outputDirectory,
+      stagingParentPath: userData ?? "",
+    },
+    runId: randomUUID(),
+    sources: {
+      ...(overrides.appCorrections === undefined
+        ? {}
+        : { appCorrections: overrides.appCorrections }),
+      historyGateway: overrides.historyGateway ?? routedGateway(),
+      inventoryWorkbook: active.inventoryWorkbook,
+      mappingBindings: [],
+    },
+  }
+}
+
+function originalLabelPath(): string {
+  return join(activeFixture().labelFolder, ...labelRelativePath.split("/"))
+}
+
+/** Builds a separate current root; the original root is never written to here. */
+async function currentRootWith(labels: Readonly<Record<string, Buffer>>): Promise<string> {
+  const currentRoot = join(activeFixture().root, `current-${randomUUID()}`)
+  for (const [relativePath, bytes] of Object.entries(labels)) {
+    const target = join(currentRoot, ...relativePath.split("/"))
+    await mkdir(join(target, ".."), { recursive: true })
+    await writeFile(target, bytes)
+  }
+  return currentRoot
+}
+
+async function rewriteInventory(historyNumber: string): Promise<void> {
+  const workbook = new ExcelJS.Workbook()
+  const sheet = workbook.addWorksheet("이력번호")
+  sheet.addRow(["품목", "상품명", "원산지", "이력번호"])
+  sheet.addRow(["수입 돼지고기", "수입삼겹살", "독일", historyNumber])
+  await workbook.xlsx.writeFile(activeFixture().inventoryWorkbook)
+}
+
+async function sha256Of(path: string): Promise<string> {
+  return createHash("sha256")
+    .update(await readFile(path))
+    .digest("hex")
+}
+
+async function stagingEntries(): Promise<readonly string[]> {
+  const entries = await readdir(userData ?? "")
+  return entries.filter((entry) => entry.startsWith(".label-overlay-"))
+}
+
+afterEach(async () => {
+  ledger?.close()
+  ledger = undefined
+  if (fixture !== undefined) {
+    await removeSessionFixture(fixture)
+    fixture = undefined
+  }
+  if (userData !== undefined) {
+    await rm(userData, { force: true, recursive: true })
+    userData = undefined
+  }
+})
+
+describe("provenance validation coordinator", () => {
+  test("resolves_the_xlsx_history_and_registers_the_workspace_on_a_first_run", async () => {
+    // Given
+    await setup()
+
+    // When
+    const prepared = await prepareProvenanceValidation(request())
+
+    // Then
+    expect(prepared.kind).toBe("ready")
+    if (prepared.kind !== "ready") return
+    expect(prepared.effectiveHistories.get(labelRelativePath)).toEqual({
+      historyNumber: xlsxHistoryNumber,
+      kind: "resolved",
+      source: "xlsx",
+    })
+    expect(activeLedger().getWorkspace(prepared.workspaceId)).not.toBeNull()
+    await prepared.cleanup()
+  })
+
+  test("passes_ambiguous_xlsx_products_through_as_mapping_required", async () => {
+    // Given
+    await setup()
+    const workbook = new ExcelJS.Workbook()
+    const sheet = workbook.addWorksheet("이력번호")
+    sheet.addRow(["품목", "상품명", "원산지", "이력번호"])
+    sheet.addRow(["수입 돼지고기", "수입삼겹살", "독일", xlsxHistoryNumber])
+    sheet.addRow(["수입 돼지고기", "수입삼겹살", "칠레", externalHistoryNumber])
+    await workbook.xlsx.writeFile(activeFixture().inventoryWorkbook)
+
+    // When
+    const prepared = await prepareProvenanceValidation(request())
+
+    // Then
+    expect(prepared.kind).toBe("mapping_required")
+    if (prepared.kind !== "mapping_required") return
+    expect(prepared.mappings).toHaveLength(1)
+    expect(await stagingEntries()).toEqual([])
+  })
+
+  test("removes_the_staging_overlay_after_a_ready_session_is_cleaned_up", async () => {
+    // Given
+    await setup()
+    const prepared = await prepareProvenanceValidation(request())
+    if (prepared.kind !== "ready") throw new Error(prepared.kind)
+    expect(await stagingEntries()).toHaveLength(1)
+
+    // When
+    await prepared.cleanup()
+
+    // Then
+    expect(await stagingEntries()).toEqual([])
+  })
+
+  test("leaves_no_staging_overlay_behind_when_the_run_is_blocked", async () => {
+    // Given
+    await setup()
+
+    // When
+    const prepared = await prepareProvenanceValidation(
+      request({ historyGateway: unavailableGateway }),
+    )
+
+    // Then
+    expect(prepared.kind).toBe("blocked")
+    expect(await stagingEntries()).toEqual([])
+  })
+
+  test("blocks_when_a_committed_current_root_is_missing", async () => {
+    // Given
+    await setup()
+    const missingRoot = join(activeFixture().root, "absent-current-root")
+
+    // When
+    const prepared = await prepareProvenanceValidation(request({ currentRoot: missingRoot }))
+
+    // Then
+    expect(prepared.kind).toBe("blocked")
+    if (prepared.kind !== "blocked") return
+    expect(prepared.reason).toBe("wrong_root")
+  })
+
+  test("blocks_when_the_current_root_holds_a_label_the_original_does_not", async () => {
+    // Given
+    await setup()
+    const currentRoot = await currentRootWith({
+      [labelRelativePath]: makeEditableLafxTestFixture(embeddedHistoryNumber),
+      [otherLabelRelativePath]: makeEditableLafxTestFixture(embeddedHistoryNumber),
+    })
+
+    // When
+    const prepared = await prepareProvenanceValidation(request({ currentRoot }))
+
+    // Then
+    expect(prepared.kind).toBe("blocked")
+    if (prepared.kind !== "blocked") return
+    expect(prepared.reason).toBe("membership_mismatch")
+  })
+
+  test("blocks_when_the_current_label_replaces_the_whole_document", async () => {
+    // Given
+    await setup()
+    const currentRoot = await currentRootWith({
+      [labelRelativePath]: makeLafxTestFixture("수정 위치 없음"),
+    })
+
+    // When
+    const prepared = await prepareProvenanceValidation(request({ currentRoot }))
+
+    // Then
+    expect(prepared.kind).toBe("blocked")
+    if (prepared.kind !== "blocked") return
+    expect(prepared.reason).toBe("unsafe_byte_scope")
+  })
+
+  test("blocks_when_a_text_outside_the_editable_fields_changed", async () => {
+    // Given
+    await setup()
+    await writeFile(
+      originalLabelPath(),
+      makeEditableLafxWithProductTextFixture("한우등심", embeddedHistoryNumber),
+    )
+    const currentRoot = await currentRootWith({
+      [labelRelativePath]: makeEditableLafxWithProductTextFixture(
+        "한우안심",
+        embeddedHistoryNumber,
+      ),
+    })
+
+    // When
+    const prepared = await prepareProvenanceValidation(request({ currentRoot }))
+
+    // Then
+    expect(prepared.kind).toBe("blocked")
+    if (prepared.kind !== "blocked") return
+    expect(prepared.reason).toBe("unsafe_byte_scope")
+  })
+
+  test("blocks_when_the_history_provider_cannot_be_reached", async () => {
+    // Given
+    await setup()
+
+    // When
+    const prepared = await prepareProvenanceValidation(
+      request({ historyGateway: unavailableGateway }),
+    )
+
+    // Then
+    expect(prepared.kind).toBe("blocked")
+    if (prepared.kind !== "blocked") return
+    expect(prepared.reason).toBe("provider_unavailable")
+  })
+
+  test("refuses_to_commit_a_baseline_without_a_verified_publication", async () => {
+    // Given
+    await setup()
+    const prepared = await prepareProvenanceValidation(request())
+    if (prepared.kind !== "ready") throw new Error(prepared.kind)
+
+    // When
+    const settlement = await prepared.settle({
+      currentPath: join(activeFixture().outputDirectory, "이력번호(라벨지)"),
+      kind: "published",
+    })
+
+    // Then
+    expect(settlement.kind).toBe("recovery_required")
+    expect(activeLedger().getActiveBaseline(prepared.workspaceId)).toBeNull()
+    await prepared.cleanup()
+  })
+
+  test("uses_an_app_recorded_correction_ahead_of_the_xlsx_history", async () => {
+    // Given
+    await setup()
+
+    // When
+    const prepared = await prepareProvenanceValidation(
+      request({ appCorrections: new Map([[labelRelativePath, thirdHistoryNumber]]) }),
+    )
+
+    // Then
+    expect(prepared.kind).toBe("ready")
+    if (prepared.kind !== "ready") return
+    expect(prepared.effectiveHistories.get(labelRelativePath)).toEqual({
+      historyNumber: thirdHistoryNumber,
+      kind: "resolved",
+      source: "adoption",
+    })
+    await prepared.cleanup()
+  })
+
+  test("keeps_an_app_recorded_correction_without_prompting_on_the_next_run", async () => {
+    // Given
+    await setup()
+    const first = await prepareProvenanceValidation(
+      request({ appCorrections: new Map([[labelRelativePath, thirdHistoryNumber]]) }),
+    )
+    if (first.kind !== "ready") throw new Error(first.kind)
+    await first.cleanup()
+
+    // When
+    const second = await prepareProvenanceValidation(request())
+
+    // Then
+    expect(second.kind).toBe("ready")
+    if (second.kind !== "ready") return
+    expect(second.effectiveHistories.get(labelRelativePath)).toEqual({
+      historyNumber: thirdHistoryNumber,
+      kind: "resolved",
+      source: "adoption",
+    })
+    await second.cleanup()
+  })
+
+  test("auto_adopts_an_external_edit_that_already_matches_the_xlsx", async () => {
+    // Given
+    await setup()
+    const currentRoot = await currentRootWith({
+      [labelRelativePath]: makeEditableLafxTestFixture(xlsxHistoryNumber),
+    })
+
+    // When
+    const prepared = await prepareProvenanceValidation(request({ currentRoot }))
+
+    // Then
+    expect(prepared.kind).toBe("ready")
+    if (prepared.kind !== "ready") return
+    expect(prepared.effectiveHistories.get(labelRelativePath)).toEqual({
+      historyNumber: xlsxHistoryNumber,
+      kind: "resolved",
+      source: "external",
+    })
+    expect(
+      activeLedger().getActiveAdoption(
+        prepared.workspaceId,
+        createHash("sha256").update(labelRelativePath).digest("hex").slice(0, 32),
+      )?.adoptedHistoryNumber,
+    ).toBe(xlsxHistoryNumber)
+    await prepared.cleanup()
+  })
+
+  test("requires_review_once_for_an_external_edit_that_contradicts_the_xlsx", async () => {
+    // Given
+    await setup()
+    const before = await sha256Of(originalLabelPath())
+    const currentRoot = await currentRootWith({
+      [labelRelativePath]: makeEditableLafxTestFixture(externalHistoryNumber),
+    })
+
+    // When
+    const prepared = await prepareProvenanceValidation(request({ currentRoot }))
+
+    // Then
+    expect(prepared.kind).toBe("history_review_required")
+    if (prepared.kind !== "history_review_required") return
+    expect(prepared.items).toHaveLength(1)
+    expect(prepared.items[0]?.relativePath).toBe(labelRelativePath)
+    expect(prepared.items[0]?.reason).toBe("novel_external_conflict")
+    expect(prepared.items[0]?.candidateHistories).toEqual({
+      current: externalHistoryNumber,
+      xlsx: xlsxHistoryNumber,
+    })
+    expect(await sha256Of(originalLabelPath())).toBe(before)
+    await prepared.cleanup()
+    expect(await stagingEntries()).toEqual([])
+  })
+
+  test("reuses_an_accepted_decision_instead_of_asking_for_review_again", async () => {
+    // Given
+    await setup()
+    const currentRoot = await currentRootWith({
+      [labelRelativePath]: makeEditableLafxTestFixture(externalHistoryNumber),
+    })
+    const first = await prepareProvenanceValidation(request({ currentRoot }))
+    if (first.kind !== "history_review_required") throw new Error(first.kind)
+    expect(await first.accept(labelRelativePath, "current")).toEqual({ kind: "accepted" })
+    await first.cleanup()
+
+    // When
+    const second = await prepareProvenanceValidation(request({ currentRoot }))
+
+    // Then
+    expect(second.kind).toBe("ready")
+    if (second.kind !== "ready") return
+    expect(second.effectiveHistories.get(labelRelativePath)).toEqual({
+      historyNumber: externalHistoryNumber,
+      kind: "resolved",
+      source: "adoption",
+    })
+    await second.cleanup()
+  })
+
+  test("rejects_acceptance_when_the_source_changed_during_review", async () => {
+    // Given
+    await setup()
+    const currentRoot = await currentRootWith({
+      [labelRelativePath]: makeEditableLafxTestFixture(externalHistoryNumber),
+    })
+    const review = await prepareProvenanceValidation(request({ currentRoot }))
+    if (review.kind !== "history_review_required") throw new Error(review.kind)
+
+    // When
+    await writeFile(
+      join(currentRoot, ...labelRelativePath.split("/")),
+      makeEditableLafxTestFixture(thirdHistoryNumber),
+    )
+    const acceptance = await review.accept(labelRelativePath, "current")
+
+    // Then
+    expect(acceptance).toEqual({ kind: "rejected", reason: "source_changed" })
+    await review.cleanup()
+  })
+
+  test("absorbs_the_adoption_when_the_xlsx_catches_up_to_the_adopted_history", async () => {
+    // Given
+    await setup()
+    const currentRoot = await currentRootWith({
+      [labelRelativePath]: makeEditableLafxTestFixture(externalHistoryNumber),
+    })
+    const first = await prepareProvenanceValidation(request({ currentRoot }))
+    if (first.kind !== "history_review_required") throw new Error(first.kind)
+    await first.accept(labelRelativePath, "current")
+    await first.cleanup()
+    await rewriteInventory(externalHistoryNumber)
+
+    // When
+    const second = await prepareProvenanceValidation(request({ currentRoot }))
+
+    // Then
+    expect(second.kind).toBe("ready")
+    if (second.kind !== "ready") return
+    expect(second.effectiveHistories.get(labelRelativePath)).toEqual({
+      historyNumber: externalHistoryNumber,
+      kind: "resolved",
+      source: "xlsx",
+    })
+    await second.cleanup()
+  })
+
+  test("reviews_once_more_when_the_xlsx_moves_to_a_third_history", async () => {
+    // Given
+    await setup()
+    const currentRoot = await currentRootWith({
+      [labelRelativePath]: makeEditableLafxTestFixture(externalHistoryNumber),
+    })
+    const first = await prepareProvenanceValidation(request({ currentRoot }))
+    if (first.kind !== "history_review_required") throw new Error(first.kind)
+    await first.accept(labelRelativePath, "current")
+    await first.cleanup()
+    await rewriteInventory(thirdHistoryNumber)
+
+    // When
+    const second = await prepareProvenanceValidation(request({ currentRoot }))
+
+    // Then
+    expect(second.kind).toBe("history_review_required")
+    if (second.kind !== "history_review_required") return
+    expect(second.items[0]?.reason).toBe("xlsx_mapping_changed")
+    await second.cleanup()
+  })
+
+  test("publishes_through_the_real_session_and_commits_the_baseline", async () => {
+    // Given
+    await setup()
+    const active = activeFixture()
+    const preparedRequest = request()
+    const prepared = await prepareProvenanceValidation(preparedRequest)
+    if (prepared.kind !== "ready") throw new Error(prepared.kind)
+    const originalBefore = await sha256Of(originalLabelPath())
+
+    // When
+    const session = await runValidationSession(
+      {
+        inventoryWorkbook: active.inventoryWorkbook,
+        labelFolder: prepared.labelFolder,
+        manufacturingDate,
+        outputDirectory: active.outputDirectory,
+        sessionId: "provenance-e2e",
+      },
+      {
+        effectiveHistories: prepared.effectiveHistories,
+        historyGateway: prepared.historyGateway,
+        observeOutputPhase: prepared.observeOutputPhase,
+        verifyExternalSources: prepared.verifyExternalSources,
+      },
+    )
+    if (!session.ok) throw new Error(JSON.stringify(session.error))
+    const publishedPath = session.output?.currentPath ?? ""
+    const settlement = await prepared.settle({ currentPath: publishedPath, kind: "published" })
+    await prepared.cleanup()
+
+    // Then
+    expect(session.historySources).toEqual([{ relativePath: labelRelativePath, source: "xlsx" }])
+    expect(settlement.kind).toBe("committed")
+    const ledgerNow = activeLedger()
+    expect(ledgerNow.getPublicationPhase(preparedRequest.runId)).toBe("published")
+    expect(ledgerNow.getActiveBaseline(prepared.workspaceId)?.run.id).toBe(preparedRequest.runId)
+    const roles = ledgerNow.getRunObservations(preparedRequest.runId).map((item) => item.role)
+    expect(new Set(roles)).toEqual(new Set(["original", "field_current", "output_actual"]))
+    expect(ledgerNow.getWorkspace(prepared.workspaceId)?.currentRoot).toContain("이력번호(라벨지)")
+    expect(await stagingEntries()).toEqual([])
+    expect(await sha256Of(originalLabelPath())).toBe(originalBefore)
+  })
+
+  test("stops_the_publication_when_the_original_changes_mid_run", async () => {
+    // Given
+    await setup()
+    const active = activeFixture()
+    const prepared = await prepareProvenanceValidation(request())
+    if (prepared.kind !== "ready") throw new Error(prepared.kind)
+
+    // When
+    const session = await runValidationSession(
+      {
+        inventoryWorkbook: active.inventoryWorkbook,
+        labelFolder: prepared.labelFolder,
+        manufacturingDate,
+        outputDirectory: active.outputDirectory,
+        sessionId: "provenance-race",
+      },
+      {
+        beforePublicationSourceVerification: async () => {
+          await writeFile(originalLabelPath(), makeEditableLafxTestFixture(thirdHistoryNumber))
+        },
+        effectiveHistories: prepared.effectiveHistories,
+        historyGateway: prepared.historyGateway,
+        observeOutputPhase: prepared.observeOutputPhase,
+        verifyExternalSources: prepared.verifyExternalSources,
+      },
+    )
+    await prepared.cleanup()
+
+    // Then
+    expect(session.ok).toBe(false)
+    if (session.ok) return
+    expect(session.error).toEqual({ kind: "source_changed", source: "labels" })
+    expect(await readdir(active.outputDirectory).catch(() => [])).toEqual([])
+  })
+})

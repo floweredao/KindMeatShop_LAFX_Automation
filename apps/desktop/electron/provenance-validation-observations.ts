@@ -1,0 +1,198 @@
+import { createHash } from "node:crypto"
+import { lstat, realpath } from "node:fs/promises"
+import { readRegularFileWithinLimit } from "../../../src/bounded-file-read.ts"
+import { type LabelFile, maximumLabelFileBytes } from "../../../src/label-inventory.ts"
+import type { LabelSourceOverlayError } from "../../../src/label-source-overlay-contract.ts"
+import { labelSpecies } from "../../../src/label-species.ts"
+import { auditLafxBytes } from "../../../src/lafx-byte-audit.ts"
+import {
+  type LafxEditableFields,
+  locateLafxEditableFields,
+  locateLafxHistoryNumber,
+} from "../../../src/lafx-editable-fields.ts"
+import {
+  inventoryProductIdentityKey,
+  productMappingLabelKey,
+} from "../../../src/product-mapping.ts"
+import type { StandardLabelMatches } from "../../../src/validation-data.ts"
+
+export type ByteAuditVerdict = "editable_fields_only" | "unchanged" | "unsafe"
+
+export type ProvenanceBlockedReason =
+  | "ambiguous_product_identity"
+  | "inconsistent_byte_audit"
+  | "inventory_unreadable"
+  | "label_folder_failed"
+  | "membership_mismatch"
+  | "missing_history_number"
+  | "missing_product_identity"
+  | "partial_observation"
+  | "provider_invalid"
+  | "provider_unavailable"
+  | "source_race"
+  | "staging_failed"
+  | "unsafe_byte_scope"
+  | "wrong_root"
+
+export type XlsxSelection =
+  | { readonly kind: "none" }
+  | {
+      readonly historyNumber: string
+      readonly kind: "selected"
+      readonly productMappingKey: string
+    }
+
+export type LabelObservation = {
+  readonly byteAudit: ByteAuditVerdict
+  readonly byteLength: number
+  readonly contentSha256: string
+  readonly historyNumber: string | null
+  readonly labelKey: string
+  readonly productMappingKey: string
+  readonly relativePath: string
+  readonly structuralFingerprint: string | null
+}
+
+export type LabelObservationInput = {
+  readonly label: LabelFile
+  readonly originalBytes: Buffer
+  readonly selectedBytes: Buffer
+  readonly xlsx: XlsxSelection
+}
+
+/** Opaque root identity: canonical path plus device/inode, deliberately without mtime. */
+export async function resolveRootIdentity(rootPath: string): Promise<string> {
+  const canonical = await realpath(rootPath)
+  const entry = await lstat(canonical)
+  return `path:${canonical}|dev:${entry.dev}|ino:${entry.ino}`
+}
+
+export function workspaceIdFor(canonicalOriginalRoot: string): string {
+  return createHash("sha256").update(canonicalOriginalRoot).digest("hex").slice(0, 32)
+}
+
+export function labelKeyFor(relativePath: string): string {
+  return createHash("sha256").update(relativePath).digest("hex").slice(0, 32)
+}
+
+export async function readLabelBytes(absolutePath: string): Promise<Buffer | null> {
+  const source = await readRegularFileWithinLimit(absolutePath, maximumLabelFileBytes)
+  return source.ok ? source.bytes : null
+}
+
+function editableContentRanges(fields: LafxEditableFields): ReadonlySet<string> {
+  return new Set(
+    [fields.historyNumber, fields.manufacturingDate, fields.practicalExpiry].map(
+      (entity) => `${entity.content.offset}:${entity.content.endOffset}`,
+    ),
+  )
+}
+
+/**
+ * Classifies a current label against its immutable original. `auditLafxBytes`
+ * already rejects structural drift, heading, layout and JPEG edits by throwing,
+ * so a thrown audit is the unsafe verdict rather than an unexpected fault. A
+ * surviving audit only counts as editable when every patch lands inside one of
+ * the three uniquely located editable content records.
+ */
+export function classifyByteAudit(original: Buffer, candidate: Buffer): ByteAuditVerdict {
+  if (original.equals(candidate)) {
+    return "unchanged"
+  }
+  const originalFields = locateLafxEditableFields(original)
+  if (originalFields === null || locateLafxEditableFields(candidate) === null) {
+    return "unsafe"
+  }
+  const allowed = editableContentRanges(originalFields)
+  try {
+    const manifest = auditLafxBytes(original, candidate)
+    return manifest.patches.every(
+      (patch) =>
+        patch.field === "content" && allowed.has(`${patch.source.start}:${patch.source.end}`),
+    )
+      ? "editable_fields_only"
+      : "unsafe"
+  } catch {
+    return "unsafe"
+  }
+}
+
+/** Structural identity of a label: entity layout, JPEG payloads and untouched gaps. */
+export function structuralFingerprintOf(original: Buffer): string | null {
+  try {
+    const manifest = auditLafxBytes(original, original)
+    const digest = createHash("sha256")
+    digest.update(manifest.entityNames.join(" "))
+    digest.update(`|jpeg:${manifest.jpegSha256.join(",")}`)
+    for (const gap of manifest.gaps) {
+      digest.update(`|gap:${gap.source.start}-${gap.source.end}:${gap.sha256}`)
+    }
+    return `entities:${manifest.entityNames.length}|gaps:${manifest.gaps.length}|${digest
+      .digest("hex")
+      .slice(0, 32)}`
+  } catch {
+    return null
+  }
+}
+
+function labelIdentityKey(label: LabelFile): string {
+  const species = labelSpecies(label)
+  return `label:${productMappingLabelKey({
+    partName: label.partName,
+    species: species === "conflict" ? "unknown" : species,
+  })}`
+}
+
+export function xlsxSelectionFor(
+  matching: StandardLabelMatches,
+  relativePath: string,
+): XlsxSelection {
+  const match = matching.matches.find((item) => item.label.relativePath === relativePath)
+  if (match === undefined) {
+    return { kind: "none" }
+  }
+  return {
+    historyNumber: String(match.inventory.historyNumber),
+    kind: "selected",
+    productMappingKey: inventoryProductIdentityKey(match.inventory),
+  }
+}
+
+export function observeLabel(input: LabelObservationInput): LabelObservation {
+  const historyNumber = locateLafxHistoryNumber(input.selectedBytes)
+  return {
+    byteAudit: classifyByteAudit(input.originalBytes, input.selectedBytes),
+    byteLength: input.selectedBytes.byteLength,
+    contentSha256: createHash("sha256").update(input.selectedBytes).digest("hex"),
+    historyNumber: historyNumber === null ? null : String(historyNumber),
+    labelKey: labelKeyFor(input.label.relativePath),
+    productMappingKey:
+      input.xlsx.kind === "selected" ? input.xlsx.productMappingKey : labelIdentityKey(input.label),
+    relativePath: input.label.relativePath,
+    structuralFingerprint: structuralFingerprintOf(input.originalBytes),
+  }
+}
+
+export function overlayBlockReason(error: LabelSourceOverlayError): ProvenanceBlockedReason {
+  switch (error.kind) {
+    case "current_only_file":
+      return "membership_mismatch"
+    case "source_changed":
+      return "source_race"
+    case "root_identity_mismatch":
+      return "wrong_root"
+    case "source_scan_failed":
+      return error.source === "current" ? "wrong_root" : "label_folder_failed"
+    case "invalid_path":
+    case "overlay_too_large":
+    case "staging_failed":
+    case "unsafe_output_root":
+    case "unsafe_source_path":
+    case "unsafe_staging_parent":
+      return "staging_failed"
+    default: {
+      const unreachable: never = error
+      return unreachable
+    }
+  }
+}

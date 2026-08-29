@@ -188,6 +188,7 @@ export type ProvenanceLedger = {
   readonly getActiveBaseline: (workspaceId: string) => LedgerBaseline | null
   readonly getAdoption: (adoptionId: string) => LedgerAdoption | null
   readonly getInterruptedRuns: (workspaceId: string) => readonly LedgerInterruptedRun[]
+  readonly getPublicationPhase: (runId: string) => PublicationPhase | null
   readonly getRun: (runId: string) => LedgerRun | null
   readonly getRunObservations: (runId: string) => readonly LedgerObservation[]
   readonly getWorkspace: (workspaceId: string) => LedgerWorkspace | null

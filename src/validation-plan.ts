@@ -16,8 +16,23 @@ export type ValidationSelection =
 
 export type LabelHistorySource = {
   readonly relativePath: string
-  readonly source: "embedded" | "xlsx"
+  readonly source: "adoption" | "embedded" | "external" | "xlsx"
 }
+
+/**
+ * A provider-validated per-path decision. `blocked` is authoritative: the label
+ * must never reach a patch, so a rejected provenance verdict cannot publish.
+ */
+export type EffectiveHistoryDecision =
+  | {
+      readonly historyNumber: string
+      readonly kind: "resolved"
+      readonly source: LabelHistorySource["source"]
+    }
+  | {
+      readonly kind: "blocked"
+      readonly reason: "history_number_not_registered" | "invalid_history_number"
+    }
 
 export type ValidationNotice = {
   readonly daysRemaining: number

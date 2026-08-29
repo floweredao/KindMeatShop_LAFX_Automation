@@ -110,6 +110,21 @@ export function makeEditableLafxTestFixture(historyNumber = "951089200145"): Buf
   return makeLafxDocument(editableEntities("2026.07.06", "소비 기한", historyNumber))
 }
 
+/** A valid editable label carrying an extra product text outside the editable fields. */
+export function makeEditableLafxWithProductTextFixture(
+  productText: string,
+  historyNumber = "951089200145",
+): Buffer {
+  return makeLafxDocument([
+    ...editableEntities("2026.07.06", "소비 기한", historyNumber),
+    {
+      bounds: { bottom: 120, left: 12, right: 150, top: 108 },
+      content: productText,
+      name: "text12",
+    },
+  ])
+}
+
 export function makeEditableLafxWithHistoryHeadingFixture(
   heading: string,
   historyNumber = "951089200145",

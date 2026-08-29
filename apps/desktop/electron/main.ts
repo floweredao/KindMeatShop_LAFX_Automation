@@ -18,6 +18,11 @@ import {
 } from "./ipc-contract.ts"
 import { listDesktopLabelFiles } from "./label-list-adapter.ts"
 import {
+  openProvenanceLedger,
+  type ProvenanceLedger,
+  provenanceLedgerFileName,
+} from "./provenance-ledger.ts"
+import {
   isAllowedRendererNavigation,
   isDevelopmentQaBridgeFileSafe,
   resolveDevelopmentQaBridgePath,
@@ -46,6 +51,8 @@ const developmentUrl = resolveDevelopmentRendererUrl(
   app.isPackaged,
 )
 let validationRunning = false
+let provenanceLedger: ProvenanceLedger | null = null
+let provenanceRecoveryReason: string | null = null
 
 function appStatePath() {
   return path.join(app.getPath("userData"), appStateFileName)
@@ -53,6 +60,19 @@ function appStatePath() {
 
 function settingsPath() {
   return path.join(app.getPath("userData"), settingsFileName)
+}
+
+async function openDesktopProvenanceLedger(): Promise<void> {
+  const opened = await openProvenanceLedger({
+    databasePath: path.join(app.getPath("userData"), provenanceLedgerFileName),
+  })
+  if (opened.kind === "ready") {
+    provenanceLedger = opened.ledger
+    provenanceRecoveryReason = null
+    return
+  }
+  provenanceLedger = null
+  provenanceRecoveryReason = opened.reason
 }
 
 async function snapshot(): Promise<DesktopSnapshot> {
@@ -282,6 +302,13 @@ function registerHandlers() {
         reason: "validation_in_progress",
       }
     }
+    if (provenanceLedger === null) {
+      return {
+        kind: "blocked",
+        message: "이력 원장을 복구해야 합니다. 앱 데이터 폴더의 원장 백업을 확인하세요.",
+        reason: provenanceRecoveryReason ?? "provenance_recovery_required",
+      }
+    }
     validationRunning = true
     try {
       const settings = await readDesktopSettings(settingsPath())
@@ -290,6 +317,11 @@ function registerHandlers() {
       const result = await runDesktopValidation(settings, request, {
         ...createDesktopValidationDependencies(settings),
         mappingBindings: state.mappings,
+        provenance: {
+          currentRoot: state.completionHistory[0]?.result.outputPath ?? null,
+          ledger: provenanceLedger,
+          stagingParentPath: app.getPath("userData"),
+        },
       })
       if (result.kind !== "completed") return result
       const { archivedOutputs = [], ...persistedResult } = result
@@ -376,6 +408,7 @@ if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
   app.whenReady().then(async () => {
+    await openDesktopProvenanceLedger()
     registerHandlers()
     await loadDevelopmentQaBridge()
     await createWindow()
@@ -386,6 +419,11 @@ if (!app.requestSingleInstanceLock()) {
     })
   })
 }
+
+app.on("before-quit", () => {
+  provenanceLedger?.close()
+  provenanceLedger = null
+})
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") {

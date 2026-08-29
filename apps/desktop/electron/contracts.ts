@@ -97,7 +97,7 @@ export type DesktopNotice = {
 
 export type DesktopHistorySource = {
   readonly relativePath: string
-  readonly source: "embedded" | "xlsx"
+  readonly source: "adoption" | "embedded" | "external" | "xlsx"
 }
 
 export type DesktopProductMappingBinding = {
@@ -153,8 +153,24 @@ export type DesktopCompletionHistoryEntry = {
   readonly result: DesktopCompletedValidationResult
 }
 
+export type DesktopHistoryReviewItem = {
+  readonly candidateHistories: {
+    readonly current: string | null
+    readonly xlsx: string | null
+  }
+  readonly productMappingKey: string
+  readonly reason: "adoption_scope_changed" | "novel_external_conflict" | "xlsx_mapping_changed"
+  readonly relativePath: string
+}
+
 export type DesktopValidationResult =
   | DesktopCompletedValidationResult
+  | {
+      readonly items: readonly DesktopHistoryReviewItem[]
+      readonly kind: "history_review_required"
+      readonly message: string
+      readonly reason: string
+    }
   | {
       readonly kind: "mapping_required"
       readonly mappings: readonly {

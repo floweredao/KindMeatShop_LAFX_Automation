@@ -16,11 +16,14 @@ import { isColdStorageLabelPath } from "./label-processing-policy.ts"
 import type { MeatWatchGateway, MeatWatchLookupError } from "./meatwatch-gateway.ts"
 import type { PatchedLabelOutputError, PatchedLabelOutputResult } from "./patched-label-output.ts"
 import { PATCHED_LABEL_OUTPUT_KIND, writePatchedLabelDirectory } from "./patched-label-output.ts"
+import type { OutputPhaseObserver } from "./patched-label-output-contract.ts"
 import type { ProductMappingBinding } from "./product-mapping.ts"
+import type { SourceSnapshotVerification } from "./source-integrity.ts"
 import { labelInventoriesMatch, readFileSha256 } from "./source-integrity.ts"
 import { readStandardLabelData, type StandardLabelMatches } from "./validation-data.ts"
 import { createValidationPatchPlan } from "./validation-patch-planning.ts"
 import type {
+  EffectiveHistoryDecision,
   LabelHistorySource,
   ValidationFileFailure,
   ValidationNotice,
@@ -48,7 +51,10 @@ export type ValidationSessionInput = {
 
 type ValidationSessionDependencyBase = {
   readonly beforePublicationSourceVerification?: () => Promise<void>
+  readonly effectiveHistories?: ReadonlyMap<string, EffectiveHistoryDecision>
   readonly mappingBindings?: readonly ProductMappingBinding[]
+  readonly observeOutputPhase?: OutputPhaseObserver
+  readonly verifyExternalSources?: () => Promise<SourceSnapshotVerification>
 }
 
 export type ValidationSessionDependencies = ValidationSessionDependencyBase &
@@ -164,6 +170,9 @@ export async function runValidationSession(
 
   const plan = await createValidationPatchPlan({
     coldLabels,
+    ...(dependencies.effectiveHistories === undefined
+      ? {}
+      : { effectiveHistories: dependencies.effectiveHistories }),
     historyGateway: historyGatewayFor(dependencies),
     manufacturingDate: input.manufacturingDate,
     matching,
@@ -206,6 +215,12 @@ export async function runValidationSession(
     ...(dependencies.beforePublicationSourceVerification === undefined
       ? {}
       : { beforeSourceVerification: dependencies.beforePublicationSourceVerification }),
+    ...(dependencies.observeOutputPhase === undefined
+      ? {}
+      : { observeOutputPhase: dependencies.observeOutputPhase }),
+    ...(dependencies.verifyExternalSources === undefined
+      ? {}
+      : { verifyExternalSources: dependencies.verifyExternalSources }),
     labels: selected.labels,
     outputDate: input.manufacturingDate,
     outputDirectory: input.outputDirectory,

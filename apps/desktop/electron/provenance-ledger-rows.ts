@@ -177,7 +177,7 @@ export function readLatestPhaseRank(database: DatabaseSync, runId: string): numb
   return row === undefined ? null : PhaseRowSchema.parse(row).phase_rank
 }
 
-function readLatestPhase(database: DatabaseSync, runId: string): PublicationPhase | null {
+export function readLatestPhase(database: DatabaseSync, runId: string): PublicationPhase | null {
   const row = latestPhaseRow(database, runId)
   return row === undefined ? null : PhaseRowSchema.parse(row).phase
 }

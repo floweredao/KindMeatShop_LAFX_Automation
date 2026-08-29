@@ -2,11 +2,12 @@ import type { Temporal } from "@js-temporal/polyfill"
 import { validateEmbeddedHistories } from "./embedded-history-validation.ts"
 import { classifyExpiry, type ExpiryPolicy } from "./expiry-policy.ts"
 import type { RoutedHistoryGateway } from "./history-provider-routing.ts"
-import type { HistoryNumber } from "./inventory-table.ts"
+import { type HistoryNumber, parseHistoryNumber } from "./inventory-table.ts"
 import type { LabelFile } from "./label-inventory.ts"
 import type { LabelPatch } from "./label-patch.ts"
 import { lookupSlaughterPeriods, type StandardLabelMatches } from "./validation-data.ts"
 import type {
+  EffectiveHistoryDecision,
   LabelHistorySource,
   ValidationFileFailure,
   ValidationNotice,
@@ -17,12 +18,13 @@ import type { ValidationSessionError } from "./validation-session.ts"
 type ResolvedLabelHistory = {
   readonly historyNumber: HistoryNumber
   readonly label: LabelFile
-  readonly source: "embedded" | "xlsx"
+  readonly source: LabelHistorySource["source"]
   readonly sourceRow?: number
 }
 
 type ValidationPatchPlanInput = {
   readonly coldLabels: readonly LabelFile[]
+  readonly effectiveHistories?: ReadonlyMap<string, EffectiveHistoryDecision>
   readonly manufacturingDate: Temporal.PlainDate
   readonly matching: StandardLabelMatches
   readonly historyGateway: RoutedHistoryGateway
@@ -77,8 +79,25 @@ export async function createValidationPatchPlan(
     })),
   ]
 
+  const effective: ResolvedLabelHistory[] = []
+  for (const item of resolved) {
+    const decision = input.effectiveHistories?.get(item.label.relativePath)
+    if (decision === undefined) {
+      effective.push(item)
+      continue
+    }
+    if (decision.kind === "blocked") {
+      failedFiles.push({ reason: decision.reason, relativePath: item.label.relativePath })
+      continue
+    }
+    const historyNumber = parseHistoryNumber(decision.historyNumber)
+    effective.push(
+      historyNumber === null ? item : { ...item, historyNumber, source: decision.source },
+    )
+  }
+
   const lookup = await lookupSlaughterPeriods(
-    resolved.map((item) => item.historyNumber),
+    effective.map((item) => item.historyNumber),
     input.historyGateway,
   )
   if (!lookup.ok) {
@@ -95,7 +114,7 @@ export async function createValidationPatchPlan(
   const countedHistories = new Set<string>()
   let normalCount = 0
 
-  for (const item of resolved) {
+  for (const item of effective) {
     const historyNumber = String(item.historyNumber)
     if (lookup.unknownHistoryNumbers.has(historyNumber)) {
       const provider = lookup.historyProviders.get(historyNumber)

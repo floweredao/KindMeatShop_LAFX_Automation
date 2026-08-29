@@ -1,0 +1,210 @@
+import type { LabelFile } from "../../../src/label-inventory.ts"
+import { reconcileProvenance } from "../../../src/provenance-reconciliation.ts"
+import type { EffectiveHistoryDecision } from "../../../src/validation-plan.ts"
+import type { LedgerAdoption, LedgerObservation } from "./provenance-ledger.ts"
+import type { ProvenanceReviewItem } from "./provenance-validation-contract.ts"
+import type {
+  LabelObservation,
+  ProvenanceBlockedReason,
+  XlsxSelection,
+} from "./provenance-validation-observations.ts"
+
+type ResolvedHistoryDecision = Extract<EffectiveHistoryDecision, { readonly kind: "resolved" }>
+
+export type LabelEntry = {
+  readonly adoption: LedgerAdoption | null
+  readonly label: LabelFile
+  readonly observation: LabelObservation
+  readonly original: {
+    readonly byteLength: number
+    readonly contentSha256: string
+    readonly historyNumber: string | null
+  }
+  readonly xlsx: XlsxSelection
+}
+
+export type DecisionContext = {
+  readonly ambiguous: boolean
+  readonly baseline: LedgerObservation | null
+  readonly correction: string | null
+  readonly entry: LabelEntry
+  readonly providerVerification: "invalid" | "unavailable" | "verified"
+  readonly workspace: { readonly rootIdentity: string; readonly workspaceId: string }
+}
+
+export type LabelDecision =
+  | { readonly kind: "blocked"; readonly reason: ProvenanceBlockedReason }
+  | {
+      readonly kind: "skipped"
+      readonly reason: "history_number_not_registered" | "invalid_history_number"
+    }
+  | { readonly item: ProvenanceReviewItem; readonly kind: "review" }
+  | {
+      readonly decision: ResolvedHistoryDecision
+      readonly kind: "resolved"
+      readonly reconciledSource:
+        | "active_adoption"
+        | "app_recorded"
+        | "embedded"
+        | "external_edit"
+        | "xlsx"
+      readonly transition: "absorb" | "create" | "none" | "supersede"
+    }
+
+const EFFECTIVE_SOURCE = {
+  active_adoption: "adoption",
+  app_recorded: "adoption",
+  embedded: "embedded",
+  external_edit: "external",
+  xlsx: "xlsx",
+} as const satisfies Record<string, ResolvedHistoryDecision["source"]>
+
+/** Record-level verdicts stay per label so one bad number cannot fail the batch. */
+function runLevelBlock(
+  reason:
+    | "ambiguous_product_identity"
+    | "inconsistent_byte_audit"
+    | "membership_mismatch"
+    | "missing_history_number"
+    | "missing_product_identity"
+    | "partial_observation"
+    | "provider_invalid"
+    | "provider_unavailable"
+    | "source_race"
+    | "unsafe_byte_scope"
+    | "wrong_root",
+): ProvenanceBlockedReason | null {
+  switch (reason) {
+    case "missing_history_number":
+    case "provider_invalid":
+      return null
+    default:
+      return reason
+  }
+}
+
+/**
+ * An app-recorded correction stays in force while the label is byte-identical
+ * to its original, so a run that failed to publish does not prompt again.
+ */
+function standingCorrection(context: DecisionContext): string | null {
+  if (context.correction !== null) {
+    return context.correction
+  }
+  const adoption = context.entry.adoption
+  return adoption !== null &&
+    adoption.source === "app_recorded" &&
+    context.entry.observation.byteAudit === "unchanged"
+    ? adoption.adoptedHistoryNumber
+    : null
+}
+
+export function decideLabel(context: DecisionContext): LabelDecision {
+  const { entry } = context
+  const observation = entry.observation
+  if (observation.structuralFingerprint === null) {
+    return { kind: "blocked", reason: "unsafe_byte_scope" }
+  }
+  const adoption = entry.adoption
+  const correction = standingCorrection(context)
+  // Without a committed baseline the immutable original is the reference, so an
+  // edit that only exists in the current root is still recognised as external.
+  const baseline =
+    context.baseline === null || context.baseline.structuralFingerprint === null
+      ? {
+          contentSha256: entry.original.contentSha256,
+          historyNumber: entry.original.historyNumber,
+          productMappingKey: observation.productMappingKey,
+          relativePath: observation.relativePath,
+          role: "field_current" as const,
+          structuralFingerprint: observation.structuralFingerprint,
+        }
+      : {
+          contentSha256: context.baseline.contentSha256,
+          historyNumber: context.baseline.historyNumber,
+          productMappingKey: context.baseline.productMappingKey,
+          relativePath: context.baseline.relativePath,
+          role: "field_current" as const,
+          structuralFingerprint: context.baseline.structuralFingerprint,
+        }
+  const outcome = reconcileProvenance({
+    activeAdoption:
+      adoption === null
+        ? null
+        : {
+            adoptedHistoryNumber: adoption.adoptedHistoryNumber,
+            fieldSha256: adoption.fieldSha256,
+            productMappingKey: adoption.productMappingKey,
+            resolvedXlsxHistoryNumber: adoption.resolvedXlsxHistoryNumber,
+            status: "active",
+            structuralFingerprint: adoption.structuralFingerprint,
+          },
+    appCorrection: correction === null ? null : { historyNumber: correction },
+    baseline,
+    byteAudit: observation.byteAudit,
+    current: {
+      contentSha256: observation.contentSha256,
+      historyNumber: observation.historyNumber,
+      productMappingKey: observation.productMappingKey,
+      relativePath: observation.relativePath,
+      role: "field_current",
+      structuralFingerprint: observation.structuralFingerprint,
+    },
+    productIdentity: context.ambiguous ? "ambiguous" : "unambiguous",
+    providerVerification: context.providerVerification,
+    sourceConsistency: "stable",
+    workspace: {
+      kind: "trusted",
+      rootIdentity: context.workspace.rootIdentity,
+      workspaceId: context.workspace.workspaceId,
+    },
+    xlsx:
+      entry.xlsx.kind === "selected"
+        ? {
+            historyNumber: entry.xlsx.historyNumber,
+            kind: "selected",
+            productMappingKey: entry.xlsx.productMappingKey,
+          }
+        : { kind: "none" },
+  })
+
+  switch (outcome.kind) {
+    case "blocked": {
+      const runLevel = runLevelBlock(outcome.reason)
+      return runLevel === null
+        ? {
+            kind: "skipped",
+            reason:
+              outcome.reason === "provider_invalid"
+                ? "history_number_not_registered"
+                : "invalid_history_number",
+          }
+        : { kind: "blocked", reason: runLevel }
+    }
+    case "review_required":
+      return {
+        item: {
+          candidateHistories: outcome.candidateHistories,
+          productMappingKey: outcome.productMappingKey,
+          reason: outcome.reason,
+          relativePath: observation.relativePath,
+        },
+        kind: "review",
+      }
+    case "resolved":
+      return {
+        decision: {
+          historyNumber: outcome.effectiveHistoryNumber,
+          kind: "resolved",
+          source: EFFECTIVE_SOURCE[outcome.effectiveSource],
+        },
+        kind: "resolved",
+        reconciledSource: outcome.effectiveSource,
+        transition: outcome.transition,
+      }
+    default: {
+      const unreachable: never = outcome
+      return unreachable
+    }
+  }
+}
