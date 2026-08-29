@@ -92,7 +92,10 @@ async function sourceConnection(rawRequest: unknown): Promise<DesktopSourceConne
   }
   if (request.source === "mtrace_domestic") {
     const settings = await readDesktopSettings(settingsPath())
-    const gateway = createDesktopHistoryGateway(settings)
+    const gateway = createDesktopHistoryGateway({
+      ...settings,
+      mtraceServiceKey: request.serviceKey,
+    })
     const readiness = await gateway.checkConnections(["mtrace_domestic"])
     return readiness.ok
       ? { kind: "ready", source: request.source }

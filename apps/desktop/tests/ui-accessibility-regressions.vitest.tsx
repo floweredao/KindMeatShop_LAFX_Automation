@@ -21,6 +21,7 @@ const configuredSettings: DesktopSettings = {
   inventoryWorkbook: "C:\\KindMeat\\inventory.xlsx",
   labelFolder: "C:\\KindMeat\\Labels",
   meatWatchSystemId: "saved2000",
+  mtraceServiceKey: "saved-mtrace-key",
   openAtLogin: false,
   outputDirectory: "C:\\KindMeat\\Output",
 }
@@ -109,12 +110,23 @@ describe("UI and accessibility regressions", () => {
     await user.click(screen.getByRole("button", { name: "설정" }))
 
     expect(await screen.findByText("이력 조회 준비됨")).toBeVisible()
-    expect(screen.queryByLabelText("Mtrace 공공데이터 인증키")).toBeNull()
+    expect(screen.getByLabelText("Mtrace OpenAPI 인증키")).toHaveAttribute(
+      "aria-describedby",
+      "mtrace-service-key-hint",
+    )
+    expect(screen.getByLabelText("Mtrace OpenAPI 인증키")).toHaveAttribute("type", "password")
+    expect(screen.getByLabelText("Mtrace OpenAPI 인증키")).toHaveAttribute("maxlength", "300")
+    expect(document.getElementById("mtrace-service-key-hint")).toHaveTextContent(
+      "축산물이력제 오픈서비스 인증키 받기 화면에 표시된 API-KEY를 그대로 붙여 넣으세요.",
+    )
     expect(document.querySelector('[data-source="mtrace_domestic"]')).toHaveAttribute(
       "data-mode",
       "network_failure",
     )
-    expect(checkSourceConnection).toHaveBeenCalledWith({ source: "mtrace_domestic" })
+    expect(checkSourceConnection).toHaveBeenCalledWith({
+      serviceKey: "saved-mtrace-key",
+      source: "mtrace_domestic",
+    })
   })
 
   test("keeps_mtrace_ready_when_meatwatch_check_rejects", async () => {
@@ -144,6 +156,40 @@ describe("UI and accessibility regressions", () => {
         "connected",
       )
     })
+  })
+
+  test("checks_the_draft_mtrace_key_without_displaying_it", async () => {
+    const user = userEvent.setup()
+    const snapshot: DesktopSnapshot = {
+      connection: { kind: "connected" },
+      settings: configuredSettings,
+    }
+    const checkSourceConnection = vi.fn(async (request) => ({
+      kind: "ready" as const,
+      source: request.source,
+    }))
+    const api: KindMeatDesktopApi = {
+      ...createDesktopApi(snapshot),
+      checkSourceConnection,
+    }
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+
+    await screen.findByRole("heading", { name: "전체 라벨 수정" })
+    await user.click(screen.getByRole("button", { name: "설정" }))
+    const keyInput = screen.getByLabelText("Mtrace OpenAPI 인증키")
+    expect(keyInput).toHaveAttribute("type", "password")
+    await user.clear(keyInput)
+    await user.type(keyInput, "draft-mtrace-key")
+    checkSourceConnection.mockClear()
+    await user.click(screen.getByRole("button", { name: "이력 조회 연결 확인" }))
+
+    await waitFor(() =>
+      expect(checkSourceConnection).toHaveBeenCalledWith({
+        serviceKey: "draft-mtrace-key",
+        source: "mtrace_domestic",
+      }),
+    )
   })
 
   test("shows the generated output folder after validation completes", async () => {
@@ -288,6 +334,7 @@ describe("UI and accessibility regressions", () => {
     await screen.findByRole("heading", { name: "전체 라벨 수정" })
     await user.click(screen.getByRole("button", { name: "설정" }))
     const systemId = screen.getByLabelText("MeatWatch 시스템 ID")
+    const mtraceKey = screen.getByLabelText("Mtrace OpenAPI 인증키")
     await user.clear(systemId)
     await user.type(systemId, "draft2000")
     await user.click(screen.getByRole("button", { name: "설정 저장" }))
@@ -297,6 +344,7 @@ describe("UI and accessibility regressions", () => {
     expect(screen.getByRole("button", { name: "출력 폴더 다시 선택" })).toBeDisabled()
     expect(screen.getByRole("button", { name: "아카이브 폴더 다시 선택" })).toBeDisabled()
     expect(systemId).toBeDisabled()
+    expect(mtraceKey).toBeDisabled()
     expect(screen.getByRole("checkbox", { name: "Windows 시작 시 자동 실행" })).toBeDisabled()
     expect(screen.getByRole("button", { name: "이력 조회 연결 확인" })).toBeDisabled()
     expect(screen.getByRole("button", { name: "예외 파일 선택" })).toBeDisabled()

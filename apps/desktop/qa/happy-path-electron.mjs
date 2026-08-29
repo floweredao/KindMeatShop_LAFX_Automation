@@ -219,6 +219,7 @@ try {
     lookupFile,
     manufacturingDate: manufacturingDate.toString(),
     meatWatchSystemId: "qa-local",
+    mtraceServiceKey: "qa-mtrace-key",
     outputDirectory: fixture.outputDirectory,
     resultFile,
   }
@@ -257,10 +258,11 @@ try {
   const fields = window.locator(".file-setting-field")
   for (let index = 0; index < 4; index += 1) await fields.nth(index).getByRole("button").click()
   await window.getByLabel("MeatWatch 시스템 ID").fill(baseConfig.meatWatchSystemId)
+  await window.getByLabel("Mtrace OpenAPI 인증키").fill(baseConfig.mtraceServiceKey)
   await window.getByRole("button", { name: "설정 저장" }).click()
   await window.getByText("설정을 저장했습니다.").waitFor()
   await window.getByText("이력 조회 준비됨").waitFor()
-  await window.getByText("Mtrace 공개 조회 연결됨").waitFor()
+  await window.getByText("Mtrace API 연결됨").waitFor()
   await window.locator(".connection-panel").screenshot({
     path: path.join(evidenceDirectory, "provider-readiness-separated.png"),
   })

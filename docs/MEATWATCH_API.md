@@ -1,4 +1,4 @@
-# MeatWatch 공식 조회오픈서비스 계약
+# MeatWatch 및 Mtrace 공식 조회오픈서비스 계약
 
 검증 기준일: 2026-08-29
 
@@ -12,6 +12,7 @@
   - SHA-256: `91edf63f729ffafa35f04b116f0990e9b11765d5dd0f319e832947b9d8a63f52`
 - [오픈서비스 신청 절차](https://meatwatch.go.kr/cs/cmu/inf/selectBeginerCssIntro.do)
 - [축산물이력제(MTrace) 오픈API 안내](https://mtrace.go.kr/api/apiGuide.do)
+- [축산물품질평가원 축산물통합이력정보 OpenAPI](https://www.data.go.kr/data/15058923/openapi.do)
 - [축산물이력제 공개 이력조회](https://www.mtrace.go.kr/mtracesearch/mtraceSearchKr.do)
 
 ## 사용 계약
@@ -24,47 +25,48 @@ GET https://www.meatwatch.go.kr/rest/selectDistbHistInfoWsrvDetail/{SYS_ID}/{DIS
 
 프로그램은 도메인과 HTTPS 경로를 고정한다. 사용자 설정으로 호스트나 경로를 바꿀 수 없다. `SYS_ID`는 오픈서비스 신청 시 등록한 시스템 ID이며 공식 인터페이스 정의의 최대 길이인 11자를 적용한다.
 
-이 REST 계약은 **수입축산물 전용**이다. 국내 번호는 축산물이력제 공식 사이트가 로그인
-없이 제공하는 공개 이력조회로 분리한다.
+이 REST 계약은 **수입축산물 전용**이다. 국내 번호는 축산물이력제에서 발급한 API-KEY를
+사용하는 축산물통합이력정보 OpenAPI로 분리한다.
 
 - 12자리 `0...`: 국내 소
 - 12자리 `1...`: 국내 돼지
 - `L0...`·`LOT0...`: 국내 소 묶음번호
 - `L1...`·`LOT1...`: 국내 돼지 묶음번호
 
-프로그램은 이 번호를 수입 REST로 보내지 않고 다음 Mtrace 공개 조회를 사용한다.
+프로그램은 이 번호를 수입 REST로 보내지 않고 다음 Mtrace OpenAPI만 사용한다.
 
 ```text
-POST https://www.mtrace.go.kr/mtracesearch/mtraceSearchKr.do
-Content-Type: application/x-www-form-urlencoded; charset=UTF-8
-Body: searchNo={이력번호}
+GET http://data.ekape.or.kr/openapi-data/service/user/animalTrace/traceNoSearch
+Accept: application/xml
+Query: serviceKey={MTRACE_API_KEY}&traceNo={이력번호}&optionNo={3|9}
 ```
 
-분류 응답의 `type`과 `noType` 조합만 허용한다.
+Mtrace 사이트의 `오픈서비스 인증키 받기` 화면에서 로그인 후 발급한 API-KEY를 설정에
+입력한다. 입력값은 password 필드로 가리고 Electron main의 transactional 설정 파일에만
+저장한다. Windows에서는 앱 사용자 데이터 폴더의 사용자 ACL을 따르며, renderer 로그,
+QA 결과, 오류 메시지에는 값을 쓰지 않는다.
 
-| `type` | `noType` | 후속 공식 페이지 |
+| 번호 종류 | `optionNo` | 필수 응답 |
 | --- | --- | --- |
-| `CATTLE` | `CATTLE_NO` | `/mtracesearch/cattleNoSearch.do` |
-| `CATTLE` | `LOT_NO` | `/mtracesearch/cattleLotNoSearch.do?btsProgNo=0109008201&btsActionMethod=SELECT&lotNo={묶음번호}` |
-| `PIG` | `PIG_NO` | `/mtracesearch/pigNoSearch.do` |
-| `PIG` | `LOT_NO` | `/mtracesearch/pigLotNoSearch.do?lotNo={묶음번호}` |
+| 12자리 `0...` 소 개체 | `3` | 동일한 `cattleNo`, `butcheryYmd` |
+| 12자리 `1...` 돼지 이력 | `3` | 동일한 `pigNo`, `butcheryYmd` |
+| `L0...`·`LOT0...` 소 묶음 | `9` | 동일한 `lotNo`, 소 `cattleNo` 구성 |
+| `L1...`·`LOT1...` 돼지 묶음 | `9` | 동일한 `lotNo`, 돼지 `pigNo` 구성 |
 
-개체 페이지는 요청 이력번호와 페이지 안의 숨은 이력번호가 정확히 일치해야 하며,
-`도축 및 가공정보` 또는 `도축ㆍ등급정보` 표의 `도축일자` 하나만 허용한다. 묶음 페이지는
-요청 묶음번호가 일치해야 하고 구성 이력번호를 1개 이상 100개 이하로 제한한다. 모든
-구성 번호를 같은 축종의 개체 페이지에서 검증한 뒤 **가장 이른 도축일**을 사용한다.
+개체 응답은 `resultCode=00`, 요청 번호와 정확히 일치하는 축종별 식별번호, 유효한
+`YYYYMMDD` 형식 `butcheryYmd`만 허용한다. 묶음 응답은 `resultCode=00`, 요청 묶음번호,
+한 축종의 구성 이력번호를 1개 이상 100개 이하로 제한한다. 모든 구성 번호를 `optionNo=3`
+도축 정보로 다시 검증한 뒤 **가장 이른 도축일**을 사용한다.
 구성 번호 하나라도 조회·식별·날짜 검증에 실패하면 묶음 전체를 실패 처리한다.
 Mtrace 게이트웨이는 한 번호의 전체 조회를 50초 안에 끝내며, 각 HTTP 요청은 남은 시간과
 10초 중 짧은 쪽에서 취소한다. 상위 검증 세션의 60초 제한 뒤에 요청이 남지 않게 한다.
 
-Mtrace 공개 조회는 개인 OpenAPI 인증키나 로그인이 필요하지 않다. 개인 인증키를 설정
-파일에 저장하거나 네트워크 요청에 보내지 않는다. 공개 페이지의 HTML 구조는 공식
-오픈API 가이드의 정형 응답 계약이 아니므로, 예상한 표·식별번호·날짜 구조가 달라지면
-추측하지 않고 `malformed_response`로 중단한다.
-HTML은 정규식 전체 탐색이 아닌 크기 제한 단일 통과 tokenizer로 읽는다. `id`·`value`
-속성명, 날짜 셀 전체 값, 묶음번호 표시를 정확히 확인하고 중복·상충 표시, 12자리가 아닌
-구성 번호, 소·돼지 구성 링크가 섞인 묶음은 모두 거부한다. 이전 버전 설정에 남은
-`mtraceServiceKey`는 설정을 읽는 즉시 transactional 저장으로 물리적으로 제거한다.
+공식 data.go.kr 상세 명세가 게시한 서비스 URL은 HTTP만 제공한다. 프로젝트 소유자는
+네트워크 도청·변조 위험을 인지하고 이 공식 HTTP 계약을 사용하도록 명시적으로 결정했다.
+프로그램은 host나 경로를 설정으로 바꾸거나 비공식 proxy로 우회하지 않는다. 공개 이력조회
+HTML은 도축일 교차 확인에만 사용할 수 있고 제품 데이터 연동에는 사용하지 않는다.
+XML은 1MiB 응답 한도 안에서 DTD·ENTITY, 중복·상충 식별번호, 잘못된 날짜, 중복 묶음 구성,
+소·돼지가 섞인 구성을 모두 거부한다.
 
 MeatWatch 수입 응답에 필요한 필드는 다음과 같다.
 
@@ -83,14 +85,19 @@ MeatWatch 수입 응답에 필요한 필드는 다음과 같다.
 - MeatWatch 시스템 ID가 11자를 초과함: `contract_unverified`
 - MeatWatch HTTP 401·403·404: `approval_pending`
 - 국내 소·돼지·묶음번호: MeatWatch를 호출하지 않고 Mtrace로 직접 분기
-- Mtrace 공개 샘플의 분류와 실제 도축일 조회가 실패하면 해당 source는 준비되지 않은 것으로 처리
-- Mtrace 분류 결과가 빈 객체: `unknown_record`
+- Mtrace 인증키 없음: `unconfigured`
+- 화면에서 복사한 인코딩 인증키가 300자를 초과하거나 디코딩한 서비스키가 공식
+  100자 한도를 초과함: `contract_unverified`
+- Mtrace HTTP 401·403·404, 표준 인증 오류, 또는 운영 응답
+  `resultCode=99 / 등록되지 않은 서비스키`: `approval_pending`
+- Mtrace 공식 샘플의 `optionNo=3` 조회가 실패하면 해당 source는 준비되지 않은 것으로 처리
+- Mtrace `resultCode=03` 또는 `totalCount=0`: `unknown_record`
 - 지원하지 않는 축종·번호 종류: `unsupported_domestic_record`
 - 묶음 구성번호 누락·과다, 구성번호 조회 실패: 묶음 전체 실패
-- 응답코드 `-102` 또는 `-401`: `unknown_record`
 - 타임아웃: `timeout`
 - 네트워크 또는 5xx: `network_failure`
-- JSON 손상, 성공코드 외 값, 요청·응답 이력번호 불일치, 잘못된 날짜, 시작일 이후의 종료일: `malformed_response`
+- XML 손상, DTD·ENTITY, 성공코드 외 값, 요청·응답 이력번호 불일치, 잘못된 날짜:
+  `malformed_response`
 
 작업에 필요한 MeatWatch 또는 Mtrace 자체가 준비되지 않거나 조회 중 타임아웃·네트워크·
 계약 오류가 발생하면 전체 작업을 출력 전에 중단한다. 준비 확인 후 특정 번호가
@@ -105,11 +112,11 @@ MeatWatch 수입 응답에 필요한 필드는 다음과 같다.
 - 일반: `min(가공일 + 6개월, 도축 시작일 + 2년 - 7일)`
 - 가공일이 도축일보다 빠르면 수정 금지
 
-## 실제 공개 샘플 확인
+## 실제 계약 확인
 
 공식 샘플의 `SYS_ID=test2000`, 이력번호 `803003009023`을 2026-07-30에 운영·테스트 REST 주소에서 조회했다. 두 주소 모두 HTTP 200, `returnCode="0"`, `butchfromDt="2013-11-27"`을 반환했다.
 
-Mtrace는 2026-08-29에 인증 없이 운영 페이지를 직접 확인했다. 돼지 이력번호
+Mtrace 공개 화면은 2026-08-29에 API 결과 교차 확인용으로만 직접 확인했다. 돼지 이력번호
 `130045702646`은 `PIG/PIG_NO`와 도축일 `2026-06-02`, 소 이력번호 `002191968126`은
 `CATTLE/CATTLE_NO`와 도축일 `2026-02-04`를 반환했다. 공식 공개 묶음 샘플
 `L01709271277007`의 두 구성 소 이력번호는 각각 `2017-09-20`, `2017-09-09`를 반환해
@@ -118,6 +125,11 @@ Mtrace는 2026-08-29에 인증 없이 운영 페이지를 직접 확인했다. �
 `pigLotNoSearch.do?lotNo=...` 페이지가 요청 묶음번호와 7개 구성 이력번호를 반환했고,
 7개 개체 페이지 모두 같은 도축일을 반환했다. `cattleNo` 매개변수는 구성 결과가 없는
 빈 조회 화면만 반환하므로 돼지 묶음에는 `lotNo`만 사용한다.
+
+제품 연동 계약은 data.go.kr 데이터 `15058923`이 게시한 `traceNoSearch` URL과 요청·응답
+필드를 기준으로 한다. 발급키가 없는 호출은 운영 OpenAPI의 인증 거부 응답까지 확인할 수
+있지만 성공 조회는 증명하지 못한다. 실제 매장 API-KEY의 성공 연결은 값을 로그나 명령행에
+남기지 않는 아래 제품 probe와 Electron 설정 화면에서 확인한다.
 
 제품 어댑터 자체의 재현 명령:
 
@@ -133,8 +145,11 @@ MEATWATCH_SYSTEM_ID='발급받은 시스템 ID' bun run qa:meatwatch:official
 
 실제 매장 시스템 ID가 제공되기 전에는 공개 샘플 계약만 검증된 상태이며, 매장 데이터 조회 성공을 의미하지 않는다.
 
-Mtrace 공개 조회는 별도 인증값 없이 다음 명령으로 확인한다.
+Mtrace OpenAPI는 발급받은 키를 환경변수로만 전달해 확인한다.
 
 ```bash
+read -rs "MTRACE_SERVICE_KEY?Mtrace API-KEY: "
+export MTRACE_SERVICE_KEY
 bun run qa:mtrace:official
+unset MTRACE_SERVICE_KEY
 ```

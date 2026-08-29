@@ -22,28 +22,29 @@ describe("desktop Mtrace gateway", () => {
         inventoryWorkbook: "",
         labelFolder: "",
         meatWatchSystemId: "shop2000",
+        mtraceServiceKey: "issued-mtrace-key",
         openAtLogin: false,
         outputDirectory: "",
       },
       async (input) => {
         requestedUrls.push(String(input))
-        return requestedUrls.length === 1
-          ? new Response('{"noType":"PIG_NO","type":"PIG"}')
-          : new Response(`
-              <input id="srchPigNo" value="112345678901">
-              <table><caption>도축ㆍ등급정보</caption>
-                <tr><th>도축일자</th><td><strong>2025-08-19</strong></td></tr>
-              </table>
-            `)
+        return new Response(`
+          <response><header><resultCode>00</resultCode></header><body><items><item>
+            <pigNo>112345678901</pigNo><butcheryYmd>20250819</butcheryYmd>
+          </item></items></body></response>
+        `)
       },
     )
 
     const result = await gateway.lookupSlaughterPeriod(historyNumber)
 
     expect(result.ok).toBe(true)
-    expect(requestedUrls).toEqual([
-      "https://www.mtrace.go.kr/mtracesearch/mtraceSearchKr.do",
-      "https://www.mtrace.go.kr/mtracesearch/pigNoSearch.do?processPlaceCd=&cattleNo=112345678901",
-    ])
+    expect(requestedUrls).toHaveLength(1)
+    const requested = new URL(requestedUrls[0] ?? "")
+    expect(requested.origin + requested.pathname).toBe(
+      "http://data.ekape.or.kr/openapi-data/service/user/animalTrace/traceNoSearch",
+    )
+    expect(requested.searchParams.get("serviceKey")).toBe("issued-mtrace-key")
+    expect(requested.searchParams.get("optionNo")).toBe("3")
   })
 })

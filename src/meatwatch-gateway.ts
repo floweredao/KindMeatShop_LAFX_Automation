@@ -7,7 +7,7 @@ export {
   classifyHistoryProvider,
   createRoutedHistoryGateway,
 } from "./history-provider-routing.ts"
-export { createMtracePublicGateway } from "./mtrace-gateway.ts"
+export { createMtraceOpenApiGateway } from "./mtrace-gateway.ts"
 
 export type MeatWatchBlockedReason =
   | "approval_pending"

@@ -259,7 +259,7 @@ it("explains_that_unsupported_domestic_history_needs_number_review", () => {
   })
 
   expect(message).toBe(
-    "이 번호는 국내 소·돼지 이력 공개 조회 대상이 아닙니다. 이력번호를 확인하세요.",
+    "이 번호는 국내 소·돼지 Mtrace API 조회 대상이 아닙니다. 이력번호를 확인하세요.",
   )
   expect(message).not.toContain("미등록")
 })

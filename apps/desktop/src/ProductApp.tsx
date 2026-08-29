@@ -118,7 +118,10 @@ export function ProductApp({ scenario }: ProductAppProps) {
   }, [api, result])
 
   const checkConnection = useCallback(
-    async (credentials: Pick<DesktopSettings, "meatWatchSystemId">, reportFailure: boolean) => {
+    async (
+      credentials: Pick<DesktopSettings, "meatWatchSystemId" | "mtraceServiceKey">,
+      reportFailure: boolean,
+    ) => {
       const requestId = connectionRequestIdRef.current + 1
       connectionRequestIdRef.current = requestId
       connectionCheckingRef.current = true
@@ -187,7 +190,10 @@ export function ProductApp({ scenario }: ProductAppProps) {
             return { kind: "unchecked" }
           }
           try {
-            return await api.checkSourceConnection({ source: "mtrace_domestic" })
+            return await api.checkSourceConnection({
+              serviceKey: credentials.mtraceServiceKey ?? "",
+              source: "mtrace_domestic",
+            })
           } catch {
             return { kind: "unavailable", reason: "network_failure", source: "mtrace_domestic" }
           }
@@ -212,7 +218,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
             ...current,
             settingsFeedback: reportFailure
               ? {
-                  message: "MeatWatch 연결 상태를 확인하지 못했습니다.",
+                  message: "이력 조회 API 연결 상태를 확인하지 못했습니다.",
                   tone: "error",
                 }
               : current.settingsFeedback,
@@ -487,10 +493,10 @@ export function ProductApp({ scenario }: ProductAppProps) {
           feedback={settingsFeedback}
           labelList={labelList}
           mtraceConnection={snapshot.traceReadiness?.mtraceDomestic ?? { kind: "unchecked" }}
-          onApiCredentialChange={(value) => {
+          onApiCredentialChange={(key, value) => {
             setSettingsUi((current) => ({
               ...current,
-              draftSettings: { ...current.draftSettings, meatWatchSystemId: value },
+              draftSettings: { ...current.draftSettings, [key]: value },
               settingsFeedback: null,
             }))
           }}

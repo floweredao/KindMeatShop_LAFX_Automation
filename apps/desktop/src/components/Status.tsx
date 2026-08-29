@@ -86,40 +86,40 @@ const connectionCopy: Record<ConnectionSource, Record<ConnectionBannerMode, Conn
   },
   mtrace_domestic: {
     approval_pending: {
-      detail: "잠시 후 이력 조회 연결 확인을 다시 누르세요.",
-      title: "Mtrace 공개 조회를 사용할 수 없습니다",
+      detail: "Mtrace 오픈서비스에서 API-KEY 승인 상태를 확인한 뒤 다시 시도하세요.",
+      title: "Mtrace API 인증키를 사용할 수 없습니다",
     },
     checking: {
       detail: "국내 이력 조회 상태를 확인하고 있습니다.",
-      title: "Mtrace 공개 조회 연결 확인 중",
+      title: "Mtrace API 연결 확인 중",
     },
     connected: {
       detail: "국내 소·돼지·묶음번호와 도축일을 확인할 수\u00a0있습니다.",
-      title: "Mtrace 공개 조회 연결됨",
+      title: "Mtrace API 연결됨",
     },
     contract_unverified: {
-      detail: "잠시 후 이력 조회 연결 확인을 다시 누르세요.",
-      title: "Mtrace 공개 조회 계약을 확인할 수 없습니다",
+      detail: "입력한 API-KEY를 확인한 뒤 이력 조회 연결 확인을 다시 누르세요.",
+      title: "Mtrace API 계약을 확인할 수 없습니다",
     },
     malformed_response: {
       detail: "잠시 후 이력 조회 연결 확인을 다시 누르세요.",
-      title: "Mtrace 공개 조회 응답을 확인할 수 없습니다",
+      title: "Mtrace API 응답을 확인할 수 없습니다",
     },
     network_failure: {
       detail: "네트워크를 확인한 뒤 이력 조회 연결 확인을 다시 누르세요.",
-      title: "Mtrace 공개 조회에 연결하지 못했습니다",
+      title: "Mtrace API에 연결하지 못했습니다",
     },
     timeout: {
       detail: "잠시 후 이력 조회 연결 확인을 다시 누르세요.",
-      title: "Mtrace 공개 조회 응답 시간이 초과되었습니다",
+      title: "Mtrace API 응답 시간이 초과되었습니다",
     },
     unchecked: {
-      detail: "인증키 없이 연결 상태를 확인할 수 있습니다.",
-      title: "Mtrace 공개 조회 연결 확인 전",
+      detail: "발급받은 API-KEY를 입력하고 이력 조회 연결 확인을 누르세요.",
+      title: "Mtrace API 연결 확인 전",
     },
     unconfigured: {
-      detail: "잠시 후 이력 조회 연결 확인을 다시 누르세요.",
-      title: "Mtrace 공개 조회를 사용할 수 없습니다",
+      detail: "Mtrace 오픈서비스에서 발급받은 API-KEY를 입력한 뒤 설정을 저장하세요.",
+      title: "Mtrace API 인증키가 필요합니다",
     },
   },
 }

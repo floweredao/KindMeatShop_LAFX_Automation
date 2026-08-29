@@ -10,6 +10,7 @@ export const emptySettings: DesktopSettings = {
   inventoryWorkbook: "",
   labelFolder: "",
   meatWatchSystemId: "",
+  mtraceServiceKey: "",
   openAtLogin: false,
   outputDirectory: "",
 }
@@ -26,6 +27,7 @@ export const noticeScenarioSnapshot: DesktopSnapshot = {
     inventoryWorkbook: "C:\\KindMeat\\inventory.xlsx",
     labelFolder: "C:\\KindMeat\\Labels",
     meatWatchSystemId: "demo2000",
+    mtraceServiceKey: "demo-mtrace-key",
     openAtLogin: true,
     outputDirectory: "C:\\KindMeat\\Output",
   },

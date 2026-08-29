@@ -79,7 +79,7 @@ components (20 named component exports).
 - Never publish after source mutation, unsafe path overlap, failed recovery, or untrusted MeatWatch data.
 - Never delete interrupted-run temporary/recovery artifacts to force progress; report the path and stop.
 - Never make the MeatWatch host/path configurable or accept undocumented date/response shapes.
-- Never commit real store XLSX/LAFX data, MeatWatch system IDs, EXEs, or release ZIPs.
+- Never commit real store XLSX/LAFX data, MeatWatch system IDs, Mtrace API keys, EXEs, or release ZIPs.
 - Never expose filesystem or Node primitives to the renderer; use the typed preload contract.
 
 ## UNIQUE STYLES
@@ -88,8 +88,9 @@ components (20 named component exports).
 - Output publication uses temporary directories, source revalidation, atomic swap, archive, and rollback.
 - An exact `냉장` path segment selects the six-day expiry policy; history still resolves XLSX-first
   and must pass its routed MeatWatch or Mtrace lookup.
-- Mtrace domestic lookup uses the fixed official HTTPS public classifier and type-specific result
-  pages without credentials; lots validate every constituent and use the earliest slaughter date.
+- Mtrace domestic lookup uses the fixed official HTTP `traceNoSearch` OpenAPI with the key issued
+  by the Mtrace site; option 3 reads slaughter data, option 9 expands lots, and every constituent
+  is validated before choosing the earliest slaughter date.
 - Legacy label headings and safe product aliases are explicit allowlists; fuzzy fallback stays blocked.
 - UI safety states use icon, text, and explanation together; color is never the sole signal.
 
@@ -106,6 +107,7 @@ bun run typecheck:desktop
 bun run dev:desktop
 bun run build:desktop
 bun run qa:meatwatch:official
+bun run qa:mtrace:official
 bun run package:windows
 ```
 

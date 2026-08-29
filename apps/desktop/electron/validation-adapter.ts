@@ -11,7 +11,7 @@ import {
 } from "../../../src/label-inventory.ts"
 import type { MeatWatchGateway } from "../../../src/meatwatch-gateway.ts"
 import { createMeatWatchRestGateway, type MeatWatchFetch } from "../../../src/meatwatch-gateway.ts"
-import { createMtracePublicGateway } from "../../../src/mtrace-gateway.ts"
+import { createMtraceOpenApiGateway } from "../../../src/mtrace-gateway.ts"
 import type { ProductMappingBinding } from "../../../src/product-mapping.ts"
 import {
   runValidationSession,
@@ -42,7 +42,10 @@ export function createDesktopHistoryGateway(
       fetcher,
       systemId: settings.meatWatchSystemId,
     }),
-    mtraceDomestic: createMtracePublicGateway({ fetcher }),
+    mtraceDomestic: createMtraceOpenApiGateway({
+      fetcher,
+      serviceKey: settings.mtraceServiceKey ?? "",
+    }),
   })
 }
 
@@ -127,7 +130,7 @@ export function errorMessage(error: ValidationSessionError): string {
       return "XLSX 상품 후보가 여러 개입니다. 올바른 품목·상품·원산지를 선택하세요."
     case "meatwatch_lookup_failed":
       if (error.cause.kind === "unsupported_domestic_record") {
-        return "이 번호는 국내 소·돼지 이력 공개 조회 대상이 아닙니다. 이력번호를 확인하세요."
+        return "이 번호는 국내 소·돼지 Mtrace API 조회 대상이 아닙니다. 이력번호를 확인하세요."
       }
       return `MeatWatch에서 이력번호 ${error.historyNumber} 정보를 확인하지 못했습니다.`
     case "source_changed":

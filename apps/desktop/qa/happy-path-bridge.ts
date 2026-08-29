@@ -13,6 +13,7 @@ import type {
   DesktopCompletionHistoryEntry,
   DesktopSettings,
   DesktopSnapshot,
+  DesktopSourceConnectionRequest,
   DesktopValidationRequest,
 } from "../electron/contracts.ts"
 import { listDesktopLabelFiles } from "../electron/label-list-adapter.ts"
@@ -29,6 +30,7 @@ const HappyPathQaConfigSchema = z.object({
   lookupFile: z.string().min(1),
   manufacturingDate: z.iso.date(),
   meatWatchSystemId: z.string().min(1),
+  mtraceServiceKey: z.string().min(1),
   outputDirectory: z.string().min(1),
   resultFile: z.string().min(1),
   sessionId: z.string().min(1),
@@ -99,10 +101,18 @@ function installHappyPathQaHandlers(): void {
   mappingBindings = []
 
   replaceHandler("kindmeat:get-snapshot", async () => snapshot())
-  replaceHandler("kindmeat:check-source-connection", async (_event, request) => ({
-    kind: "ready",
-    source: request.source,
-  }))
+  replaceHandler(
+    "kindmeat:check-source-connection",
+    async (_event, request: DesktopSourceConnectionRequest) => {
+      if (
+        request.source === "mtrace_domestic" &&
+        request.serviceKey !== readConfig().mtraceServiceKey
+      ) {
+        throw new Error("Renderer did not pass the configured Mtrace API key")
+      }
+      return { kind: "ready", source: request.source }
+    },
+  )
   replaceHandler("kindmeat:clear-completion-history", async () => {
     completionHistory = []
     return snapshot()

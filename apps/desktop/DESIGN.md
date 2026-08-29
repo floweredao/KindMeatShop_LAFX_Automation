@@ -177,8 +177,10 @@ a single explicit selection action.
 `냉장/앞다리살` is pork, while non-cold `호주 앞다리살` is the approved imported-beef alias.
 MeatWatch import and Mtrace domestic readiness are separate surfaces and providers never mask or
 fallback into each other.
-Mtrace domestic readiness explains that the official public lookup needs no credential; the settings
-surface must never ask the operator to store a personal or public-data Mtrace key.
+Mtrace domestic readiness uses the authenticated 축산물이력제 OpenAPI. The settings surface asks
+for the API-KEY issued from the Mtrace `오픈서비스 인증키 받기` screen, masks it as a password,
+and never renders it as plaintext or logs it. The Electron settings store persists it only in the
+application user-data transactional settings file.
 The connection snapshot is advisory and never disables the primary action by itself. Starting a
 validation retries the API lookup through the privileged fail-closed workflow; if verification still
 fails, publication stops before any source or output file is changed and the operator receives the

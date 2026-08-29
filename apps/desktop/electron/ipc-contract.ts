@@ -66,12 +66,14 @@ const DesktopValidationRequestSchema = z.discriminatedUnion("mode", [
 ])
 
 const MeatWatchSystemIdSchema = z.string().trim().max(11)
+const MtraceServiceKeySchema = z.string().trim().max(300)
 const SourceConnectionRequestSchema = z.discriminatedUnion("source", [
   z.strictObject({
     source: z.literal("meatwatch_import"),
     systemId: MeatWatchSystemIdSchema,
   }),
   z.strictObject({
+    serviceKey: MtraceServiceKeySchema,
     source: z.literal("mtrace_domestic"),
   }),
 ])

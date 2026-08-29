@@ -19,7 +19,10 @@ type SettingsViewProps = {
   readonly feedback: { readonly message: string; readonly tone: "error" | "success" } | null
   readonly labelList: ExclusionLabelListState
   readonly mtraceConnection: DesktopSourceReadinessState
-  readonly onApiCredentialChange: (value: string) => void
+  readonly onApiCredentialChange: (
+    key: "meatWatchSystemId" | "mtraceServiceKey",
+    value: string,
+  ) => void
   readonly onChoose: (key: PathSettingKey) => void
   readonly onChooseExcludedLabels: () => void
   readonly onExcludedLabelRemove: (relativePath: string) => void
@@ -168,27 +171,49 @@ export function SettingsView({
           >
             <label htmlFor="meatwatch-system-id">MeatWatch 시스템 ID</label>
             <input
+              aria-describedby="meatwatch-system-id-hint"
               autoComplete="off"
               disabled={saving}
               id="meatwatch-system-id"
               maxLength={11}
-              onChange={(event) => onApiCredentialChange(event.target.value)}
+              onChange={(event) => onApiCredentialChange("meatWatchSystemId", event.target.value)}
               placeholder="오픈서비스 시스템 ID"
               spellCheck={false}
               type="password"
               value={settings.meatWatchSystemId}
             />
-            <small>
+            <small id="meatwatch-system-id-hint">
               MeatWatch 오픈서비스 신청 화면에서 등록한{" "}
               <span className="semantic-nowrap">시스템 ID</span>를 입력하세요.
             </small>
           </div>
           <ConnectionBanner mode={connectionMode(connection)} source="meatwatch_import" />
           <h3>Mtrace (국내 이력)</h3>
-          <p>
-            축산물이력제 공개 이력조회에서 이력번호와 도축일을 확인합니다.{" "}
-            <span className="semantic-nowrap">인증키는 필요 없습니다.</span>
-          </p>
+          <div
+            className="system-id-field"
+            data-state={fieldState(
+              settings.mtraceServiceKey ?? "",
+              savedSettings.mtraceServiceKey ?? "",
+            )}
+          >
+            <label htmlFor="mtrace-service-key">Mtrace OpenAPI 인증키</label>
+            <input
+              aria-describedby="mtrace-service-key-hint"
+              autoComplete="off"
+              disabled={saving}
+              id="mtrace-service-key"
+              maxLength={300}
+              onChange={(event) => onApiCredentialChange("mtraceServiceKey", event.target.value)}
+              placeholder="축산물이력제 API-KEY"
+              spellCheck={false}
+              type="password"
+              value={settings.mtraceServiceKey ?? ""}
+            />
+            <small id="mtrace-service-key-hint">
+              축산물이력제 오픈서비스 인증키 받기 화면에 표시된{" "}
+              <span className="semantic-nowrap">API-KEY</span>를 그대로 붙여 넣으세요.
+            </small>
+          </div>
           <ConnectionBanner
             mode={mtraceConnectionMode(mtraceConnection)}
             source="mtrace_domestic"

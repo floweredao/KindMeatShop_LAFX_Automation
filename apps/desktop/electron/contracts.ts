@@ -3,6 +3,7 @@ export type DesktopSettings = {
   readonly inventoryWorkbook: string
   readonly labelFolder: string
   readonly meatWatchSystemId: string
+  readonly mtraceServiceKey?: string
   readonly openAtLogin: boolean
   readonly outputDirectory: string
 }
@@ -23,7 +24,7 @@ export type DesktopConnection =
 
 export type DesktopSourceConnectionRequest =
   | { readonly source: "meatwatch_import"; readonly systemId: string }
-  | { readonly source: "mtrace_domestic" }
+  | { readonly serviceKey: string; readonly source: "mtrace_domestic" }
 
 export type DesktopSourceConnection =
   | {
