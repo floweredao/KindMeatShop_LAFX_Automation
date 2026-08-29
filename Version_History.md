@@ -38,8 +38,21 @@
   아닌 Node environment에서 실행해 `node:sqlite`의 Windows bundling 차이를 차단합니다.
 - Windows에서 SQLite 복구 staging 파일을 쓰기 가능한 handle로 동기화해 read-only
   handle의 `fsync EPERM`으로 검증된 백업 복구가 막히지 않게 했습니다.
-- packaged Windows smoke는 `--user-data-dir`로 한글 경로를 직접 지정하고, Playwright가
-  첫 창과 원장 생성을 기다린 뒤 같은 경로로 재실행해 실제 startup·reopen을 확인합니다.
+- packaged Windows smoke는 `--user-data-dir`로 한글 경로를 직접 지정하고 원장 생성
+  event와 실제 main window를 기다린 뒤 같은 경로로 재실행해 startup·reopen을 확인합니다.
+- overlay staging root와 하위 폴더 identity를 복사 전후에 다시 확인해 symlink·junction
+  교체 race가 private staging 밖으로 파일을 쓰지 못하도록 차단합니다.
+- release workflow는 이번 실행이 만든 release만 검증 실패 시 삭제하며, 직원용 README의
+  무설치 실행 파일 이름을 실제 Windows package와 일치시켰습니다.
+- committed baseline의 immutable original label set·hash를 다음 작업 전에 비교해 같은
+  폴더 안의 원본이 작업 사이에 바뀌어도 current label 변화로 오인하지 않습니다.
+- published output의 실제 hash·길이·이력번호를 baseline `field_current`로 원자적으로
+  확정하고, 개별·제외 출력에 없는 label은 immutable original 상태로 되돌려 기록합니다.
+- SQLite schema v2는 verified previous backup 복구 권한을 workspace별로 영속 기록하고,
+  저장된 output root 바로 아래의 관리 폴더에만 한 번 binding해 앱 재시작 후에도 안전하게
+  복구하며 successful publication transaction에서 권한을 제거합니다.
+- Windows safety CI는 Installer·Portable ZIP을 모두 해제해 setup/app executable hash,
+  portable 전체 tree hash와 ordered SHA256SUMS를 unpacked package와 비교합니다.
 
 ## 0.7.1 — 2026-08-29
 
