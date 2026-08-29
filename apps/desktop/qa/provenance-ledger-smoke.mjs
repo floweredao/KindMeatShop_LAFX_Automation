@@ -9,6 +9,7 @@ import {
   provenanceBackupPath,
   provenanceLedgerFileName,
   provenancePreviousBackupPath,
+  provenanceSchemaVersion,
 } from "../electron/provenance-ledger.ts"
 
 const scenarioFlagIndex = process.argv.indexOf("--scenario")
@@ -96,7 +97,11 @@ async function runFreshAndReopen(databasePath, userDataPath) {
   check("synchronous_is_full", facts.synchronous === "full", facts.synchronous)
   check("foreign_keys_enabled", facts.foreignKeys === true)
   check("trusted_schema_disabled", facts.trustedSchema === false)
-  check("schema_version_is_one", facts.schemaVersion === 1, facts.schemaVersion)
+  check(
+    "schema_version_is_current",
+    facts.schemaVersion === provenanceSchemaVersion,
+    facts.schemaVersion,
+  )
   check("backup_integrity_ok", backup.integrity === "ok" && backup.pageCount > 0, backup.pageCount)
   check("reopen_without_recovery", reopened.restoredFromBackup === false)
   check("committed_rows_survive_reopen", baseline?.observations.length === 3)

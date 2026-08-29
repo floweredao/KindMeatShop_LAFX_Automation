@@ -1,5 +1,10 @@
-import { realpath } from "node:fs/promises"
+import { lstat, realpath } from "node:fs/promises"
+import { basename, dirname } from "node:path"
 import type { OverlaySourceRoot } from "../../../src/label-source-overlay-contract.ts"
+import {
+  INDIVIDUAL_PATCHED_LABEL_DIRECTORY_NAME,
+  PATCHED_LABEL_DIRECTORY_NAME,
+} from "../../../src/patched-label-output-contract.ts"
 import type { ProvenanceLedger } from "./provenance-ledger.ts"
 import type { ProvenanceRoots } from "./provenance-validation-contract.ts"
 import {
@@ -12,6 +17,15 @@ export type ResolvedWorkspace = {
   readonly current: OverlaySourceRoot | null
   readonly enrolled: boolean
   readonly original: OverlaySourceRoot
+  readonly previousBackupRecovery: PreviousBackupRecoveryBinding | null
+  readonly workspaceId: string
+}
+
+export type PreviousBackupRecoveryBinding = {
+  readonly candidate: OverlaySourceRoot
+  readonly expectedCurrentRoot: string
+  readonly expectedCurrentRootIdentity: string
+  readonly expectedOriginalRootIdentity: string
   readonly workspaceId: string
 }
 
@@ -21,11 +35,22 @@ export type WorkspaceResolution =
 
 export async function overlayRoot(rootPath: string): Promise<OverlaySourceRoot | null> {
   try {
+    const supplied = await lstat(rootPath)
+    if (!supplied.isDirectory() || supplied.isSymbolicLink()) return null
     const canonical = await realpath(rootPath)
     return { rootIdentity: await resolveRootIdentity(canonical), rootPath: canonical }
   } catch {
     return null
   }
+}
+
+function isManagedCurrentDirectory(rootPath: string): boolean {
+  const escaped = [PATCHED_LABEL_DIRECTORY_NAME, INDIVIDUAL_PATCHED_LABEL_DIRECTORY_NAME].map(
+    (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+  )
+  return new RegExp(`^(?:${escaped.join("|")})(?:_\\d{2}\\.\\d{2}\\.\\d{2})?$`).test(
+    basename(rootPath),
+  )
 }
 
 /**
@@ -45,24 +70,101 @@ export async function resolveWorkspace(
   const stored = ledger.getWorkspace(workspaceId)
   if (stored === null) {
     if (roots.currentRoot === null) {
-      return { ok: true, value: { current: null, enrolled: false, original, workspaceId } }
+      return {
+        ok: true,
+        value: {
+          current: null,
+          enrolled: false,
+          original,
+          previousBackupRecovery: null,
+          workspaceId,
+        },
+      }
     }
     const seeded = await overlayRoot(roots.currentRoot)
     return seeded === null
       ? { ok: false, reason: "wrong_root" }
-      : { ok: true, value: { current: seeded, enrolled: false, original, workspaceId } }
+      : {
+          ok: true,
+          value: {
+            current: seeded,
+            enrolled: false,
+            original,
+            previousBackupRecovery: null,
+            workspaceId,
+          },
+        }
   }
   if (stored.originalRootIdentity !== original.rootIdentity) {
     return { ok: false, reason: "wrong_root" }
   }
   if (stored.currentRoot === stored.originalRoot) {
-    return { ok: true, value: { current: null, enrolled: true, original, workspaceId } }
+    return {
+      ok: true,
+      value: {
+        current: null,
+        enrolled: true,
+        original,
+        previousBackupRecovery: null,
+        workspaceId,
+      },
+    }
   }
   const committed = await overlayRoot(stored.currentRoot)
   if (committed === null || committed.rootIdentity !== stored.currentRootIdentity) {
-    return { ok: false, reason: "wrong_root" }
+    const recovery = ledger.getPreviousBackupRecovery(workspaceId)
+    if (
+      recovery === null ||
+      recovery.candidateRoot !== null ||
+      recovery.candidateRootIdentity !== null ||
+      roots.currentRoot === null
+    ) {
+      return { ok: false, reason: "wrong_root" }
+    }
+    const recovered = await overlayRoot(roots.currentRoot)
+    let requestedOutputRoot: string
+    let storedOutputRoot: string
+    try {
+      requestedOutputRoot = await realpath(roots.outputRoot)
+      storedOutputRoot = await realpath(stored.outputRoot)
+    } catch {
+      return { ok: false, reason: "wrong_root" }
+    }
+    if (
+      recovered === null ||
+      requestedOutputRoot !== storedOutputRoot ||
+      dirname(recovered.rootPath) !== storedOutputRoot ||
+      !isManagedCurrentDirectory(recovered.rootPath)
+    ) {
+      return { ok: false, reason: "wrong_root" }
+    }
+    return {
+      ok: true,
+      value: {
+        current: recovered,
+        enrolled: true,
+        original,
+        previousBackupRecovery: {
+          candidate: recovered,
+          expectedCurrentRoot: stored.currentRoot,
+          expectedCurrentRootIdentity: stored.currentRootIdentity,
+          expectedOriginalRootIdentity: stored.originalRootIdentity,
+          workspaceId,
+        },
+        workspaceId,
+      },
+    }
   }
-  return { ok: true, value: { current: committed, enrolled: true, original, workspaceId } }
+  return {
+    ok: true,
+    value: {
+      current: committed,
+      enrolled: true,
+      original,
+      previousBackupRecovery: null,
+      workspaceId,
+    },
+  }
 }
 
 export function enrollWorkspace(

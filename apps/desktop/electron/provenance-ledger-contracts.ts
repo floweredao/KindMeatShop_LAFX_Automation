@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-export const provenanceSchemaVersion = 1
+export const provenanceSchemaVersion = 2
 export const publicationPhaseRanks = {
   prepared: 1,
   published: 2,
@@ -61,6 +61,20 @@ export const WorkspaceInputSchema = z.strictObject({
   outputRoot: LedgerPathSchema,
   outputRootIdentity: RootIdentitySchema.nullable().default(null),
 })
+export const PreviousBackupRecoveryBindSchema = z.strictObject({
+  candidateRoot: LedgerPathSchema,
+  candidateRootIdentity: RootIdentitySchema,
+  expectedCurrentRoot: LedgerPathSchema,
+  expectedCurrentRootIdentity: RootIdentitySchema,
+  expectedOriginalRootIdentity: RootIdentitySchema,
+  workspaceId: IdentifierSchema,
+})
+export const PreviousBackupRecoveryInputSchema = z.strictObject({
+  candidateRoot: LedgerPathSchema.nullable(),
+  candidateRootIdentity: RootIdentitySchema.nullable(),
+  restoredAt: z.iso.datetime(),
+  workspaceId: IdentifierSchema,
+})
 export const RunInputSchema = z.strictObject({
   id: IdentifierSchema,
   parentRunId: IdentifierSchema.nullable().default(null),
@@ -86,6 +100,9 @@ export const PublishedRunCommitSchema = z.strictObject({
   absorptionAdoptionIds: z.array(IdentifierSchema).max(10_000),
   currentRoot: LedgerPathSchema,
   currentRootIdentity: RootIdentitySchema,
+  fieldCurrentObservations: z
+    .array(ObservationInputSchema.extend({ role: z.literal("field_current") }))
+    .min(1),
   outputRootIdentity: RootIdentitySchema,
   runId: IdentifierSchema,
   workspaceId: IdentifierSchema,
@@ -114,6 +131,7 @@ export const AdoptionSettlementSchema = z.strictObject({
 })
 
 export type LedgerWorkspace = z.infer<typeof WorkspaceInputSchema>
+export type PreviousBackupRecovery = z.infer<typeof PreviousBackupRecoveryInputSchema>
 export type LedgerObservationInput = z.infer<typeof ObservationInputSchema>
 export type LedgerAdoptionInput = z.infer<typeof AdoptionInputSchema>
 export type ObservationRole = (typeof observationRoles)[number]
@@ -199,12 +217,14 @@ export type ProvenanceLedger = {
   readonly getAdoption: (adoptionId: string) => LedgerAdoption | null
   readonly getInterruptedRuns: (workspaceId: string) => readonly LedgerInterruptedRun[]
   readonly getPublicationPhase: (runId: string) => PublicationPhase | null
+  readonly getPreviousBackupRecovery: (workspaceId: string) => PreviousBackupRecovery | null
   readonly getRun: (runId: string) => LedgerRun | null
   readonly getRunObservations: (runId: string) => readonly LedgerObservation[]
   readonly getWorkspace: (workspaceId: string) => LedgerWorkspace | null
   readonly interruptRun: (runId: string) => LedgerRun
   readonly recordObservations: (runId: string, observations: unknown) => number
   readonly recordPublicationPhase: (input: unknown) => void
+  readonly bindPreviousBackupRecovery: (input: unknown) => PreviousBackupRecovery
   readonly runtimeFacts: () => LedgerRuntimeFacts
   readonly schemaColumns: () => readonly string[]
   readonly settleAdoption: (input: unknown) => LedgerAdoption

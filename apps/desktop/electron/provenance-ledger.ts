@@ -69,7 +69,7 @@ export async function openProvenanceLedger(options: OpenLedgerOptions): Promise<
     })
   }
   const quarantinedPaths = await quarantineCorruptDatabase(databasePath, now)
-  const restoredGeneration = await restoreFromVerifiedBackup(databasePath)
+  const restoredGeneration = await restoreFromVerifiedBackup(databasePath, now)
   const restored = restoredGeneration === null ? null : openCheckedDatabase(databasePath)
   if (restored === null || restoredGeneration === null) {
     return { kind: "recovery_required", quarantinedPaths, reason: "corrupt_no_valid_backup" }

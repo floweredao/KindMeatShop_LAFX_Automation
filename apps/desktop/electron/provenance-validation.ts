@@ -138,6 +138,33 @@ export async function prepareProvenanceValidation(
   if (!created.ok) {
     return { kind: "blocked", reason: overlayBlockReason(created.error) }
   }
+  const recovery = workspace.value.previousBackupRecovery
+  if (recovery !== null) {
+    let currentIdentity: string
+    try {
+      currentIdentity = await resolveRootIdentity(recovery.candidate.rootPath)
+    } catch {
+      await created.overlay.cleanup()
+      return { kind: "blocked", reason: "wrong_root" }
+    }
+    if (currentIdentity !== recovery.candidate.rootIdentity) {
+      await created.overlay.cleanup()
+      return { kind: "blocked", reason: "wrong_root" }
+    }
+    try {
+      request.ledger.bindPreviousBackupRecovery({
+        candidateRoot: recovery.candidate.rootPath,
+        candidateRootIdentity: recovery.candidate.rootIdentity,
+        expectedCurrentRoot: recovery.expectedCurrentRoot,
+        expectedCurrentRootIdentity: recovery.expectedCurrentRootIdentity,
+        expectedOriginalRootIdentity: recovery.expectedOriginalRootIdentity,
+        workspaceId: recovery.workspaceId,
+      })
+    } catch {
+      await created.overlay.cleanup()
+      return { kind: "blocked", reason: "wrong_root" }
+    }
+  }
   try {
     return await reconcileOverlay(request, workspace.value, created.overlay)
   } catch (error) {

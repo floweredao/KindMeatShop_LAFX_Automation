@@ -325,6 +325,7 @@ describe("provenance ledger", () => {
     expect(recovered.quarantinedPaths).toHaveLength(1)
     expect(await readFile(recovered.quarantinedPaths[0] ?? "", "utf8")).toBe("corrupt primary")
     expect(recovered.ledger.getActiveBaseline(workspaceId)?.run.id).toBe(run.id)
+    expect(recovered.ledger.getPreviousBackupRecovery(workspaceId)).toBeNull()
     recovered.ledger.close()
   })
 
@@ -358,8 +359,36 @@ describe("provenance ledger", () => {
     })
     if (recovered.kind !== "ready") return
     expect(recovered.ledger.getActiveBaseline(workspaceId)?.run.id).toBe(older.id)
+    expect(recovered.ledger.getPreviousBackupRecovery(workspaceId)).toMatchObject({
+      candidateRoot: null,
+      candidateRootIdentity: null,
+      workspaceId,
+    })
     expect(await readFile(provenanceBackupPath(path), "utf8")).toBe("corrupt current backup")
     recovered.ledger.close()
+  })
+
+  test("migrates_a_version_one_ledger_without_losing_workspace_state", async () => {
+    // Given
+    const path = await databasePath()
+    const opened = await openProvenanceLedger({ databasePath: path })
+    if (opened.kind !== "ready") throw new Error("ledger did not open")
+    opened.ledger.createWorkspace(workspaceInput())
+    opened.ledger.close()
+    const legacy = new DatabaseSync(path)
+    legacy.exec("DROP TABLE previous_backup_recovery")
+    legacy.exec("PRAGMA user_version = 1")
+    legacy.close()
+
+    // When
+    const migrated = await openProvenanceLedger({ databasePath: path })
+
+    // Then
+    expect(migrated).toMatchObject({ kind: "ready", schemaVersion: provenanceSchemaVersion })
+    if (migrated.kind !== "ready") return
+    expect(migrated.ledger.getWorkspace(workspaceId)).toEqual(workspaceInput())
+    expect(migrated.ledger.getPreviousBackupRecovery(workspaceId)).toBeNull()
+    migrated.ledger.close()
   })
 
   test("corrupt_backup_is_rejected_and_returns_recovery_required", async () => {
@@ -462,6 +491,7 @@ describe("provenance ledger", () => {
         absorptionAdoptionIds: ["missing-adoption"],
         currentRoot: "/labels/published",
         currentRootIdentity: "volume:9f2c|inode:99",
+        fieldCurrentObservations: [{ ...observationInput(), role: "field_current" }],
         outputRootIdentity: "volume:9f2c|inode:99",
         runId: secondRunId,
         workspaceId,

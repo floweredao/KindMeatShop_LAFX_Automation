@@ -3,6 +3,7 @@
 import { createHash, randomUUID } from "node:crypto"
 import {
   access,
+  lstat,
   mkdir,
   mkdtemp,
   readdir,
@@ -611,6 +612,174 @@ describe("provenance validation coordinator", () => {
     expect(ledgerNow.getWorkspace(prepared.workspaceId)?.currentRoot).toContain("이력번호(라벨지)")
     expect(await stagingEntries()).toEqual([])
     expect(await sha256Of(originalLabelPath())).toBe(originalBefore)
+  })
+
+  test("blocks_when_the_immutable_original_changes_between_committed_runs", async () => {
+    // Given
+    await setup()
+    const first = await prepareProvenanceValidation(request())
+    if (first.kind !== "ready") throw new Error(first.kind)
+    const currentPath = await publishPrepared(first, "immutable-original-baseline")
+    const settled = await first.settle({ currentPath, kind: "published" })
+    expect(settled.kind).toBe("committed")
+    await first.cleanup()
+    await writeFile(originalLabelPath(), makeEditableLafxTestFixture(thirdHistoryNumber))
+
+    // When
+    const second = await prepareProvenanceValidation(request({ currentRoot: currentPath }))
+
+    // Then
+    expect(second).toEqual({ kind: "blocked", reason: "source_race" })
+    expect(await stagingEntries()).toEqual([])
+  })
+
+  test("treats_unchanged_published_output_as_the_baseline_current", async () => {
+    // Given
+    await setup()
+    const first = await prepareProvenanceValidation(request())
+    if (first.kind !== "ready") throw new Error(first.kind)
+    const currentPath = await publishPrepared(first, "published-output-baseline")
+    const settled = await first.settle({ currentPath, kind: "published" })
+    expect(settled.kind).toBe("committed")
+    await first.cleanup()
+
+    // When
+    const second = await prepareProvenanceValidation(request({ currentRoot: currentPath }))
+
+    // Then
+    expect(second.kind).toBe("ready")
+    if (second.kind !== "ready") return
+    expect(second.effectiveHistories.get(labelRelativePath)).toEqual({
+      historyNumber: xlsxHistoryNumber,
+      kind: "resolved",
+      source: "xlsx",
+    })
+    const labelKey = createHash("sha256").update(labelRelativePath).digest("hex").slice(0, 32)
+    expect(activeLedger().getActiveAdoption(second.workspaceId, labelKey)).toBeNull()
+    await second.cleanup()
+  })
+
+  test("published_subset_uses_actual_output_and_original_fallback_fields", async () => {
+    // Given
+    await setup()
+    const secondaryPath = "돼지고기/보조/수입삼겹살(구이용)500g.lafx"
+    const secondaryOriginal = join(activeFixture().labelFolder, ...secondaryPath.split("/"))
+    await mkdir(join(secondaryOriginal, ".."), { recursive: true })
+    await writeFile(secondaryOriginal, makeEditableLafxTestFixture(embeddedHistoryNumber))
+    const prepared = await prepareProvenanceValidation(request())
+    if (prepared.kind !== "ready") throw new Error(prepared.kind)
+
+    // When
+    const session = await runValidationSession(
+      {
+        inventoryWorkbook: activeFixture().inventoryWorkbook,
+        labelFolder: prepared.labelFolder,
+        manufacturingDate,
+        outputDirectory: activeFixture().outputDirectory,
+        selection: { excludedRelativePaths: [secondaryPath], kind: "bulk" },
+        sessionId: "published-subset",
+      },
+      {
+        effectiveHistories: prepared.effectiveHistories,
+        historyGateway: prepared.historyGateway,
+        observeOutputPhase: prepared.observeOutputPhase,
+        verifyExternalSources: prepared.verifyExternalSources,
+      },
+    )
+    if (!session.ok) throw new Error(JSON.stringify(session.error))
+    const currentPath = session.output?.currentPath
+    if (currentPath === null || currentPath === undefined) throw new Error("Missing output")
+    const settlement = await prepared.settle({ currentPath, kind: "published" })
+
+    // Then
+    expect(settlement).toEqual({ kind: "committed", outputObservations: 1 })
+    const baseline = activeLedger().getActiveBaseline(prepared.workspaceId)
+    const fields = baseline?.observations.filter((item) => item.role === "field_current") ?? []
+    const outputs = baseline?.observations.filter((item) => item.role === "output_actual") ?? []
+    const secondaryOriginalObservation = baseline?.observations.find(
+      (item) => item.role === "original" && item.relativePath === secondaryPath,
+    )
+    expect(fields).toHaveLength(2)
+    expect(outputs).toHaveLength(1)
+    expect(fields.find((item) => item.relativePath === secondaryPath)?.contentSha256).toBe(
+      secondaryOriginalObservation?.contentSha256,
+    )
+    await prepared.cleanup()
+  })
+
+  test("previous_backup_recovery_reanchors_the_same_published_path", async () => {
+    // Given
+    await setup()
+    const first = await prepareProvenanceValidation(request())
+    if (first.kind !== "ready") throw new Error(first.kind)
+    const firstPath = await publishPrepared(first, "previous-backup-first")
+    expect(await first.settle({ currentPath: firstPath, kind: "published" })).toMatchObject({
+      kind: "committed",
+    })
+    await first.cleanup()
+    const firstIdentity = await lstat(firstPath)
+    const second = await prepareProvenanceValidation(request({ currentRoot: firstPath }))
+    if (second.kind !== "ready") throw new Error(second.kind)
+    const secondPath = await publishPrepared(second, "previous-backup-second")
+    expect(await second.settle({ currentPath: secondPath, kind: "published" })).toMatchObject({
+      kind: "committed",
+    })
+    await second.cleanup()
+    const secondIdentity = await lstat(secondPath)
+    expect(secondPath).toBe(firstPath)
+    expect(`${secondIdentity.dev}:${secondIdentity.ino}`).not.toBe(
+      `${firstIdentity.dev}:${firstIdentity.ino}`,
+    )
+    activeLedger().close()
+    ledger = undefined
+    const database = join(userData ?? "", "label-provenance.sqlite3")
+    await writeFile(database, "corrupt primary")
+    await writeFile(provenanceBackupPath(database), "corrupt current backup")
+    const recovered = await openProvenanceLedger({ databasePath: database })
+    expect(recovered).toMatchObject({ kind: "ready", restoredGeneration: "previous" })
+    if (recovered.kind !== "ready") return
+    ledger = recovered.ledger
+    expect(activeLedger().getPreviousBackupRecovery(first.workspaceId)).toMatchObject({
+      candidateRoot: null,
+      candidateRootIdentity: null,
+      workspaceId: first.workspaceId,
+    })
+    activeLedger().close()
+    ledger = undefined
+    const restarted = await openProvenanceLedger({ databasePath: database })
+    expect(restarted).toMatchObject({ kind: "ready", restoredGeneration: null })
+    if (restarted.kind !== "ready") return
+    ledger = restarted.ledger
+
+    // When
+    const resumed = await prepareProvenanceValidation(request({ currentRoot: secondPath }))
+
+    // Then
+    expect(resumed.kind).toBe("ready")
+    if (resumed.kind !== "ready") return
+    expect(resumed.effectiveHistories.get(labelRelativePath)).toEqual({
+      historyNumber: xlsxHistoryNumber,
+      kind: "resolved",
+      source: "xlsx",
+    })
+    await resumed.cleanup()
+    expect(activeLedger().getPreviousBackupRecovery(resumed.workspaceId)).toMatchObject({
+      candidateRoot: await realpath(secondPath),
+      candidateRootIdentity: expect.any(String),
+    })
+    activeLedger().close()
+    ledger = undefined
+    const rebound = await openProvenanceLedger({ databasePath: database })
+    if (rebound.kind !== "ready") throw new Error(rebound.kind)
+    ledger = rebound.ledger
+    const retry = await prepareProvenanceValidation(request({ currentRoot: secondPath }))
+    if (retry.kind !== "ready") throw new Error(retry.kind)
+    const thirdPath = await publishPrepared(retry, "previous-backup-recovered")
+    expect(await retry.settle({ currentPath: thirdPath, kind: "published" })).toMatchObject({
+      kind: "committed",
+    })
+    await retry.cleanup()
+    expect(activeLedger().getPreviousBackupRecovery(retry.workspaceId)).toBeNull()
   })
 
   test("stops_the_publication_when_the_original_changes_mid_run", async () => {

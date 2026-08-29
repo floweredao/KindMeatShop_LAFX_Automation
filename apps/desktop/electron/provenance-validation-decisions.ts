@@ -102,12 +102,10 @@ function recordBaselineObservations(
   ledger: ProvenanceLedger,
   runId: string,
   entries: readonly LabelEntry[],
-  effective: ReadonlyMap<string, EffectiveHistoryDecision>,
 ): void {
   ledger.recordObservations(
     runId,
     entries.flatMap((entry) => {
-      const decision = effective.get(entry.observation.relativePath)
       const shared = {
         labelKey: labelKeyFor(entry.observation.relativePath),
         productMappingKey: entry.observation.productMappingKey,
@@ -126,10 +124,7 @@ function recordBaselineObservations(
           ...shared,
           byteLength: entry.observation.byteLength,
           contentSha256: entry.observation.contentSha256,
-          historyNumber:
-            decision?.kind === "resolved"
-              ? decision.historyNumber
-              : entry.observation.historyNumber,
+          historyNumber: entry.observation.historyNumber,
           role: "field_current",
         },
       ]
@@ -146,6 +141,33 @@ export async function applyDecisions(
   const periods = new Map<string, SlaughterPeriod>()
   const ambiguous = new Set(scope.matching.mappingRequired.map((mapping) => mapping.relativePath))
   const baseline = request.ledger.getActiveBaseline(workspace.workspaceId)
+  if (baseline !== null) {
+    const immutableOriginals = new Map(
+      baseline.observations
+        .filter((item) => item.role === "original")
+        .map((item) => [item.labelKey, item]),
+    )
+    if (
+      immutableOriginals.size !== scope.entries.length ||
+      scope.entries.some((entry) => !immutableOriginals.has(entry.observation.labelKey))
+    ) {
+      await overlay.cleanup()
+      return { kind: "blocked", reason: "membership_mismatch" }
+    }
+    if (
+      scope.entries.some((entry) => {
+        const original = immutableOriginals.get(entry.observation.labelKey)
+        return (
+          original === undefined ||
+          original.byteLength !== entry.original.byteLength ||
+          original.contentSha256 !== entry.original.contentSha256
+        )
+      })
+    ) {
+      await overlay.cleanup()
+      return { kind: "blocked", reason: "source_race" }
+    }
+  }
   const effectiveHistories = new Map<string, EffectiveHistoryDecision>()
   const reviewItems: ProvenanceReviewItem[] = []
   const entryMap = new Map<string, LabelEntry>()
@@ -226,7 +248,7 @@ export async function applyDecisions(
     parentRunId: baseline?.run.id ?? null,
     workspaceId: workspace.workspaceId,
   })
-  recordBaselineObservations(request.ledger, request.runId, scope.entries, effectiveHistories)
+  recordBaselineObservations(request.ledger, request.runId, scope.entries)
   if (adoptionWritten) {
     try {
       await request.ledger.createVerifiedBackup()

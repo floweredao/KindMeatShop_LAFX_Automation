@@ -9,7 +9,7 @@ import {
   LedgerError,
   provenanceSchemaVersion,
 } from "./provenance-ledger-contracts.ts"
-import { readSchemaVersion } from "./provenance-ledger-schema.ts"
+import { prepareProvenanceSchema, readSchemaVersion } from "./provenance-ledger-schema.ts"
 
 const IntegritySchema = z.object({ integrity_check: z.string() })
 const corruptSqliteCodes = new Set([11, 26])
@@ -84,6 +84,7 @@ export async function quarantineCorruptDatabase(
 
 export async function restoreFromVerifiedBackup(
   databasePath: string,
+  now: () => string,
 ): Promise<LedgerBackupGeneration | null> {
   const candidates = [
     { generation: "current", path: provenanceBackupPath(databasePath) },
@@ -94,6 +95,10 @@ export async function restoreFromVerifiedBackup(
     const stagingPath = `${databasePath}.restore-staging-${randomUUID()}`
     try {
       await copyFile(candidate.path, stagingPath)
+      if (!prepareRestoredBackup(stagingPath, candidate.generation, now)) {
+        await rm(stagingPath, { force: true })
+        continue
+      }
       const staging = await open(stagingPath, "r+")
       try {
         await staging.sync()
@@ -111,6 +116,38 @@ export async function restoreFromVerifiedBackup(
   return null
 }
 
+function prepareRestoredBackup(
+  databasePath: string,
+  generation: LedgerBackupGeneration,
+  now: () => string,
+): boolean {
+  const database = new DatabaseSync(databasePath)
+  try {
+    const migrated = prepareProvenanceSchema(database)
+    if (migrated.kind !== "ready") return false
+    database.exec("BEGIN IMMEDIATE")
+    database.exec("DELETE FROM previous_backup_recovery")
+    if (generation === "previous") {
+      database
+        .prepare(
+          `INSERT INTO previous_backup_recovery (
+             workspace_id, candidate_root, candidate_root_identity, restored_at
+           )
+           SELECT id, NULL, NULL, ? FROM workspaces`,
+        )
+        .run(now())
+    }
+    database.exec("COMMIT")
+    return true
+  } catch (error) {
+    if (!(error instanceof Error)) throw error
+    if (database.isTransaction) database.exec("ROLLBACK")
+    return false
+  } finally {
+    database.close()
+  }
+}
+
 async function isVerifiedBackupFile(candidatePath: string): Promise<boolean> {
   if (!(await exists(candidatePath))) return false
   let database: DatabaseSync | undefined
@@ -118,10 +155,12 @@ async function isVerifiedBackupFile(candidatePath: string): Promise<boolean> {
     database = new DatabaseSync(candidatePath, { readOnly: true })
     const rows = database.prepare("PRAGMA integrity_check").all()
     const verdicts = rows.map((row) => IntegritySchema.parse(row).integrity_check)
+    const version = readSchemaVersion(database)
     return (
       verdicts.length === 1 &&
       verdicts[0] === "ok" &&
-      readSchemaVersion(database) === provenanceSchemaVersion
+      version >= 1 &&
+      version <= provenanceSchemaVersion
     )
   } catch (error) {
     if (isCorruptDatabaseError(error)) return false

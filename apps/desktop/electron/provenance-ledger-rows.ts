@@ -8,6 +8,7 @@ import {
   type LedgerRun,
   type LedgerWorkspace,
   observationRoles,
+  type PreviousBackupRecovery,
   type PublicationPhase,
 } from "./provenance-ledger-contracts.ts"
 
@@ -67,6 +68,12 @@ const WorkspaceRowSchema = z.object({
   output_root: z.string(),
   output_root_identity: z.string().nullable(),
 })
+const PreviousBackupRecoveryRowSchema = z.object({
+  candidate_root: z.string().nullable(),
+  candidate_root_identity: z.string().nullable(),
+  restored_at: z.string(),
+  workspace_id: z.string(),
+})
 
 export function readWorkspace(database: DatabaseSync, workspaceId: string): LedgerWorkspace | null {
   const row = database.prepare("SELECT * FROM workspaces WHERE id = ?").get(workspaceId)
@@ -80,6 +87,23 @@ export function readWorkspace(database: DatabaseSync, workspaceId: string): Ledg
     originalRootIdentity: workspace.original_root_identity,
     outputRoot: workspace.output_root,
     outputRootIdentity: workspace.output_root_identity,
+  }
+}
+
+export function readPreviousBackupRecovery(
+  database: DatabaseSync,
+  workspaceId: string,
+): PreviousBackupRecovery | null {
+  const row = database
+    .prepare("SELECT * FROM previous_backup_recovery WHERE workspace_id = ?")
+    .get(workspaceId)
+  if (row === undefined) return null
+  const recovery = PreviousBackupRecoveryRowSchema.parse(row)
+  return {
+    candidateRoot: recovery.candidate_root,
+    candidateRootIdentity: recovery.candidate_root_identity,
+    restoredAt: recovery.restored_at,
+    workspaceId: recovery.workspace_id,
   }
 }
 

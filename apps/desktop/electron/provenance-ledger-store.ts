@@ -6,6 +6,8 @@ import {
   type LedgerRun,
   type LedgerWorkspace,
   ObservationBatchSchema,
+  type PreviousBackupRecovery,
+  PreviousBackupRecoveryBindSchema,
   PublicationEntryInputSchema,
   PublishedRunCommitSchema,
   publicationPhaseRanks,
@@ -20,6 +22,7 @@ import {
   readLatestPhase,
   readLatestPhaseRank,
   readObservations,
+  readPreviousBackupRecovery,
   readRun,
   readWorkspace,
 } from "./provenance-ledger-rows.ts"
@@ -94,6 +97,45 @@ export function createProvenanceStore(database: DatabaseSync, now: () => string)
       const commit = PublishedRunCommitSchema.parse(input)
       inLedgerTransaction(database, () => {
         settleAbsorptions(commit.absorptionAdoptionIds)
+        const expectedFields = database
+          .prepare(
+            "SELECT COUNT(*) AS count FROM observations WHERE run_id = ? AND role = 'field_current'",
+          )
+          .get(commit.runId) as { count: number }
+        const labelKeys = new Set(commit.fieldCurrentObservations.map((item) => item.labelKey))
+        if (
+          expectedFields.count !== commit.fieldCurrentObservations.length ||
+          labelKeys.size !== commit.fieldCurrentObservations.length
+        ) {
+          throw new LedgerError(
+            `Published run ${commit.runId} does not replace every field observation exactly once`,
+          )
+        }
+        const replaceField = database.prepare(
+          `UPDATE observations SET
+             relative_path = ?, content_sha256 = ?, byte_length = ?,
+             structural_fingerprint = ?, product_mapping_key = ?, history_number = ?,
+             observed_at = ?
+           WHERE run_id = ? AND label_key = ? AND role = 'field_current'`,
+        )
+        for (const observation of commit.fieldCurrentObservations) {
+          const replaced = replaceField.run(
+            observation.relativePath,
+            observation.contentSha256,
+            observation.byteLength,
+            observation.structuralFingerprint,
+            observation.productMappingKey,
+            observation.historyNumber,
+            now(),
+            commit.runId,
+            observation.labelKey,
+          )
+          if (replaced.changes !== 1) {
+            throw new LedgerError(
+              `Published run ${commit.runId} has an unknown field ${observation.labelKey}`,
+            )
+          }
+        }
         settleRun(commit.runId, "committed")
         const advanced = database
           .prepare(
@@ -115,6 +157,9 @@ export function createProvenanceStore(database: DatabaseSync, now: () => string)
             `Provenance run ${commit.runId} did not atomically advance workspace`,
           )
         }
+        database
+          .prepare("DELETE FROM previous_backup_recovery WHERE workspace_id = ?")
+          .run(commit.workspaceId)
       })
       return requireRun(commit.runId)
     },
@@ -144,7 +189,9 @@ export function createProvenanceStore(database: DatabaseSync, now: () => string)
           workspace.outputRootIdentity,
           now(),
         )
-      return workspace
+      const created = readWorkspace(database, workspace.id)
+      if (created === null) throw new LedgerError(`Provenance workspace ${workspace.id} was lost`)
+      return created
     },
     failRun: (runId: string): LedgerRun => {
       settleRun(runId, "failed")
@@ -159,6 +206,8 @@ export function createProvenanceStore(database: DatabaseSync, now: () => string)
     getAdoption: (adoptionId: string) => readAdoption(database, adoptionId),
     getInterruptedRuns: (workspaceId: string) => readInterruptedRuns(database, workspaceId),
     getPublicationPhase: (runId: string) => readLatestPhase(database, runId),
+    getPreviousBackupRecovery: (workspaceId: string) =>
+      readPreviousBackupRecovery(database, workspaceId),
     getRun: (runId: string) => readRun(database, runId),
     getRunObservations: (runId: string) => readObservations(database, runId),
     getWorkspace: (workspaceId: string) => readWorkspace(database, workspaceId),
@@ -202,6 +251,48 @@ export function createProvenanceStore(database: DatabaseSync, now: () => string)
            VALUES (?, ?, ?, ?, ?)`,
         )
         .run(entry.runId, entry.phase, rank, entry.detail, now())
+    },
+    bindPreviousBackupRecovery: (input: unknown): PreviousBackupRecovery => {
+      const binding = PreviousBackupRecoveryBindSchema.parse(input)
+      inLedgerTransaction(database, () => {
+        const workspace = database
+          .prepare(
+            `UPDATE workspaces SET
+               current_root = ?, current_root_identity = ?, output_root_identity = ?
+             WHERE id = ? AND original_root_identity = ?
+               AND current_root = ? AND current_root_identity = ?`,
+          )
+          .run(
+            binding.candidateRoot,
+            binding.candidateRootIdentity,
+            binding.candidateRootIdentity,
+            binding.workspaceId,
+            binding.expectedOriginalRootIdentity,
+            binding.expectedCurrentRoot,
+            binding.expectedCurrentRootIdentity,
+          )
+        if (workspace.changes !== 1) {
+          throw new LedgerError(
+            `Previous-backup workspace ${binding.workspaceId} cannot be reanchored`,
+          )
+        }
+        const capability = database
+          .prepare(
+            `UPDATE previous_backup_recovery SET
+               candidate_root = ?, candidate_root_identity = ?
+             WHERE workspace_id = ?
+               AND candidate_root IS NULL AND candidate_root_identity IS NULL`,
+          )
+          .run(binding.candidateRoot, binding.candidateRootIdentity, binding.workspaceId)
+        if (capability.changes !== 1) {
+          throw new LedgerError(`Previous-backup recovery ${binding.workspaceId} is unavailable`)
+        }
+      })
+      const recovery = readPreviousBackupRecovery(database, binding.workspaceId)
+      if (recovery === null) {
+        throw new LedgerError(`Previous-backup recovery ${binding.workspaceId} was lost`)
+      }
+      return recovery
     },
   }
 }

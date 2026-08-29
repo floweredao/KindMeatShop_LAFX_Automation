@@ -80,12 +80,25 @@ const initialSchemaStatements = [
 ] as const
 
 const provenanceMigrations = [
-  { statements: initialSchemaStatements, version: provenanceSchemaVersion },
+  { statements: initialSchemaStatements, version: 1 },
+  {
+    statements: [
+      `CREATE TABLE previous_backup_recovery (
+        workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id),
+        candidate_root TEXT,
+        candidate_root_identity TEXT,
+        restored_at TEXT NOT NULL,
+        CHECK ((candidate_root IS NULL) = (candidate_root_identity IS NULL))
+      ) STRICT`,
+    ],
+    version: 2,
+  },
 ] as const
 
 const requiredTables = [
   "history_adoptions",
   "observations",
+  "previous_backup_recovery",
   "publication_journal",
   "runs",
   "workspaces",

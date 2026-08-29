@@ -1,13 +1,16 @@
+import { createHash } from "node:crypto"
 import { scanLabelFolder } from "../../../src/label-inventory.ts"
 import { verifyOverlaySources } from "../../../src/label-source-overlay.ts"
 import type {
   LabelSourceOverlay,
   OverlaySource,
 } from "../../../src/label-source-overlay-contract.ts"
+import { locateLafxHistoryNumber } from "../../../src/lafx-editable-fields.ts"
 import type { OutputPhaseObserver } from "../../../src/patched-label-output-contract.ts"
 import type { SourceSnapshotVerification } from "../../../src/source-integrity.ts"
 import type { ProvenanceLedger } from "./provenance-ledger.ts"
-import { labelKeyFor } from "./provenance-validation-observations.ts"
+import type { LedgerObservationInput } from "./provenance-ledger-contracts.ts"
+import { labelKeyFor, readLabelBytes } from "./provenance-validation-observations.ts"
 import { overlayRoot } from "./provenance-validation-workspace.ts"
 
 export type ProvenanceRunOutcome =
@@ -79,24 +82,69 @@ export function createExternalSourceVerifier(
 async function recordOutputActual(
   context: ProvenanceSessionContext,
   currentPath: string,
-): Promise<number | null> {
+): Promise<{
+  readonly fieldCurrentObservations: readonly LedgerObservationInput[]
+  readonly outputObservations: number
+} | null> {
   const scan = await scanLabelFolder(currentPath)
   if (!scan.ok) {
     return null
   }
-  return context.ledger.recordObservations(
-    context.runId,
-    scan.labels.map((label) => ({
+  const plannedFields = new Map(
+    context.ledger
+      .getRunObservations(context.runId)
+      .filter((item) => item.role === "field_current")
+      .map((item) => [item.labelKey, item]),
+  )
+  const originals = new Map(
+    context.ledger
+      .getRunObservations(context.runId)
+      .filter((item) => item.role === "original")
+      .map((item) => [item.labelKey, item]),
+  )
+  if (plannedFields.size !== originals.size) return null
+  const actuals: LedgerObservationInput[] = []
+  for (const label of scan.labels) {
+    const labelKey = labelKeyFor(label.relativePath)
+    const planned = plannedFields.get(labelKey)
+    const bytes = await readLabelBytes(label.absolutePath)
+    if (
+      planned === undefined ||
+      bytes === null ||
+      bytes.byteLength !== label.size ||
+      createHash("sha256").update(bytes).digest("hex") !== label.sha256
+    ) {
+      return null
+    }
+    actuals.push({
       byteLength: label.size,
       contentSha256: label.sha256,
-      historyNumber: null,
-      labelKey: labelKeyFor(label.relativePath),
-      productMappingKey: null,
+      historyNumber: locateLafxHistoryNumber(bytes)?.toString() ?? null,
+      labelKey: planned.labelKey,
+      productMappingKey: planned.productMappingKey,
       relativePath: label.relativePath,
       role: "output_actual",
-      structuralFingerprint: null,
-    })),
-  )
+      structuralFingerprint: planned.structuralFingerprint,
+    })
+  }
+  const actualByLabel = new Map(actuals.map((item) => [item.labelKey, item]))
+  const fieldCurrentObservations: LedgerObservationInput[] = []
+  for (const labelKey of plannedFields.keys()) {
+    const factual = actualByLabel.get(labelKey) ?? originals.get(labelKey)
+    if (factual === undefined) return null
+    fieldCurrentObservations.push({
+      byteLength: factual.byteLength,
+      contentSha256: factual.contentSha256,
+      historyNumber: factual.historyNumber,
+      labelKey: factual.labelKey,
+      productMappingKey: factual.productMappingKey,
+      relativePath: factual.relativePath,
+      role: "field_current",
+      structuralFingerprint: factual.structuralFingerprint,
+    })
+  }
+  const outputObservations = context.ledger.recordObservations(context.runId, actuals)
+  return { fieldCurrentObservations, outputObservations }
 }
 
 async function commitPublishedRun(
@@ -107,8 +155,8 @@ async function commitPublishedRun(
   if (phase !== "published" && phase !== "archived") {
     return { kind: "recovery_required", reason: "publication_unverified" }
   }
-  const outputObservations = await recordOutputActual(context, currentPath)
-  if (outputObservations === null) {
+  const output = await recordOutputActual(context, currentPath)
+  if (output === null) {
     return { kind: "recovery_required", reason: "output_missing" }
   }
   const published = await overlayRoot(currentPath)
@@ -118,6 +166,7 @@ async function commitPublishedRun(
       absorptionAdoptionIds: context.absorptionAdoptionIds,
       currentRoot: published.rootPath,
       currentRootIdentity: published.rootIdentity,
+      fieldCurrentObservations: output.fieldCurrentObservations,
       outputRootIdentity: published.rootIdentity,
       runId: context.runId,
       workspaceId: context.workspaceId,
@@ -133,7 +182,7 @@ async function commitPublishedRun(
     if (!(error instanceof Error)) throw error
     return { kind: "recovery_required", reason: "backup_failed" }
   }
-  return { kind: "committed", outputObservations }
+  return { kind: "committed", outputObservations: output.outputObservations }
 }
 
 async function commitNoOutputRun(context: ProvenanceSessionContext): Promise<ProvenanceSettlement> {
