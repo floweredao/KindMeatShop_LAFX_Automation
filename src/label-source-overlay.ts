@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { lstat, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { readRegularFileWithinLimit } from "./bounded-file-read.ts"
 import {
@@ -35,8 +35,71 @@ type StagedFiles =
   | { readonly files: readonly OverlayFileSelection[]; readonly ok: true }
   | { readonly error: LabelSourceOverlayError; readonly ok: false }
 
+type StagingRootIdentity = {
+  readonly canonicalPath: string
+  readonly device: number
+  readonly inode: number
+}
+
+async function captureStagingRootIdentity(stagingRootPath: string): Promise<StagingRootIdentity> {
+  const metadata = await lstat(stagingRootPath)
+  if (!metadata.isDirectory() || metadata.isSymbolicLink()) {
+    throw new Error("Staging root is not a regular directory")
+  }
+  return {
+    canonicalPath: await realpath(stagingRootPath),
+    device: metadata.dev,
+    inode: metadata.ino,
+  }
+}
+
+async function stagingRootMatches(
+  stagingRootPath: string,
+  expected: StagingRootIdentity,
+): Promise<boolean> {
+  try {
+    const metadata = await lstat(stagingRootPath)
+    return (
+      metadata.isDirectory() &&
+      !metadata.isSymbolicLink() &&
+      metadata.dev === expected.device &&
+      metadata.ino === expected.inode &&
+      (await realpath(stagingRootPath)) === expected.canonicalPath
+    )
+  } catch {
+    return false
+  }
+}
+
+async function stagingDestinationParentMatches(
+  stagingRootPath: string,
+  expected: StagingRootIdentity,
+  relativePath: string,
+): Promise<boolean> {
+  if (!(await stagingRootMatches(stagingRootPath, expected))) return false
+  let currentPath = stagingRootPath
+  try {
+    for (const segment of relativePath.split("/").slice(0, -1)) {
+      currentPath = join(currentPath, segment)
+      const metadata = await lstat(currentPath)
+      if (!metadata.isDirectory() || metadata.isSymbolicLink()) return false
+      const canonicalPath = await realpath(currentPath)
+      if (
+        canonicalPath !== expected.canonicalPath &&
+        !pathIsWithin(expected.canonicalPath, canonicalPath)
+      ) {
+        return false
+      }
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
 async function copyOverlayFiles(
   stagingRootPath: string,
+  stagingRootIdentity: StagingRootIdentity,
   candidates: readonly OverlayCandidate[],
   beforeRead?: OverlayReadHook,
 ): Promise<StagedFiles> {
@@ -52,6 +115,9 @@ async function copyOverlayFiles(
       return { ok: false, error: { kind: "unsafe_source_path", relativePath, source } }
     }
     await beforeRead?.({ relativePath, source })
+    if (!(await stagingRootMatches(stagingRootPath, stagingRootIdentity))) {
+      throw new Error("Staging root changed before copy")
+    }
     const read = await readRegularFileWithinLimit(label.absolutePath, maximumLabelFileBytes)
     if (
       !read.ok ||
@@ -65,7 +131,17 @@ async function copyOverlayFiles(
     }
     stagedBytes += read.bytes.byteLength
     await mkdir(dirname(destination), { recursive: true })
+    if (
+      !(await stagingDestinationParentMatches(stagingRootPath, stagingRootIdentity, relativePath))
+    ) {
+      throw new Error("Staging destination changed during copy")
+    }
     await writeFile(destination, read.bytes, { flag: "wx" })
+    if (
+      !(await stagingDestinationParentMatches(stagingRootPath, stagingRootIdentity, relativePath))
+    ) {
+      throw new Error("Staging destination changed after copy")
+    }
     files.push({
       currentSha256: candidate.currentLabel?.sha256 ?? null,
       originalSha256: candidate.originalLabel.sha256,
@@ -74,6 +150,9 @@ async function copyOverlayFiles(
       selectedSize: label.size,
       selectedSource: source,
     })
+  }
+  if (!(await stagingRootMatches(stagingRootPath, stagingRootIdentity))) {
+    throw new Error("Staging root changed before publication")
   }
   return { files, ok: true }
 }
@@ -122,8 +201,10 @@ export async function createLabelSourceOverlay(
     throw error
   }
   try {
+    const stagingRootIdentity = await captureStagingRootIdentity(stagingRootPath)
     const staged = await copyOverlayFiles(
       stagingRootPath,
+      stagingRootIdentity,
       resolved.sources.candidates,
       input.beforeRead,
     )

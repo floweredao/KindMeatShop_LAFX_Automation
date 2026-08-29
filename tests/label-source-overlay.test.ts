@@ -355,6 +355,76 @@ describe("label source overlay", () => {
     }
   })
 
+  test("staging_root_replaced_by_a_symlink_before_copy_is_rejected", async () => {
+    // Given
+    const fixture = await createFixture()
+    const relativePath = "race.lafx"
+    const outside = join(fixture.root, "outside")
+    await addLabel(fixture.originalRoot, relativePath, "original")
+    await mkdir(outside)
+
+    try {
+      // When
+      const result = await createLabelSourceOverlay({
+        beforeRead: async () => {
+          const [stagingName] = await readdir(fixture.stagingParent)
+          if (stagingName === undefined) throw new Error("staging root was not created")
+          const stagingRoot = join(fixture.stagingParent, stagingName)
+          await rm(stagingRoot, { force: true, recursive: true })
+          await symlink(outside, stagingRoot, "dir")
+        },
+        original: {
+          rootIdentity: await rootIdentity(fixture.originalRoot),
+          rootPath: fixture.originalRoot,
+        },
+        outputRootPaths: [fixture.outputRoot],
+        resolveRootIdentity: rootIdentity,
+        stagingParentPath: fixture.stagingParent,
+      })
+
+      // Then
+      expect(result).toEqual({ error: { kind: "staging_failed" }, ok: false })
+      expect(await readdir(outside)).toEqual([])
+      expect(await readdir(fixture.stagingParent)).toEqual([])
+    } finally {
+      await removeFixture(fixture)
+    }
+  })
+
+  test("staging_subdirectory_replaced_by_a_symlink_before_copy_is_rejected", async () => {
+    // Given
+    const fixture = await createFixture()
+    const relativePath = "nested/race.lafx"
+    const outside = join(fixture.root, "outside")
+    await addLabel(fixture.originalRoot, relativePath, "original")
+    await mkdir(outside)
+
+    try {
+      // When
+      const result = await createLabelSourceOverlay({
+        beforeRead: async () => {
+          const [stagingName] = await readdir(fixture.stagingParent)
+          if (stagingName === undefined) throw new Error("staging root was not created")
+          await symlink(outside, join(fixture.stagingParent, stagingName, "nested"), "dir")
+        },
+        original: {
+          rootIdentity: await rootIdentity(fixture.originalRoot),
+          rootPath: fixture.originalRoot,
+        },
+        outputRootPaths: [fixture.outputRoot],
+        resolveRootIdentity: rootIdentity,
+        stagingParentPath: fixture.stagingParent,
+      })
+
+      // Then
+      expect(result).toEqual({ error: { kind: "staging_failed" }, ok: false })
+      expect(await readdir(outside)).toEqual([])
+      expect(await readdir(fixture.stagingParent)).toEqual([])
+    } finally {
+      await removeFixture(fixture)
+    }
+  })
+
   test("original_mutation_before_verification_is_rejected", async () => {
     // Given
     const fixture = await createFixture()
