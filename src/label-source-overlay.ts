@@ -1,0 +1,174 @@
+import { createHash } from "node:crypto"
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { dirname, join } from "node:path"
+import { readRegularFileWithinLimit } from "./bounded-file-read.ts"
+import {
+  maximumLabelFileBytes,
+  maximumLabelFolderBytes,
+  scanLabelFolder,
+} from "./label-inventory.ts"
+import {
+  type CreateLabelSourceOverlayInput,
+  type LabelSourceOverlay,
+  type LabelSourceOverlayError,
+  type LabelSourceOverlayResult,
+  OVERLAY_SOURCE,
+  type OverlayFileSelection,
+  type OverlayReadHook,
+  type OverlayVerificationResult,
+} from "./label-source-overlay-contract.ts"
+import {
+  type OverlayCandidate,
+  type ResolvedOverlaySources,
+  resolveOverlaySources,
+  rootIdentityMatches,
+} from "./label-source-overlay-sources.ts"
+import { pathIsWithin } from "./patched-label-path-safety.ts"
+import { labelInventoriesMatch } from "./source-integrity.ts"
+
+export type * from "./label-source-overlay-contract.ts"
+export { OVERLAY_SOURCE } from "./label-source-overlay-contract.ts"
+
+const STAGING_PREFIX = ".label-overlay-"
+
+type StagedFiles =
+  | { readonly files: readonly OverlayFileSelection[]; readonly ok: true }
+  | { readonly error: LabelSourceOverlayError; readonly ok: false }
+
+async function copyOverlayFiles(
+  stagingRootPath: string,
+  candidates: readonly OverlayCandidate[],
+  beforeRead?: OverlayReadHook,
+): Promise<StagedFiles> {
+  const files: OverlayFileSelection[] = []
+  let stagedBytes = 0
+  for (const candidate of candidates) {
+    const source =
+      candidate.currentLabel === null ? OVERLAY_SOURCE.original : OVERLAY_SOURCE.current
+    const label = candidate.currentLabel ?? candidate.originalLabel
+    const relativePath = candidate.relativePath
+    const destination = join(stagingRootPath, ...relativePath.split("/"))
+    if (destination === stagingRootPath || !pathIsWithin(stagingRootPath, destination)) {
+      return { ok: false, error: { kind: "unsafe_source_path", relativePath, source } }
+    }
+    await beforeRead?.({ relativePath, source })
+    const read = await readRegularFileWithinLimit(label.absolutePath, maximumLabelFileBytes)
+    if (
+      !read.ok ||
+      read.bytes.byteLength !== label.size ||
+      createHash("sha256").update(read.bytes).digest("hex") !== label.sha256
+    ) {
+      return { ok: false, error: { kind: "source_changed", relativePath, source } }
+    }
+    if (read.bytes.byteLength > maximumLabelFolderBytes - stagedBytes) {
+      return { ok: false, error: { kind: "overlay_too_large" } }
+    }
+    stagedBytes += read.bytes.byteLength
+    await mkdir(dirname(destination), { recursive: true })
+    await writeFile(destination, read.bytes, { flag: "wx" })
+    files.push({
+      currentSha256: candidate.currentLabel?.sha256 ?? null,
+      originalSha256: candidate.originalLabel.sha256,
+      relativePath,
+      selectedSha256: label.sha256,
+      selectedSize: label.size,
+      selectedSource: source,
+    })
+  }
+  return { files, ok: true }
+}
+
+function buildOverlay(
+  input: CreateLabelSourceOverlayInput,
+  sources: ResolvedOverlaySources,
+  staged: { readonly files: readonly OverlayFileSelection[]; readonly stagingRootPath: string },
+): LabelSourceOverlay {
+  const currentRoot = input.current ?? null
+  return {
+    cleanup: async () => {
+      await rm(staged.stagingRootPath, { force: true, recursive: true })
+    },
+    manifest: {
+      files: staged.files,
+      rootIdentities: {
+        current: currentRoot?.rootIdentity ?? null,
+        original: input.original.rootIdentity,
+      },
+      sourceSnapshots: {
+        current: currentRoot === null ? null : { labels: sources.currentLabels },
+        original: { labels: sources.originalLabels },
+      },
+    },
+    resolveRootIdentity: input.resolveRootIdentity,
+    sources: { current: currentRoot, original: input.original },
+    stagingRootPath: staged.stagingRootPath,
+  }
+}
+
+export async function createLabelSourceOverlay(
+  input: CreateLabelSourceOverlayInput,
+): Promise<LabelSourceOverlayResult> {
+  const resolved = await resolveOverlaySources(input)
+  if (!resolved.ok) {
+    return resolved
+  }
+  let stagingRootPath: string
+  try {
+    stagingRootPath = await mkdtemp(join(input.stagingParentPath, STAGING_PREFIX))
+  } catch (error) {
+    if (error instanceof Error) {
+      return { ok: false, error: { kind: "staging_failed" } }
+    }
+    throw error
+  }
+  try {
+    const staged = await copyOverlayFiles(
+      stagingRootPath,
+      resolved.sources.candidates,
+      input.beforeRead,
+    )
+    if (!staged.ok) {
+      await rm(stagingRootPath, { force: true, recursive: true })
+      return staged
+    }
+    return {
+      ok: true,
+      overlay: buildOverlay(input, resolved.sources, { files: staged.files, stagingRootPath }),
+    }
+  } catch (error) {
+    await rm(stagingRootPath, { force: true, recursive: true })
+    if (error instanceof Error) {
+      return { ok: false, error: { kind: "staging_failed" } }
+    }
+    throw error
+  }
+}
+
+export async function verifyOverlaySources(
+  overlay: LabelSourceOverlay,
+  options?: { readonly beforeVerify?: () => Promise<void> },
+): Promise<OverlayVerificationResult> {
+  await options?.beforeVerify?.()
+  const currentRoot = overlay.sources.current
+  const currentSnapshot = overlay.manifest.sourceSnapshots.current
+  const verifiable = [
+    {
+      root: overlay.sources.original,
+      snapshot: overlay.manifest.sourceSnapshots.original,
+      source: OVERLAY_SOURCE.original,
+    },
+    ...(currentRoot === null || currentSnapshot === null
+      ? []
+      : [{ root: currentRoot, snapshot: currentSnapshot, source: OVERLAY_SOURCE.current }]),
+  ]
+  for (const entry of verifiable) {
+    if (!(await rootIdentityMatches(entry.root, overlay.resolveRootIdentity))) {
+      return { ok: false, error: { kind: "root_identity_mismatch", source: entry.source } }
+    }
+    const rescan = await scanLabelFolder(entry.root.rootPath)
+    if (!rescan.ok || !labelInventoriesMatch(entry.snapshot.labels, rescan.labels)) {
+      return { ok: false, error: { kind: "source_changed", source: entry.source } }
+    }
+  }
+  return { ok: true }
+}
