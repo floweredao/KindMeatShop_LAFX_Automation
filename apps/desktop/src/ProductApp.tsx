@@ -5,7 +5,6 @@ import type {
   DesktopSettings,
   DesktopSnapshot,
   DesktopSourceConnection,
-  KindMeatDesktopApi,
 } from "../electron/contracts.ts"
 import { AppShell, type AppView } from "./components/AppShell.tsx"
 import { ProductMappingDialog } from "./components/ProductMappingDialog.tsx"
@@ -33,10 +32,6 @@ type SettingsUiState = {
   readonly snapshot: DesktopSnapshot
 }
 
-function connectedDesktopApi(): KindMeatDesktopApi | undefined {
-  return Reflect.get(window, "kindMeatDesktop") as KindMeatDesktopApi | undefined
-}
-
 export function ProductApp({ scenario }: ProductAppProps) {
   const connectionCheckingRef = useRef(false)
   const connectionRequestIdRef = useRef(0)
@@ -59,7 +54,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
   })
   const { draftSettings, saving, settingsFeedback, snapshot } = settingsUi
   const api =
-    connectedDesktopApi() ?? (scenario === "notices" ? noticeScenarioApi : browserDesktopApi)
+    window.kindMeatDesktop ?? (scenario === "notices" ? noticeScenarioApi : browserDesktopApi)
   const {
     actionState,
     changeValidationMode,
@@ -478,6 +473,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
           individualLabelPath={individualLabelPath}
           labelList={labelList}
           mode={view}
+          onAcceptHistoryReviews={api.acceptHistoryReviews}
           onChooseIndividualLabel={chooseIndividualLabel}
           onClearHistory={clearCompletionHistory}
           onOpenHistoryOutput={(entryId) => void openSplitLabelFolders(entryId)}

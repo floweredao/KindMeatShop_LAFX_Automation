@@ -283,7 +283,7 @@ describe("UI and accessibility regressions", () => {
     expect(css).not.toMatch(/\.app-shell\s*\{[^}]*width:\s*100vw/su)
   })
 
-  test("groups_history_sources_and_distinguishes_excluded_files", () => {
+  test("groups_verified_history_sources_and_distinguishes_excluded_files", () => {
     render(
       <FileResultList
         failedFiles={[
@@ -294,15 +294,23 @@ describe("UI and accessibility regressions", () => {
         ]}
         historySources={[
           { relativePath: "냉장/등심.lafx", source: "embedded" },
-          { relativePath: "돼지고기/가브리살.lafx", source: "embedded" },
+          { relativePath: "돼지고기/가브리살.lafx", source: "adoption" },
           { relativePath: "소고기/안심.lafx", source: "xlsx" },
         ]}
-        modifiedFiles={["냉장/등심.lafx", "돼지고기/가브리살.lafx", "소고기/안심.lafx"]}
+        modifiedFiles={[
+          "냉장/등심.lafx",
+          "돼지고기/가브리살.lafx",
+          "소고기/안심.lafx",
+          "수입/출처미확인.lafx",
+        ]}
       />,
     )
 
-    expect(screen.getByRole("heading", { name: /XLSX 이력번호 사용 1/ })).toBeVisible()
-    expect(screen.getByRole("heading", { name: /라벨 기존 번호 사용 2/ })).toBeVisible()
+    expect(screen.getByRole("heading", { name: /검증 완료 4/ })).toBeVisible()
+    expect(screen.getByText("XLSX 확인")).toBeVisible()
+    expect(screen.getByText("앱 정정·직원 확인")).toBeVisible()
+    expect(screen.getByText("라벨 번호 검증")).toBeVisible()
+    expect(screen.getByText("검증 출처 확인 필요")).toBeVisible()
     const resultHeading = screen.getByRole("heading", { name: "이번 작업 파일 내역" })
     expect(resultHeading.closest("header")).toHaveTextContent(
       "API 검증과 도축일 계산을 통과한 파일은 출력 폴더에 만들었고, 수정 제외 파일은 만들지 않았습니다.",

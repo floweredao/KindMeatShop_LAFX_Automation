@@ -1,5 +1,12 @@
-import { CircleX, FileSpreadsheet, Tag } from "lucide-react"
+import { BadgeCheck, CircleX } from "lucide-react"
 import type { DesktopFileFailure, DesktopHistorySource } from "../../electron/contracts.ts"
+
+const historySourceLabels: Readonly<Record<DesktopHistorySource["source"], string>> = {
+  adoption: "앱 정정·직원 확인",
+  embedded: "라벨 번호 검증",
+  external: "외부 수정 자동 반영",
+  xlsx: "XLSX 확인",
+}
 
 const failureReasonLabels: Readonly<Record<DesktopFileFailure["reason"], string>> = {
   editable_fields_not_unique: "수정할 날짜·이력번호 위치를 하나씩 확인할 수 없습니다",
@@ -54,8 +61,6 @@ export function FileResultList({
   modifiedFiles,
 }: FileResultListProps) {
   const sourceByPath = new Map(historySources.map((item) => [item.relativePath, item.source]))
-  const xlsxFiles = modifiedFiles.filter((file) => sourceByPath.get(file) === "xlsx")
-  const embeddedFiles = modifiedFiles.filter((file) => sourceByPath.get(file) === "embedded")
 
   return (
     <section className="file-result-ledger" aria-labelledby="file-result-title">
@@ -69,31 +74,27 @@ export function FileResultList({
       <div className="file-result-columns">
         <section data-tone="success">
           <h3>
-            <FileSpreadsheet aria-hidden="true" />
-            XLSX 이력번호 사용 <strong>{xlsxFiles.length}</strong>
+            <BadgeCheck aria-hidden="true" />
+            검증 완료 <strong>{modifiedFiles.length}</strong>
           </h3>
-          {xlsxFiles.length === 0 ? (
-            <p>XLSX 이력번호를 사용한 파일이 없습니다.</p>
+          {modifiedFiles.length === 0 ? (
+            <p>검증을 마친 파일이 없습니다.</p>
           ) : (
             <ul>
-              {xlsxFiles.map((file) => (
-                <li key={file}>{file}</li>
-              ))}
-            </ul>
-          )}
-        </section>
-        <section data-tone="info">
-          <h3>
-            <Tag aria-hidden="true" />
-            라벨 기존 번호 사용 <strong>{embeddedFiles.length}</strong>
-          </h3>
-          {embeddedFiles.length === 0 ? (
-            <p>라벨 기존 번호를 사용한 파일이 없습니다.</p>
-          ) : (
-            <ul>
-              {embeddedFiles.map((file) => (
-                <li key={file}>{file}</li>
-              ))}
+              {modifiedFiles.map((file) => {
+                const source = sourceByPath.get(file)
+                return (
+                  <li key={file}>
+                    <span>{file}</span>
+                    <small
+                      className="history-source-label"
+                      data-tone={source === undefined ? "warning" : "success"}
+                    >
+                      {source === undefined ? "검증 출처 확인 필요" : historySourceLabels[source]}
+                    </small>
+                  </li>
+                )
+              })}
             </ul>
           )}
         </section>

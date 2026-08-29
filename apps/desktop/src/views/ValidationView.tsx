@@ -2,14 +2,18 @@ import { CircleCheck, CircleX, TriangleAlert } from "lucide-react"
 import type {
   DesktopCompletionHistoryEntry,
   DesktopConnection,
+  DesktopHistoryCorrection,
   DesktopSettings,
   DesktopValidationResult,
+  KindMeatDesktopApi,
 } from "../../electron/contracts.ts"
 import { type ActionState, PrimaryActionButton } from "../components/ActionButton.tsx"
 import { CompletedResults } from "../components/CompletedResults.tsx"
 import { CompletionHistory } from "../components/CompletionHistory.tsx"
 import type { ExclusionLabelListState } from "../components/ExclusionLabelList.tsx"
 import { InlineAlert } from "../components/Feedback.tsx"
+import { HistoryCorrectionHeader } from "../components/HistoryCorrectionDialog.tsx"
+import { HistoryReviewWorkflow } from "../components/HistoryReviewDialog.tsx"
 import { IndividualLabelPicker } from "../components/IndividualLabelPicker.tsx"
 import { ReadinessGroup, ReadinessStep } from "../components/Readiness.tsx"
 import type { ValidationMode } from "../components/ValidationModeTabs.tsx"
@@ -23,10 +27,13 @@ type ValidationViewProps = {
   readonly individualLabelPath: string
   readonly labelList: ExclusionLabelListState
   readonly mode: ValidationMode
+  readonly onAcceptHistoryReviews: KindMeatDesktopApi["acceptHistoryReviews"]
   readonly onChooseIndividualLabel: () => void
   readonly onClearHistory: () => Promise<void>
   readonly onOpenHistoryOutput: (entryId: string) => void
-  readonly onRun: () => void
+  readonly onRun: (
+    historyCorrection?: DesktopHistoryCorrection,
+  ) => Promise<DesktopValidationResult | null>
   readonly onStartNewRun: () => void
   readonly result: DesktopValidationResult | null
   readonly settings: DesktopSettings
@@ -41,6 +48,7 @@ export function ValidationView({
   individualLabelPath,
   labelList,
   mode,
+  onAcceptHistoryReviews,
   onChooseIndividualLabel,
   onClearHistory,
   onOpenHistoryOutput,
@@ -57,6 +65,13 @@ export function ValidationView({
   const listReady = mode === "individual" || labelList.kind === "loaded"
   const validationRunning = actionState === "loading"
   const completed = result?.kind === "completed" ? result : null
+  const review = result?.kind === "history_review_required" ? result : null
+  const correctionPaths = labelList.kind === "loaded" ? labelList.relativePaths : []
+  const normalizedIndividualPath = individualLabelPath.replaceAll("\\", "/")
+  const correctionInitialPath =
+    mode === "individual"
+      ? (correctionPaths.find((path) => normalizedIndividualPath.endsWith(`/${path}`)) ?? "")
+      : ""
   const allExcluded =
     completed !== null && completed.editedCount === 0 && completed.outputPath === null
   const replacementWarning =
@@ -120,9 +135,17 @@ export function ValidationView({
             )}
           </div>
 
-          <header className="validation-workbench-header">
-            <h2 id="validation-workbench-title">수정 범위와 준비 상태</h2>
-          </header>
+          <HistoryCorrectionHeader
+            disabled={
+              validationRunning ||
+              completed !== null ||
+              correctionPaths.length === 0 ||
+              (mode === "individual" && correctionInitialPath === "")
+            }
+            initialRelativePath={correctionInitialPath}
+            onSubmit={onRun}
+            relativePaths={correctionPaths}
+          />
 
           {mode === "individual" ? (
             <IndividualLabelPicker
@@ -142,7 +165,11 @@ export function ValidationView({
                 새 라벨 수정 시작
               </button>
             ) : (
-              <PrimaryActionButton disabled={actionDisabled} onClick={onRun} state={actionState} />
+              <PrimaryActionButton
+                disabled={actionDisabled}
+                onClick={() => void onRun()}
+                state={actionState}
+              />
             )}
             {actionGuidance === null ? null : <p className="action-guidance">{actionGuidance}</p>}
           </div>
@@ -216,6 +243,14 @@ export function ValidationView({
           </div>
         </section>
       </div>
+      {review === null ? null : (
+        <HistoryReviewWorkflow
+          acceptHistoryReviews={onAcceptHistoryReviews}
+          items={review.items}
+          onCancel={onStartNewRun}
+          onRerun={() => onRun()}
+        />
+      )}
     </section>
   )
 }

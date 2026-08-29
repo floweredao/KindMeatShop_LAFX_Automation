@@ -265,8 +265,12 @@ describe("ProductApp", () => {
     if (summary === null) {
       throw new Error("Expected the work summary")
     }
-    expect(within(summary).getByText("XLSX 이력번호 사용 1")).toBeVisible()
-    expect(within(summary).getByText("수정 제외 1")).toBeVisible()
+    expect(
+      within(summary).getByText("검증 완료", { selector: "dt" }).nextElementSibling,
+    ).toHaveTextContent("3")
+    expect(
+      within(summary).getByText("수정 제외", { selector: "dt" }).nextElementSibling,
+    ).toHaveTextContent("1")
     expect(within(summary).queryByText(/아카이브/)).toBeNull()
     const ledger = screen.getByRole("heading", { name: "이번 작업 파일 내역" }).closest("section")
     if (ledger === null) {
@@ -277,7 +281,7 @@ describe("ProductApp", () => {
     expect(summary.compareDocumentPosition(ledger) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  test("separates_xlsx_and_embedded_history_sources_in_the_detailed_ledger", async () => {
+  test("groups_verified_files_and_labels_each_history_source_in_the_detailed_ledger", async () => {
     const user = userEvent.setup()
     const api = createDesktopApi({ connection: { kind: "connected" }, settings: emptySettings })
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
@@ -292,23 +296,20 @@ describe("ProductApp", () => {
       throw new Error("Expected both summary and detailed ledger")
     }
 
-    expect(within(summary).getByText("XLSX 이력번호 사용 1")).toBeVisible()
-    expect(within(summary).getByText("라벨 기존 번호 사용 2")).toBeVisible()
-    expect(within(summary).queryByText("이력번호·날짜 수정 완료")).toBeNull()
+    expect(
+      within(summary).getByText("검증 완료", { selector: "dt" }).nextElementSibling,
+    ).toHaveTextContent("3")
+    expect(
+      within(summary).getByText("라벨 번호 검증 사용", { selector: "dt" }).nextElementSibling,
+    ).toHaveTextContent("2")
 
-    const fullyUpdatedHeading = within(ledger).getByRole("heading", {
-      name: /XLSX 이력번호 사용/,
-    })
-    const fullyUpdated = fullyUpdatedHeading.closest("section")
-    const embeddedHeading = within(ledger).getByRole("heading", { name: /라벨 기존 번호 사용/ })
-    const embedded = embeddedHeading.closest("section")
-    if (fullyUpdated === null || embedded === null) {
-      throw new Error("Expected XLSX and embedded history result groups")
-    }
-
-    expect(within(fullyUpdated).getByText("돼지고기/수입삼겹살500g(구이용).lafx")).toBeVisible()
-    expect(within(fullyUpdated).queryByText("돼지고기/가브리살500g(구이용).lafx")).toBeNull()
-    expect(within(embedded).getByText("돼지고기/가브리살500g(구이용).lafx")).toBeVisible()
+    const verifiedHeading = within(ledger).getByRole("heading", { name: /검증 완료 3/ })
+    const verified = verifiedHeading.closest("section")
+    if (verified === null) throw new Error("Expected consolidated verified history group")
+    expect(within(verified).getByText("돼지고기/수입삼겹살500g(구이용).lafx")).toBeVisible()
+    expect(within(verified).getByText("돼지고기/가브리살500g(구이용).lafx")).toBeVisible()
+    expect(within(verified).getByText("XLSX 확인")).toBeVisible()
+    expect(within(verified).getAllByText("라벨 번호 검증")).toHaveLength(2)
   })
 
   test("hides_the_work_summary_before_the_first_run", async () => {
@@ -357,7 +358,9 @@ describe("ProductApp", () => {
       .getByRole("heading", { name: "이번 작업 요약" })
       .closest<HTMLElement>(".work-summary")
     if (summary === null) throw new Error("Expected work summary section")
-    expect(within(summary).getAllByRole("listitem")[0]).toHaveTextContent("XLSX 이력번호 사용 2")
+    expect(
+      within(summary).getByText("검증 완료", { selector: "dt" }).nextElementSibling,
+    ).toHaveTextContent("3")
     expect(screen.getByRole("status", { name: "라벨 수정 완료" })).toBeVisible()
     expect(screen.queryByRole("button", { name: "수정을 마쳤습니다" })).toBeNull()
     expect(screen.getByText("수정을 마쳤습니다.", { selector: ".sr-only" })).toHaveAttribute(
@@ -671,7 +674,9 @@ describe("ProductApp", () => {
         .getByRole("heading", { name: "이번 작업 요약" })
         .closest<HTMLElement>(".work-summary")
       if (summary === null) throw new Error("Expected work summary section")
-      expect(within(summary).getAllByRole("listitem")[0]).toHaveTextContent("XLSX 이력번호 사용 2")
+      expect(
+        within(summary).getByText("검증 완료", { selector: "dt" }).nextElementSibling,
+      ).toHaveTextContent("3")
     })
     expect(screen.getByRole("button", { name: "설정" })).toBeEnabled()
   })

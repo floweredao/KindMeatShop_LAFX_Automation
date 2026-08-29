@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import type {
+  DesktopHistoryCorrection,
   DesktopLabelListResult,
   DesktopSnapshot,
   DesktopValidationResult,
@@ -91,12 +92,15 @@ export function useValidationWorkflow({ api, initialResult, snapshot }: Validati
     }
   }
 
-  async function runValidation() {
-    if (validationRunning) return
+  async function executeValidation(
+    historyCorrection: DesktopHistoryCorrection | undefined,
+    preserveResult: boolean,
+  ): Promise<DesktopValidationResult | null> {
+    if (validationRunning) return null
     setActionState("loading")
-    setResult(null)
+    if (!preserveResult) setResult(null)
     try {
-      const request =
+      const scopeRequest =
         scope.mode === "bulk"
           ? {
               excludedLabelPaths: scope.excludedLabelPaths,
@@ -109,20 +113,40 @@ export function useValidationWorkflow({ api, initialResult, snapshot }: Validati
               mode: "bulk" as const,
             }
           : { labelPath: scope.individualLabelPath, mode: "individual" as const }
+      const request =
+        historyCorrection === undefined ? scopeRequest : { ...scopeRequest, historyCorrection }
       const nextResult = await api.runValidation(request)
       setResult(nextResult)
       if (nextResult.kind === "blocked" && nextResult.reason === "label_inventory_changed") {
         void loadLabelFiles()
       }
-      setActionState(nextResult.kind === "completed" ? "success" : "error")
+      setActionState(
+        nextResult.kind === "completed"
+          ? "success"
+          : nextResult.kind === "history_review_required"
+            ? "idle"
+            : "error",
+      )
+      return nextResult
     } catch {
-      setResult({
+      const failure: DesktopValidationResult = {
         kind: "blocked",
         message: "검증을 시작하지 못했습니다. 설정과 파일 접근 권한을 확인하세요.",
         reason: "desktop_validation_failed",
-      })
+      }
+      setResult(failure)
       setActionState("error")
+      return failure
     }
+  }
+
+  async function runValidation(
+    historyCorrection?: DesktopHistoryCorrection,
+  ): Promise<DesktopValidationResult | null> {
+    return await executeValidation(
+      historyCorrection,
+      historyCorrection === undefined && result?.kind === "history_review_required",
+    )
   }
 
   function resetValidation() {

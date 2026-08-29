@@ -226,14 +226,18 @@ describe("requested 0.5.0 corrections", () => {
 
     await user.click(screen.getByRole("button", { name: "개별 라벨 수정" }))
     expect(screen.getByRole("heading", { name: "이번 작업 요약" })).toBeVisible()
-    expect(screen.getByText("XLSX 이력번호 사용 1")).toBeVisible()
+    expect(screen.getByText("검증 완료", { selector: "dt" }).nextElementSibling).toHaveTextContent(
+      "2",
+    )
 
     await user.click(screen.getByRole("button", { name: "설정" }))
     expect(screen.getByRole("button", { name: "소고기·돼지고기 폴더 나란히 열기" })).toBeEnabled()
 
     await user.click(screen.getByRole("button", { name: "전체 라벨 수정" }))
     expect(screen.getByRole("heading", { name: "이번 작업 요약" })).toBeVisible()
-    expect(screen.getByText("XLSX 이력번호 사용 1")).toBeVisible()
+    expect(screen.getByText("검증 완료", { selector: "dt" }).nextElementSibling).toHaveTextContent(
+      "2",
+    )
 
     await user.click(screen.getByRole("button", { name: "새 라벨 수정 시작" }))
     expect(screen.queryByRole("status", { name: "라벨 수정 완료" })).toBeNull()

@@ -12,8 +12,16 @@ type CompletedResultsProps = {
 }
 
 export function CompletedResults({ result }: CompletedResultsProps) {
-  const xlsxCount = result.historySources.filter((item) => item.source === "xlsx").length
-  const embeddedCount = result.historySources.filter((item) => item.source === "embedded").length
+  const modifiedPaths = new Set(result.modifiedFiles)
+  const adoptionCount = result.historySources.filter(
+    (item) => modifiedPaths.has(item.relativePath) && item.source === "adoption",
+  ).length
+  const externalCount = result.historySources.filter(
+    (item) => modifiedPaths.has(item.relativePath) && item.source === "external",
+  ).length
+  const embeddedCount = result.historySources.filter(
+    (item) => modifiedPaths.has(item.relativePath) && item.source === "embedded",
+  ).length
   const allExcluded = result.editedCount === 0 && result.outputPath === null
   const highlightedFailures = result.failedFiles.slice(0, 3)
   const highlightedNotices = result.replacementList.slice(0, 3)
@@ -101,11 +109,28 @@ export function CompletedResults({ result }: CompletedResultsProps) {
             ) : null}
           </InlineAlert>
         ) : null}
-        <ul>
-          <li>XLSX 이력번호 사용 {xlsxCount}</li>
-          <li>라벨 기존 번호 사용 {embeddedCount}</li>
-          <li>수정 제외 {result.failedFiles.length}</li>
-        </ul>
+        <dl aria-label="검증 처리 수" className="work-summary-counts">
+          <div>
+            <dt>검증 완료</dt>
+            <dd>{result.modifiedFiles.length}</dd>
+          </div>
+          <div>
+            <dt>앱 정정·직원 확인 반영</dt>
+            <dd>{adoptionCount}</dd>
+          </div>
+          <div>
+            <dt>외부 수정 자동 반영</dt>
+            <dd>{externalCount}</dd>
+          </div>
+          <div>
+            <dt>라벨 번호 검증 사용</dt>
+            <dd>{embeddedCount}</dd>
+          </div>
+          <div>
+            <dt>수정 제외</dt>
+            <dd>{result.failedFiles.length}</dd>
+          </div>
+        </dl>
         <p className="result-output-path">
           <strong>생성 폴더</strong>
           {result.outputPath === null

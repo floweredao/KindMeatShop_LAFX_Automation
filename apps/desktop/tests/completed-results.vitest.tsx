@@ -177,6 +177,11 @@ describe("completed work results", () => {
 
     finishValidation?.(completedResult)
     await screen.findByRole("button", { name: "상세 보기" })
+    const verifiedTerm = screen.getByText("검증 완료", { selector: "dt" })
+    const processingCounts = verifiedTerm.closest("dl")
+    if (processingCounts === null) throw new Error("Expected verification processing counts")
+    expect(processingCounts).toHaveAttribute("aria-label", "검증 처리 수")
+    expect(verifiedTerm.nextElementSibling).toHaveTextContent("1")
     const completedResults = screen.getByRole("region", { name: "이번 작업 결과" })
     const workbench = screen
       .getByRole("heading", { name: "수정 범위와 준비 상태" })

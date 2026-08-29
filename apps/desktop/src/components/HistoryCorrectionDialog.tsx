@@ -1,0 +1,217 @@
+import { ScanLine } from "lucide-react"
+import { type FormEvent, useEffect, useRef, useState } from "react"
+import type { DesktopHistoryCorrection, DesktopValidationResult } from "../../electron/contracts.ts"
+import { InlineAlert } from "./Feedback.tsx"
+
+type HistoryCorrectionDialogProps = {
+  readonly error: string | null
+  readonly initialRelativePath: string
+  readonly onCancel: () => void
+  readonly onEdit: () => void
+  readonly onSubmit: (correction: DesktopHistoryCorrection) => void
+  readonly pending: boolean
+  readonly relativePaths: readonly string[]
+}
+
+export function HistoryCorrectionDialog({
+  error,
+  initialRelativePath,
+  onCancel,
+  onEdit,
+  onSubmit,
+  pending,
+  relativePaths,
+}: HistoryCorrectionDialogProps) {
+  const [historyNumber, setHistoryNumber] = useState("")
+  const [relativePath, setRelativePath] = useState(initialRelativePath)
+  const [fieldError, setFieldError] = useState<string | null>(null)
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const historyInputRef = useRef<HTMLInputElement>(null)
+  const labelSelectRef = useRef<HTMLSelectElement>(null)
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (dialog === null || dialog.open) return
+    if (typeof dialog.showModal === "function") dialog.showModal()
+    else dialog.setAttribute("open", "")
+    if (initialRelativePath === "") labelSelectRef.current?.focus()
+    else historyInputRef.current?.focus()
+  }, [initialRelativePath])
+
+  function submitCorrection(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const nextHistoryNumber = historyNumber.trim()
+    if (relativePath === "") {
+      setFieldError("정정할 라벨을 선택하세요.")
+      labelSelectRef.current?.focus()
+      return
+    }
+    if (nextHistoryNumber === "") {
+      setFieldError("새 이력번호를 입력하거나 스캔하세요.")
+      historyInputRef.current?.focus()
+      return
+    }
+    onSubmit({ historyNumber: nextHistoryNumber, relativePath })
+  }
+
+  const edit = () => {
+    setFieldError(null)
+    onEdit()
+  }
+
+  return (
+    <dialog
+      aria-busy={pending}
+      aria-describedby="history-correction-description"
+      aria-labelledby="history-correction-title"
+      className="history-workflow-dialog history-correction-dialog"
+      onCancel={(event) => {
+        event.preventDefault()
+        if (!pending) onCancel()
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !pending) {
+          event.preventDefault()
+          onCancel()
+        }
+      }}
+      ref={dialogRef}
+    >
+      <header className="result-details-header">
+        <div>
+          <h2 id="history-correction-title">현장 이력번호 정정</h2>
+          <p id="history-correction-description">
+            원본 라벨은 변경하지 않고, 선택한 라벨에 새 이력번호를 반영한 파일을 바로 검증합니다.
+          </p>
+        </div>
+      </header>
+      <form className="history-correction-form" onSubmit={submitCorrection}>
+        <div className="history-workflow-body">
+          {error === null && fieldError === null ? null : (
+            <InlineAlert tone="error">{error ?? fieldError}</InlineAlert>
+          )}
+          <label className="history-field" htmlFor="history-correction-label">
+            <span>정정할 라벨</span>
+            <select
+              aria-required="true"
+              disabled={pending}
+              id="history-correction-label"
+              onChange={(event) => {
+                setRelativePath(event.target.value)
+                edit()
+              }}
+              ref={labelSelectRef}
+              value={relativePath}
+            >
+              <option value="">라벨을 선택하세요</option>
+              {relativePaths.map((path) => (
+                <option key={path} value={path}>
+                  {path}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="history-field" htmlFor="history-correction-number">
+            <span>새 이력번호</span>
+            <span className="history-input-shell">
+              <ScanLine aria-hidden="true" />
+              <input
+                aria-required="true"
+                autoCapitalize="none"
+                autoComplete="off"
+                disabled={pending}
+                enterKeyHint="done"
+                id="history-correction-number"
+                inputMode="numeric"
+                onChange={(event) => {
+                  setHistoryNumber(event.target.value)
+                  edit()
+                }}
+                placeholder="바코드를 스캔하거나 번호를 입력하세요"
+                ref={historyInputRef}
+                spellCheck={false}
+                type="text"
+                value={historyNumber}
+              />
+            </span>
+          </label>
+        </div>
+        <footer className="dialog-actions history-workflow-footer">
+          <button className="secondary-button" disabled={pending} onClick={onCancel} type="button">
+            취소
+          </button>
+          <button className="dialog-primary" disabled={pending} type="submit">
+            {pending ? "정정 검증 중입니다" : "정정하고 검증 시작"}
+          </button>
+        </footer>
+      </form>
+    </dialog>
+  )
+}
+
+type HistoryCorrectionHeaderProps = {
+  readonly disabled: boolean
+  readonly initialRelativePath: string
+  readonly onSubmit: (
+    correction: DesktopHistoryCorrection,
+  ) => Promise<DesktopValidationResult | null>
+  readonly relativePaths: readonly string[]
+}
+
+export function HistoryCorrectionHeader({
+  disabled,
+  initialRelativePath,
+  onSubmit,
+  relativePaths,
+}: HistoryCorrectionHeaderProps) {
+  const [error, setError] = useState<string | null>(null)
+  const [open, setOpen] = useState(false)
+  const [pending, setPending] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+
+  function cancel() {
+    setOpen(false)
+    setError(null)
+    queueMicrotask(() => triggerRef.current?.focus())
+  }
+
+  async function submit(correction: DesktopHistoryCorrection) {
+    if (pending) return
+    setPending(true)
+    setError(null)
+    const nextResult = await onSubmit(correction)
+    if (nextResult === null || nextResult.kind === "blocked") {
+      setError(nextResult?.message ?? "검증 결과를 확인하지 못했습니다. 다시 시도하세요.")
+      setPending(false)
+      return
+    }
+    setOpen(false)
+    setPending(false)
+  }
+
+  return (
+    <header className="validation-workbench-header">
+      <h2 id="validation-workbench-title">수정 범위와 준비 상태</h2>
+      <button
+        className="secondary-button"
+        disabled={disabled}
+        onClick={() => setOpen(true)}
+        ref={triggerRef}
+        type="button"
+      >
+        현장 이력번호 정정
+      </button>
+      {open ? (
+        <HistoryCorrectionDialog
+          error={error}
+          initialRelativePath={initialRelativePath}
+          onCancel={cancel}
+          onEdit={() => setError(null)}
+          onSubmit={(correction) => void submit(correction)}
+          pending={pending}
+          relativePaths={relativePaths}
+        />
+      ) : null}
+    </header>
+  )
+}

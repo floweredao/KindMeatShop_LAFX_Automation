@@ -124,6 +124,9 @@ Korean body text never drops below 14px. Long part names and messages wrap; hist
   exclusions from pushing the remaining settings out of reach.
 - Completed validation results appear above the workbench after the run. The visible summary stays
   in the main scroll region; long file ledgers open in a bounded details dialog.
+- History correction and review use native modal dialogs. Their headers and footers stay fixed while
+  the explicitly named dialog body owns overflow; the review body shows every pending file in one
+  bounded batch before the operator submits.
 - At 200% zoom, content stacks without horizontal scrolling and primary controls remain reachable.
 
 ## 5. Component primitives
@@ -150,6 +153,8 @@ Build and verify these in `/showcase` before product composition:
 | `InlineAlert` | info, warning, error, success |
 | `ProgressSteps` | pending, current, complete, failed |
 | `Dialog` | confirm, destructive warning, escape/close |
+| `HistoryCorrectionDialog` | empty label, empty number, individual preselection, scanner Enter, pending, Escape focus restoration |
+| `HistoryReviewDialog` | XLSX recommended default, current fallback, unavailable disabled choice, pending batch, refreshed-source alert, bounded scroll |
 | `Toast` | success, error; polite live announcement |
 
 The product screen composes only documented primitives. Icons use one Lucide stroke family at 20px or 24px.
@@ -167,7 +172,11 @@ An all-excluded run uses the forbidden treatment and `수정된 라벨 없음`, 
 treatment. Replacement warnings remain visible in the work summary with the affected product and
 exact remaining days instead of requiring the details dialog.
 Only `완료 내역 초기화` removes history metadata after an explicit warning; generated labels,
-archives, mappings, credentials, and settings are never deleted.
+archives, mappings, credentials, and settings are never deleted. `현장 이력번호 정정` is a
+secondary workbench action: choosing a loaded label and scanning or entering a number submits intent
+immediately into one validation request without a second confirmation. Provenance conflicts appear
+in one consolidated review dialog; every row defaults to XLSX when available, otherwise the current
+label value, and one footer action submits the complete decision batch before exactly one rerun.
 
 Every label attempts XLSX matching first. Zero candidates or a selected row with blank history uses
 the embedded LAFX history. Multiple product identities open a category/product/origin selection
