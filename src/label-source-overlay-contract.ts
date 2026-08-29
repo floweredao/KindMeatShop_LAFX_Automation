@@ -25,6 +25,7 @@ export type OverlayReadHook = (candidate: OverlayReadCandidate) => Promise<void>
 export type CreateLabelSourceOverlayInput = {
   readonly allowCurrentInsideOutputRoot?: boolean
   readonly beforeRead?: OverlayReadHook
+  readonly beforeWrite?: OverlayReadHook
   readonly current?: OverlaySourceRoot
   readonly original: OverlaySourceRoot
   readonly outputRootPaths: readonly string[]

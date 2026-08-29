@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import { lstat, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
+import { lstat, mkdir, mkdtemp, open, realpath, rm } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { readRegularFileWithinLimit } from "./bounded-file-read.ts"
 import {
@@ -97,11 +97,29 @@ async function stagingDestinationParentMatches(
   }
 }
 
+async function openedFileMatchesPath(
+  destination: string,
+  opened: { readonly dev: number; readonly ino: number },
+): Promise<boolean> {
+  try {
+    const linked = await lstat(destination)
+    return (
+      linked.isFile() &&
+      !linked.isSymbolicLink() &&
+      linked.dev === opened.dev &&
+      linked.ino === opened.ino
+    )
+  } catch {
+    return false
+  }
+}
+
 async function copyOverlayFiles(
   stagingRootPath: string,
   stagingRootIdentity: StagingRootIdentity,
   candidates: readonly OverlayCandidate[],
   beforeRead?: OverlayReadHook,
+  beforeWrite?: OverlayReadHook,
 ): Promise<StagedFiles> {
   const files: OverlayFileSelection[] = []
   let stagedBytes = 0
@@ -136,9 +154,35 @@ async function copyOverlayFiles(
     ) {
       throw new Error("Staging destination changed during copy")
     }
-    await writeFile(destination, read.bytes, { flag: "wx" })
+    await beforeWrite?.({ relativePath, source })
+    const destinationHandle = await open(destination, "wx", 0o600)
+    const opened = await destinationHandle.stat()
+    try {
+      if (
+        !(await stagingDestinationParentMatches(
+          stagingRootPath,
+          stagingRootIdentity,
+          relativePath,
+        )) ||
+        !(await openedFileMatchesPath(destination, opened))
+      ) {
+        if (await openedFileMatchesPath(destination, opened)) {
+          await rm(destination, { force: true })
+        }
+        throw new Error("Staging destination changed before write")
+      }
+      await destinationHandle.writeFile(read.bytes)
+      await destinationHandle.sync()
+    } finally {
+      await destinationHandle.close()
+    }
     if (
-      !(await stagingDestinationParentMatches(stagingRootPath, stagingRootIdentity, relativePath))
+      !(await stagingDestinationParentMatches(
+        stagingRootPath,
+        stagingRootIdentity,
+        relativePath,
+      )) ||
+      !(await openedFileMatchesPath(destination, opened))
     ) {
       throw new Error("Staging destination changed after copy")
     }
@@ -207,6 +251,7 @@ export async function createLabelSourceOverlay(
       stagingRootIdentity,
       resolved.sources.candidates,
       input.beforeRead,
+      input.beforeWrite,
     )
     if (!staged.ok) {
       await rm(stagingRootPath, { force: true, recursive: true })
