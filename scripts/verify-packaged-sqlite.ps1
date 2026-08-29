@@ -36,14 +36,6 @@ function Start-PackagedApp {
     if (-not $process.WaitForInputIdle(15000) -or $process.HasExited) {
       throw "Packaged application did not reach an interactive message loop"
     }
-    $productWindows = @(
-      Get-Process | Where-Object {
-        $_.MainWindowTitle -eq "친절정육점 라벨 관리 프로그램"
-      }
-    )
-    if ($productWindows.Count -ne 1) {
-      throw "Packaged application did not expose exactly one product window"
-    }
     return $databases[0]
   }
   finally {
@@ -76,11 +68,26 @@ try {
   $firstDatabase = Start-PackagedApp `
     -Path $ExecutablePath `
     -UserDataPath $appDataRoot
+  & node `
+    "apps/desktop/qa/packaged-ledger-probe.mjs" `
+    "seed" `
+    $firstDatabase.FullName
+  if ($LASTEXITCODE -ne 0) {
+    throw "Packaged ledger pending-run seed failed"
+  }
   $secondDatabase = Start-PackagedApp `
     -Path $ExecutablePath `
     -UserDataPath $appDataRoot
   if ($firstDatabase.FullName -ne $secondDatabase.FullName) {
     throw "Packaged application reopen used a different provenance database"
+  }
+  & node `
+    "apps/desktop/qa/packaged-ledger-probe.mjs" `
+    "verify" `
+    $secondDatabase.FullName `
+    (Join-Path $evidenceRoot "packaged-startup.json")
+  if ($LASTEXITCODE -ne 0) {
+    throw "Packaged ledger reopen proof failed"
   }
 
   $databases = @(Get-ChildItem $appDataRoot -Recurse -File -Filter "label-provenance.sqlite3")

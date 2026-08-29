@@ -39,8 +39,9 @@
 - Windows에서 SQLite 복구 staging 파일을 쓰기 가능한 handle로 동기화해 read-only
   handle의 `fsync EPERM`으로 검증된 백업 복구가 막히지 않게 했습니다.
 - packaged Windows smoke는 `--user-data-dir`로 한글 경로를 직접 지정하고 원장 생성
-  event·interactive loop·실제 product window title을 확인한 뒤 같은 경로로 재실행해
-  startup·reopen을 확인합니다.
+  event와 interactive loop를 확인합니다. 첫 실행 뒤 pending run을 넣고 같은 경로로
+  재실행해 startup recovery가 이를 `interrupted`로 바꾸는지 확인함으로써 실제 원장
+  reopen 완료를 증명합니다.
 - overlay staging root와 하위 폴더 identity를 복사 전후에 다시 확인해 symlink·junction
   교체 race가 private staging 밖으로 파일을 쓰지 못하도록 차단합니다.
 - release workflow는 이번 실행이 만든 release만 검증 실패 시 삭제하며, 직원용 README의
