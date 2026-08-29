@@ -147,6 +147,11 @@ jobs:
               Stop-Process -Id $process.Id -Force
             }
           }
+      - name: Verify packaged SQLite runtime
+        shell: pwsh
+        run: |
+          ./scripts/verify-packaged-sqlite.ps1 `
+            -ExecutablePath "release/win-unpacked/친절정육점 라벨 관리 프로그램.exe"
       - name: Resolve exact release assets
         id: assets
         shell: pwsh

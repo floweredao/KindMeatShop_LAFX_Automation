@@ -70,6 +70,21 @@ async function runFreshAndReopen(databasePath, userDataPath) {
   const facts = opened.ledger.runtimeFacts()
   opened.ledger.createWorkspace(workspaceInput(userDataPath))
   const run = await commitRun(opened.ledger, "22222222-2222-4222-8222-222222222222", null, "beef")
+  const rollbackRun = opened.ledger.beginRun({
+    id: "77777777-7777-4777-8777-777777777777",
+    parentRunId: run.id,
+    workspaceId: smokeWorkspaceId,
+  })
+  let observationBatchRolledBack = false
+  try {
+    opened.ledger.recordObservations(rollbackRun.id, [
+      observation("rollback", "field_current"),
+      observation("rollback", "field_current"),
+    ])
+  } catch {
+    observationBatchRolledBack = opened.ledger.getRunObservations(rollbackRun.id).length === 0
+  }
+  opened.ledger.failRun(rollbackRun.id)
   const backup = await opened.ledger.createVerifiedBackup()
   opened.ledger.close()
 
@@ -86,6 +101,7 @@ async function runFreshAndReopen(databasePath, userDataPath) {
   check("reopen_without_recovery", reopened.restoredFromBackup === false)
   check("committed_rows_survive_reopen", baseline?.observations.length === 3)
   check("baseline_points_at_committed_run", baseline?.run.id === run.id)
+  check("transaction_batch_rolled_back", observationBatchRolledBack)
   check("no_hot_journal_after_close", !(await exists(`${databasePath}-journal`)))
   return {
     backup: { integrity: backup.integrity, pageCount: backup.pageCount, path: backup.backupPath },

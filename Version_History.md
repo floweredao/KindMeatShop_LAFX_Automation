@@ -2,6 +2,39 @@
 
 ## 미배포
 
+## 0.8.0 — 2026-08-30
+
+- Electron 사용자 데이터 폴더에 별도 SQLite 이력 원장을 추가했습니다. 원장은 원본·현장
+  현재본·출력 파일의 SHA-256과 root identity, 작업 세대, 이력번호 채택 결정, 게시 단계를
+  기록하며 파일 수정시각을 최신성 판단에 사용하지 않습니다.
+- SQLite schema migration, `quick_check`·`integrity_check`, `DELETE` journal,
+  `synchronous=FULL`, 외래키, 검증된 online backup 2세대 회전, 손상 원장 격리와
+  fail-closed 복구를 적용했습니다. 원장·설정·완료 내역은 각각 별도 저장소로 유지합니다.
+- 매 작업 전에 변경 불가능한 원본과 마지막 현장 출력 폴더를 다시 읽고, 현장 파일이 있는
+  경로만 우선하는 private staging overlay를 만듭니다. 복사 전후와 게시 직전에 양쪽 root
+  identity·파일 집합·hash를 다시 확인하며 원본에 없는 현장 파일, 심볼릭 링크, 부분 복사,
+  source race와 안전하지 않은 경로 겹침은 출력 전에 차단합니다.
+- 앱에서 입력하거나 스캔한 이력번호 정정, 이미 승인된 현장 정정, XLSX와 일치하는 외부
+  수정은 다음 작업부터 자동으로 승계합니다. 처음 발견한 XLSX 충돌만 현재 라벨/XLSX 중
+  사용할 값을 한 번 선택하고, 같은 결정은 다시 묻지 않습니다. XLSX가 정정값을 따라오면
+  자동 흡수하며 새로운 세 번째 값은 다시 한 번만 확인합니다.
+- `현장 이력번호 정정`은 라벨 선택과 번호 입력·스캔 자체를 정정 의사로 사용하고 별도
+  확인창 없이 검증을 시작합니다. 여러 충돌은 하나의 `이력번호 선택 필요` 대화상자에서
+  현재 라벨과 XLSX 값을 모두 보여주고 한 번에 저장·재검증합니다.
+- 완료 요약은 XLSX·라벨 내부번호·직원 정정·외부 자동수정을 모두 `검증 완료`로 묶고,
+  앱 정정·외부 자동반영·라벨 번호 검증 수치를 함께 표시합니다. 상세 내역은 성공 파일을
+  하나의 목록으로 유지하면서 각 파일의 검증 출처를 한국어로 표시합니다.
+- 출력 임시 준비, 게시, 이전 출력 아카이브, rollback 단계와 SQLite baseline·adoption
+  변경을 연결했습니다. 게시 확인 전에는 baseline을 전진하지 않고, workspace current
+  root·adoption 흡수·run commit·baseline pointer를 하나의 SQLite transaction으로
+  확정합니다. 출력 없는 정상 작업도 source 재검증 뒤 원장에 기록합니다.
+- 실제 Electron에서 zero-click 실행, 정정 pending/완료, 앱 재실행 후 자동승계, 외부 수정,
+  4건 일괄 충돌 선택, stale-source 재확인, 비허용 변경/API 실패, 1280×800·375×720
+  반응형과 키보드·44px control·가로 넘침·한국어 긴 경로를 검증했습니다.
+- Windows x64 안전·릴리스 workflow는 실제 packaged app을 한글 사용자 데이터 경로에서
+  두 번 실행하고 SQLite 생성·재실행을 확인한 뒤, 같은 Electron runtime으로 transaction,
+  rollback, migration, backup·복구 smoke와 report hash를 검증합니다.
+
 ## 0.7.1 — 2026-08-29
 
 - 모든 라벨을 XLSX에서 먼저 확인하고, 후보가 없거나 선택된 행의 이력번호가 비어 있을

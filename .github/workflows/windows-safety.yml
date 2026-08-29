@@ -59,6 +59,11 @@ jobs:
               Stop-Process -Id $process.Id -Force
             }
           }
+      - name: Verify packaged SQLite runtime
+        shell: pwsh
+        run: |
+          ./scripts/verify-packaged-sqlite.ps1 `
+            -ExecutablePath "release/win-unpacked/친절정육점 라벨 관리 프로그램.exe"
       - name: Upload verified Windows artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -68,3 +73,4 @@ jobs:
             release/*-Windows-x64-Installer.zip
             release/*-Windows-x64-Portable.zip
             release/*-Windows-x64-SHA256SUMS.txt
+            release/sqlite-smoke/*.json
