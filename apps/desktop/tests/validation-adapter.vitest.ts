@@ -365,6 +365,26 @@ describe("runDesktopValidation", () => {
     })
   })
 
+  it("keeps_POSIX_staged_paths_in_the_POSIX_dialect", () => {
+    const staged = provenanceDesktop.stagedValidationRequest(
+      {
+        historyCorrection: {
+          historyNumber: "912009700435",
+          relativePath: "돼지고기/항정살500g.lafx",
+        },
+        labelPath: "/tmp/kindmeat/labels/돼지고기/항정살500g.lafx",
+        mode: "individual",
+      },
+      "/tmp/kindmeat/labels",
+      "/tmp/kindmeat/staging",
+    )
+
+    expect(staged).toEqual({
+      labelPath: "/tmp/kindmeat/staging/돼지고기/항정살500g.lafx",
+      mode: "individual",
+    })
+  })
+
   it("removes_the_consumed_correction_when_staging_a_bulk_run", () => {
     const staged = provenanceDesktop.stagedValidationRequest(
       {

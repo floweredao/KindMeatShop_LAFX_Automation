@@ -110,10 +110,10 @@ export function stagedValidationRequest(
       mode: request.mode,
     }
   }
+  const usesWindowsPath = (value: string) =>
+    path.win32.isAbsolute(value) && !path.posix.isAbsolute(value)
   const pathApi =
-    path.win32.isAbsolute(labelFolder) || path.win32.isAbsolute(request.labelPath)
-      ? path.win32
-      : path
+    usesWindowsPath(labelFolder) || usesWindowsPath(request.labelPath) ? path.win32 : path.posix
   const relative = pathApi.relative(
     pathApi.resolve(labelFolder),
     pathApi.resolve(request.labelPath),
