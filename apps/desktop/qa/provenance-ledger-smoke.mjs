@@ -3,7 +3,6 @@ import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { app } from "electron"
 import {
   openProvenanceLedger,
   provenanceBackupPath,
@@ -16,6 +15,7 @@ const scenarioFlagIndex = process.argv.indexOf("--scenario")
 const scenario = scenarioFlagIndex === -1 ? "" : (process.argv[scenarioFlagIndex + 1] ?? "")
 const evidenceDirectory = process.env.KINDMEAT_LEDGER_EVIDENCE_DIR ?? ""
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..")
+const electronApp = process.env.ELECTRON_RUN_AS_NODE === "1" ? null : (await import("electron")).app
 const checks = []
 const contentHash = "d".repeat(64)
 const smokeWorkspaceId = "11111111-1111-4111-8111-111111111111"
@@ -222,9 +222,11 @@ async function main() {
   }
   if (evidenceDirectory === "") throw new Error("KINDMEAT_LEDGER_EVIDENCE_DIR is required")
   const userDataPath = await mkdtemp(path.join(tmpdir(), "kindmeat-ledger-smoke-"))
-  app.setPath("userData", userDataPath)
-  await app.whenReady()
-  const resolvedUserData = app.getPath("userData")
+  if (electronApp !== null) {
+    electronApp.setPath("userData", userDataPath)
+    await electronApp.whenReady()
+  }
+  const resolvedUserData = electronApp?.getPath("userData") ?? userDataPath
   const databasePath = path.join(resolvedUserData, provenanceLedgerFileName)
   const startedAt = new Date().toISOString()
   let facts = null
@@ -282,10 +284,18 @@ async function main() {
   for (const entry of checks.filter((item) => !item.passed)) {
     console.error(`FAILED ${entry.label}: ${String(entry.detail)}`)
   }
-  app.exit(passed ? 0 : 1)
+  if (electronApp === null) {
+    process.exitCode = passed ? 0 : 1
+  } else {
+    electronApp.exit(passed ? 0 : 1)
+  }
 }
 
 main().catch((error) => {
   console.error(error)
-  app.exit(1)
+  if (electronApp === null) {
+    process.exitCode = 1
+  } else {
+    electronApp.exit(1)
+  }
 })
