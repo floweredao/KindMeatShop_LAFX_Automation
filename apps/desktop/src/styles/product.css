@@ -913,12 +913,14 @@
   width: min(calc(100% - var(--space-8)), calc(var(--space-16) * 15));
   max-width: none;
   max-block-size: calc(100dvb - var(--space-8));
+  overflow: hidden;
   padding: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-surface);
   background: var(--surface);
   box-shadow: var(--shadow-shell);
   color: var(--text);
+  isolation: isolate;
 }
 
 .history-correction-dialog {
@@ -938,7 +940,15 @@
 .history-review-form {
   display: grid;
   min-block-size: 0;
+  overflow: hidden;
   grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.history-workflow-dialog > .result-details-header,
+.history-workflow-footer {
+  position: relative;
+  z-index: 2;
+  background: var(--surface);
 }
 
 .history-workflow-body,

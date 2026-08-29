@@ -439,9 +439,14 @@ describe("G004 correction and review workflow", () => {
       await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
       const dialog = await screen.findByRole("dialog", { name: "이력번호 선택 필요 · 2개" })
       const body = dialog.querySelector<HTMLElement>(".history-review-body")
+      const header = dialog.querySelector<HTMLElement>(".result-details-header")
       if (body === null) throw new Error("Expected history review body")
+      if (header === null) throw new Error("Expected history review header")
 
       // When / Then
+      expect(getComputedStyle(dialog).overflow).toBe("hidden")
+      expect(getComputedStyle(header).position).toBe("relative")
+      expect(getComputedStyle(header).zIndex).toBe("2")
       expect(getComputedStyle(body).overflowY).toBe("auto")
       expect(
         getComputedStyle(within(dialog).getByRole("button", { name: "선택한 번호로 계속" }))
