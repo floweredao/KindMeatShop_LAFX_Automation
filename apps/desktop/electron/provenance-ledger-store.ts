@@ -1,0 +1,156 @@
+import type { DatabaseSync } from "node:sqlite"
+import {
+  type LedgerBaseline,
+  LedgerError,
+  type LedgerRun,
+  type LedgerWorkspace,
+  ObservationBatchSchema,
+  PublicationEntryInputSchema,
+  publicationPhaseRanks,
+  RunInputSchema,
+  WorkspaceInputSchema,
+} from "./provenance-ledger-contracts.ts"
+import {
+  readActiveAdoption,
+  readAdoption,
+  readBaselineRun,
+  readInterruptedRuns,
+  readLatestPhaseRank,
+  readObservations,
+  readRun,
+  readWorkspace,
+} from "./provenance-ledger-rows.ts"
+import { inLedgerTransaction } from "./provenance-ledger-transaction.ts"
+
+const insertObservationSql = `INSERT INTO observations (
+  run_id, label_key, role, relative_path, content_sha256, byte_length,
+  structural_fingerprint, product_mapping_key, history_number, observed_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+
+export function markPendingRunsInterrupted(database: DatabaseSync, now: () => string): void {
+  database
+    .prepare("UPDATE runs SET status = 'interrupted', settled_at = ? WHERE status = 'pending'")
+    .run(now())
+}
+
+export function createProvenanceStore(database: DatabaseSync, now: () => string) {
+  const requireRun = (runId: string): LedgerRun => {
+    const run = readRun(database, runId)
+    if (run === null) throw new LedgerError(`Provenance run ${runId} is unknown`)
+    return run
+  }
+  const settleRun = (runId: string, status: "committed" | "failed"): void => {
+    const settled = database
+      .prepare("UPDATE runs SET status = ?, settled_at = ? WHERE id = ? AND status = 'pending'")
+      .run(status, now(), runId)
+    if (settled.changes !== 1) throw new LedgerError(`Provenance run ${runId} is not pending`)
+  }
+
+  return {
+    beginRun: (input: unknown): LedgerRun => {
+      const run = RunInputSchema.parse(input)
+      database
+        .prepare(
+          `INSERT INTO runs (id, workspace_id, parent_run_id, status, started_at)
+           VALUES (?, ?, ?, 'pending', ?)`,
+        )
+        .run(run.id, run.workspaceId, run.parentRunId, now())
+      return requireRun(run.id)
+    },
+    commitRun: (runId: string): LedgerRun => {
+      inLedgerTransaction(database, () => {
+        settleRun(runId, "committed")
+        const advanced = database
+          .prepare(
+            `UPDATE workspaces SET active_baseline_run_id = ?
+             WHERE id = (SELECT workspace_id FROM runs WHERE id = ?)`,
+          )
+          .run(runId, runId)
+        if (advanced.changes !== 1) {
+          throw new LedgerError(`Provenance run ${runId} did not advance exactly one baseline`)
+        }
+      })
+      return requireRun(runId)
+    },
+    createWorkspace: (input: unknown): LedgerWorkspace => {
+      const workspace = WorkspaceInputSchema.parse(input)
+      database
+        .prepare(
+          `INSERT INTO workspaces (
+             id, original_root, original_root_identity, current_root, current_root_identity,
+             output_root, output_root_identity, created_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (id) DO UPDATE SET
+             original_root = excluded.original_root,
+             original_root_identity = excluded.original_root_identity,
+             current_root = excluded.current_root,
+             current_root_identity = excluded.current_root_identity,
+             output_root = excluded.output_root,
+             output_root_identity = excluded.output_root_identity`,
+        )
+        .run(
+          workspace.id,
+          workspace.originalRoot,
+          workspace.originalRootIdentity,
+          workspace.currentRoot,
+          workspace.currentRootIdentity,
+          workspace.outputRoot,
+          workspace.outputRootIdentity,
+          now(),
+        )
+      return workspace
+    },
+    failRun: (runId: string): LedgerRun => {
+      settleRun(runId, "failed")
+      return requireRun(runId)
+    },
+    getActiveAdoption: (workspaceId: string, labelKey: string) =>
+      readActiveAdoption(database, workspaceId, labelKey),
+    getActiveBaseline: (workspaceId: string): LedgerBaseline | null => {
+      const run = readBaselineRun(database, workspaceId)
+      return run === null ? null : { observations: readObservations(database, run.id), run }
+    },
+    getAdoption: (adoptionId: string) => readAdoption(database, adoptionId),
+    getInterruptedRuns: (workspaceId: string) => readInterruptedRuns(database, workspaceId),
+    getRun: (runId: string) => readRun(database, runId),
+    getRunObservations: (runId: string) => readObservations(database, runId),
+    getWorkspace: (workspaceId: string) => readWorkspace(database, workspaceId),
+    recordObservations: (runId: string, observations: unknown): number => {
+      const batch = ObservationBatchSchema.parse(observations)
+      const statement = database.prepare(insertObservationSql)
+      inLedgerTransaction(database, () => {
+        for (const observation of batch) {
+          statement.run(
+            runId,
+            observation.labelKey,
+            observation.role,
+            observation.relativePath,
+            observation.contentSha256,
+            observation.byteLength,
+            observation.structuralFingerprint,
+            observation.productMappingKey,
+            observation.historyNumber,
+            now(),
+          )
+        }
+      })
+      return batch.length
+    },
+    recordPublicationPhase: (input: unknown): void => {
+      const entry = PublicationEntryInputSchema.parse(input)
+      const rank = publicationPhaseRanks[entry.phase]
+      const recordedRank = readLatestPhaseRank(database, entry.runId)
+      if (recordedRank !== null && recordedRank >= rank) {
+        throw new LedgerError(
+          `Publication phase ${entry.phase} does not advance run ${entry.runId}`,
+        )
+      }
+      database
+        .prepare(
+          `INSERT INTO publication_journal (run_id, phase, phase_rank, detail, recorded_at)
+           VALUES (?, ?, ?, ?, ?)`,
+        )
+        .run(entry.runId, entry.phase, rank, entry.detail, now())
+    },
+  }
+}
