@@ -146,13 +146,13 @@ try {
   }
 
   $env:KINDMEAT_LEDGER_EVIDENCE_DIR = $evidenceRoot
-  & ".\node_modules\.bin\electron.cmd" `
+  & ".\node_modules\electron\dist\electron.exe" `
     "apps/desktop/qa/provenance-ledger-smoke.mjs" `
     "--scenario" "fresh-and-reopen"
   if ($LASTEXITCODE -ne 0) {
     throw "Fresh/reopen Electron SQLite smoke failed"
   }
-  & ".\node_modules\.bin\electron.cmd" `
+  & ".\node_modules\electron\dist\electron.exe" `
     "apps/desktop/qa/provenance-ledger-smoke.mjs" `
     "--scenario" "corruption-and-recovery"
   if ($LASTEXITCODE -ne 0) {
