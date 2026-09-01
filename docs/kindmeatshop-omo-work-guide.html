@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>친절한정육점 OmO 업무 활용 안내</title>
+  <style>
+    @page { size: A4; margin: 17mm 16mm 18mm; }
+    * { box-sizing: border-box; }
+    html { font-family: "Apple SD Gothic Neo", "Noto Sans CJK KR", sans-serif; color: #2c211d; }
+    body { margin: 0; font-size: 10.2pt; line-height: 1.62; word-break: keep-all; }
+    .cover {
+      min-height: 255mm;
+      margin: -17mm -16mm -18mm;
+      padding: 35mm 24mm;
+      background: linear-gradient(145deg, #5d1717 0%, #8d2924 56%, #d7a263 100%);
+      color: white;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      page-break-after: always;
+    }
+    .eyebrow { font-size: 11pt; letter-spacing: .18em; opacity: .82; font-weight: 700; }
+    .cover h1 { margin: 14mm 0 5mm; font-size: 31pt; line-height: 1.2; letter-spacing: -.04em; }
+    .cover .lead { max-width: 135mm; font-size: 14pt; line-height: 1.65; opacity: .92; }
+    .cover .meta { border-top: 1px solid rgba(255,255,255,.45); padding-top: 7mm; font-size: 10pt; }
+    h1, h2, h3 { break-after: avoid; color: #681d1a; }
+    h2 { margin: 9mm 0 3mm; padding-bottom: 2mm; font-size: 18pt; border-bottom: 2px solid #d9b38c; }
+    h3 { margin: 5mm 0 1.5mm; font-size: 12.8pt; }
+    p { margin: 0 0 3mm; }
+    ul, ol { margin: 1.5mm 0 4mm 6mm; padding-left: 4mm; }
+    li { margin: .8mm 0; }
+    strong { color: #6b211d; }
+    a { color: #7a2c24; text-decoration: none; }
+    .summary {
+      padding: 5mm 6mm;
+      border-left: 4px solid #922f28;
+      background: #fbf4ec;
+      margin: 3mm 0 6mm;
+      border-radius: 0 3mm 3mm 0;
+    }
+    .note {
+      padding: 4mm 5mm;
+      color: #5f514a;
+      background: #f5f2ee;
+      border: 1px solid #ded5cc;
+      border-radius: 2mm;
+      font-size: 9pt;
+    }
+    table { width: 100%; border-collapse: collapse; margin: 4mm 0 7mm; font-size: 8.6pt; }
+    thead { display: table-header-group; }
+    tr { break-inside: avoid; }
+    th { background: #77231f; color: white; text-align: left; padding: 2.6mm; }
+    td { border-bottom: 1px solid #ded4cc; padding: 2.4mm 2.6mm; vertical-align: top; }
+    tbody tr:nth-child(even) { background: #fbf7f3; }
+    .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; margin: 4mm 0 6mm; }
+    .card { border: 1px solid #dfd2c6; border-radius: 3mm; padding: 4mm; background: #fffdfa; break-inside: avoid; }
+    .card h3 { margin-top: 0; }
+    .step { margin: 3mm 0; padding: 4mm 5mm; border-left: 4px solid #c8894d; background: #fbf5ee; break-inside: avoid; }
+    .step b { display: inline-block; min-width: 18mm; color: #76231f; }
+    .footer-note { margin-top: 10mm; font-size: 8.5pt; color: #786c66; }
+  </style>
+</head>
+<body>
+  <section class="cover">
+    <div>
+      <div class="eyebrow">KIND MEAT SHOP × OmO</div>
+      <h1>친절한정육점<br>OmO 업무 활용 안내</h1>
+      <p class="lead">네이버 스마트스토어, 쿠팡, 11번가, G마켓, 옥션에서 반복 업무를 줄이고 판매 운영의 일관성을 높이는 실무 안내서</p>
+    </div>
+    <div class="meta">
+      <div>2026년 9월 1일</div>
+      <div>smartstore.naver.com/kindmeatshop</div>
+    </div>
+  </section>
+
+  <h2>1. 한눈에 보는 활용 범위</h2>
+  <div class="summary">
+    OmO는 온라인 정육점의 <strong>고객응대, 상품 콘텐츠, 채널 운영, 주문·배송, 재고, 가격·마진, 광고, 리뷰 분석, 보고 업무</strong>를 보조하거나 자동화할 수 있습니다.
+  </div>
+  <p>가장 효과가 빠를 것으로 예상되는 업무는 다음 세 가지입니다.</p>
+  <ol>
+    <li>반복 문의와 리뷰를 처리하는 <strong>통합 고객응대 도우미</strong></li>
+    <li>상품명·상세페이지·채널별 등록문구를 만드는 <strong>상품 콘텐츠 제작</strong></li>
+    <li>매출·미출고·품절·클레임을 요약하는 <strong>일간 운영 보고서</strong></li>
+  </ol>
+  <p class="note">이 문서는 실제 판매자센터 내부 데이터가 없는 상태에서 작성한 실무 제안입니다. 플랫폼별 기능과 API 권한은 판매자 계약, 계정 설정, 정책 변경에 따라 달라질 수 있습니다.</p>
+
+  <h2>2. 업무별로 할 수 있는 일</h2>
+  <table>
+    <thead><tr><th>영역</th><th>OmO가 할 수 있는 일</th><th>권장 실행 방식</th></tr></thead>
+    <tbody>
+      <tr><td>고객응대</td><td>상품·배송·보관·해동·조리 문의, 클레임 분류, 답변 초안</td><td>초안 자동, 발송 전 승인</td></tr>
+      <tr><td>리뷰 관리</td><td>긍정·부정 요인 분석, 답글, 반복 불만 집계</td><td>분석 자동, 게시 전 승인</td></tr>
+      <tr><td>상품 기획</td><td>선물·캠핑·가정용 세트와 연관 구성 제안</td><td>원가·재고 확인 후 확정</td></tr>
+      <tr><td>상세페이지</td><td>상품명, 핵심 문구, 조리법, 보관법, 이미지 카피</td><td>표시사항 검수 후 게시</td></tr>
+      <tr><td>상품 등록</td><td>채널별 제목·옵션·속성·고시정보, 대량등록 파일</td><td>업로드 전 확인</td></tr>
+      <tr><td>가격·마진</td><td>수수료·포장비·배송비·광고비를 반영한 순이익</td><td>계산 자동, 가격 변경 승인</td></tr>
+      <tr><td>주문·배송</td><td>미출고·송장 누락·주소 오류·합배송 예외 탐지</td><td>탐지 자동, 예외 처리 승인</td></tr>
+      <tr><td>재고 관리</td><td>품절 예상, 장기재고, 판매 속도, 재고 소진안</td><td>분석·알림 자동</td></tr>
+      <tr><td>광고·콘텐츠</td><td>검색 키워드, 광고 문구, 블로그·SNS, 행사안</td><td>예산 집행 전 승인</td></tr>
+      <tr><td>경영 보고</td><td>채널별 매출·마진·환불·광고·재고 통합 요약</td><td>정해진 시간에 자동 생성</td></tr>
+    </tbody>
+  </table>
+
+  <h2>3. 고객응대와 리뷰 관리</h2>
+  <div class="cards">
+    <div class="card">
+      <h3>고객 문의</h3>
+      <ul>
+        <li>상품 부위, 중량, 원산지, 포장 단위 설명</li>
+        <li>냉장·냉동 보관과 해동 방법 안내</li>
+        <li>구이·국거리·수육 등 용도별 조리 안내</li>
+        <li>배송 지연, 누락, 파손 관련 응대문 작성</li>
+        <li>교환·환불 요청의 원인과 긴급도 분류</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>리뷰와 VOC</h3>
+      <ul>
+        <li>품질, 신선도, 포장, 배송, 중량, 가격별 분류</li>
+        <li>별점 하락 원인과 반복 불만 요약</li>
+        <li>긍정·부정 리뷰에 맞는 답글 작성</li>
+        <li>좋은 리뷰를 상세페이지·광고 문구로 재가공</li>
+        <li>반복 불만을 포장·안내 개선안으로 연결</li>
+      </ul>
+    </div>
+  </div>
+  <p>고객에게 직접 전송되는 답변은 초기에는 <strong>OmO가 초안을 만들고 담당자가 승인하는 방식</strong>이 적절합니다.</p>
+
+  <h2>4. 상품명과 상세페이지 제작</h2>
+  <p>상품 기본정보와 사진을 제공하면 검색용 상품명, 구매 이유, 부위 특징, 추천 용도, 구성·포장, 보관·해동·조리법, 이미지별 카피를 만들 수 있습니다.</p>
+  <div class="summary">
+    상품 하나를 기준으로 네이버용 상품명·상세설명, 쿠팡용 핵심 특징·검색어, 11번가·G마켓·옥션용 등록 문구, 블로그·SNS 홍보문, 고객 문의용 짧은 설명을 한 번에 제작할 수 있습니다.
+  </div>
+
+  <h2>5. 채널 통합 운영</h2>
+  <p>플랫폼마다 상품명, 옵션, 속성, 카테고리, 배송정책이 다릅니다. 이를 줄이려면 <strong>공통 상품 원장</strong>을 두고 채널별 등록 자료를 생성하는 방식이 좋습니다.</p>
+  <ul>
+    <li>채널별 상품정보 차이 비교</li>
+    <li>품절·가격·배송비 불일치 탐지</li>
+    <li>상품 옵션과 재고 수량 정리</li>
+    <li>대량등록용 CSV·XLSX 작성 및 검수</li>
+    <li>채널별 판매량, 반품률, 마진 비교</li>
+    <li>행사와 쿠폰 일정 통합 관리</li>
+  </ul>
+
+  <h2>6. 주문·배송·재고</h2>
+  <div class="cards">
+    <div class="card">
+      <h3>주문과 배송</h3>
+      <ul>
+        <li>당일 주문을 포장 작업 순서로 정리</li>
+        <li>주소, 옵션, 수량, 요청사항 이상 탐지</li>
+        <li>송장 누락과 장기 미출고 주문 알림</li>
+        <li>제주·도서산간, 합배송, 주말 출고 예외 확인</li>
+        <li>명절·택배 휴무 안내문 작성</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>재고</h3>
+      <ul>
+        <li>최근 판매 속도를 이용한 품절 예상</li>
+        <li>장기재고와 회전이 느린 상품 탐지</li>
+        <li>요일·계절·명절별 판매량 비교</li>
+        <li>재고 소진용 세트·할인 구성 제안</li>
+        <li>인기 상품과 함께 팔 연관 상품 제안</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>7. 가격·마진·광고 분석</h2>
+  <p>매입 원가, 손질과 중량 손실, 포장재, 택배비, 판매수수료, 쿠폰, 광고비, 반품 비용을 함께 계산하면 다음을 확인할 수 있습니다.</p>
+  <ul>
+    <li>상품별 실제 순이익과 채널별 적정 판매가</li>
+    <li>무료배송이 가능한 최소 주문금액</li>
+    <li>할인 가능한 최저 판매가</li>
+    <li>광고를 계속할 상품과 중단할 상품</li>
+    <li>매출은 높지만 이익이 낮은 상품</li>
+  </ul>
+
+  <h2>8. 자동화 범위와 승인 기준</h2>
+  <table>
+    <thead><tr><th>구분</th><th>업무</th></tr></thead>
+    <tbody>
+      <tr><td><strong>바로 자동화</strong></td><td>문의·리뷰 분류, 콘텐츠 초안, 엑셀 정리, 분석, 이상 알림, 일간 보고서</td></tr>
+      <tr><td><strong>승인 후 실행</strong></td><td>고객 메시지, 가격·할인 변경, 환불 확정, 판매중지, 광고비 집행, 표시 문구 게시</td></tr>
+      <tr><td><strong>사람이 판단</strong></td><td>실제 품질 판정, 분쟁 최종 결정, 공급처 협상, 법적 표시사항 최종 확인</td></tr>
+    </tbody>
+  </table>
+
+  <h2>9. 추천 도입 순서</h2>
+  <div class="step"><b>1단계</b> 기존 문의와 답변을 모아 고객응대 도우미와 표준 답변을 만듭니다.</div>
+  <div class="step"><b>2단계</b> 핵심 상품 3~5개의 상품명, 상세 구성, 조리법, 채널별 문구를 개선합니다.</div>
+  <div class="step"><b>3단계</b> 매일 아침 매출, 미출고, 품절, 환불, 광고 이상을 한 번에 보고받습니다.</div>
+  <div class="step"><b>4단계</b> 상품별 원가와 채널 비용을 연결해 실제 이익을 계산합니다.</div>
+  <div class="step"><b>5단계</b> 공통 상품 원장으로 네이버, 쿠팡, 11번가, G마켓, 옥션을 통합 관리합니다.</div>
+
+  <h2>10. 시작할 때 필요한 자료</h2>
+  <ul>
+    <li>판매 중인 상품 목록과 상품별 기본정보</li>
+    <li>대표 상품 사진</li>
+    <li>최근 문의·리뷰 내역</li>
+    <li>최근 주문 또는 매출 엑셀</li>
+    <li>상품별 대략적인 원가와 배송비</li>
+    <li>현재 사용하는 답변 문구와 출고 절차</li>
+  </ul>
+  <p>처음에는 개인정보를 제거한 엑셀과 화면 캡처로 시작하고, 효과가 확인된 업무만 공식 API나 제한된 판매자 권한으로 연결하는 방식이 안전합니다.</p>
+
+  <h2>결론</h2>
+  <div class="summary">
+    모든 일을 한 번에 자동화하기보다 <strong>반복이 많고 판단 기준이 명확한 업무</strong>부터 맡기는 것이 좋습니다. 추천 출발점은 고객 문의·리뷰 정리, 상품 상세페이지 제작, 일간 운영 보고입니다.
+  </div>
+  <p>이 세 업무만 정착해도 반복 작업을 줄이고 고객응대 품질과 상품정보의 일관성을 높이며, 담당자는 중요한 예외 업무에 집중할 수 있습니다.</p>
+
+  <p class="footer-note">친절한정육점 OmO 업무 활용 안내 · 2026년 9월</p>
+</body>
+</html>
