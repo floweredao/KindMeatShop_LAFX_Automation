@@ -25,10 +25,20 @@ export function parseMtraceOpenApiSlaughter(
     const expectedIdentifiers = elementTexts(item, species === "cattle" ? "cattleNo" : "pigNo")
     const oppositeIdentifiers = elementTexts(item, species === "cattle" ? "pigNo" : "cattleNo")
     const dateTexts = elementTexts(item, "butcheryYmd")
+    const infoTypes = elementTexts(item, "infoType")
+    const traceNoTypes = elementTexts(item, "traceNoType")
+    const echoedIdentity =
+      expectedIdentifiers.length === 1 &&
+      normalizeHistoryNumber(expectedIdentifiers[0] ?? "") === requestedHistoryNumber
+    const typedSlaughter =
+      expectedIdentifiers.length === 0 &&
+      infoTypes.length === 1 &&
+      infoTypes[0] === "3" &&
+      traceNoTypes.length === 1 &&
+      traceNoTypes[0] === (species === "cattle" ? "CATTLE|CATTLE_NO" : "PIG|PIG_NO")
     if (
-      expectedIdentifiers.length !== 1 ||
+      (!echoedIdentity && !typedSlaughter) ||
       oppositeIdentifiers.length !== 0 ||
-      normalizeHistoryNumber(expectedIdentifiers[0] ?? "") !== requestedHistoryNumber ||
       dateTexts.length !== 1
     ) {
       return { ok: false, error: { kind: "malformed_response" } }

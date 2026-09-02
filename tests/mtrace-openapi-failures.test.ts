@@ -194,4 +194,26 @@ describe("Mtrace OpenAPI failure handling", () => {
       error: { kind: "unknown_record" },
     })
   })
+
+  test("MTRACE-API-015 rejects identity-free slaughter with the wrong record type", async () => {
+    const gateway = factory()({
+      fetcher: async () =>
+        new Response(`
+          <response>
+            <header><resultCode>00</resultCode><resultMsg>NORMAL SERVICE.</resultMsg></header>
+            <body><items><item>
+              <butcheryYmd>20150313</butcheryYmd>
+              <infoType>3</infoType>
+              <traceNoType>PIG|PIG_NO</traceNoType>
+            </item></items></body>
+          </response>
+        `),
+      serviceKey: "approved-key",
+    })
+
+    expect(await gateway.lookupSlaughterPeriod(historyNumber("002075264204"))).toEqual({
+      ok: false,
+      error: { kind: "malformed_response" },
+    })
+  })
 })

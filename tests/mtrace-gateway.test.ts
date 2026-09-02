@@ -88,12 +88,21 @@ describe("Mtrace authenticated OpenAPI gateway", () => {
     }
   })
 
-  test("MTRACE-API-004 verifies readiness through an authenticated API response", async () => {
+  test("MTRACE-API-004 verifies readiness from status when slaughter omits identity", async () => {
     const requests: string[] = []
     const connected = factory()({
       fetcher: async (input) => {
         requests.push(String(input))
-        return new Response(xmlSlaughter("cattleNo", "002075264204", "20170920"))
+        return new Response(`
+          <response>
+            <header><resultCode>00</resultCode><resultMsg>NORMAL SERVICE.</resultMsg></header>
+            <body><items><item>
+              <butcheryYmd>20170920</butcheryYmd>
+              <infoType>3</infoType>
+              <traceNoType>CATTLE|CATTLE_NO</traceNoType>
+            </item></items></body>
+          </response>
+        `)
       },
       serviceKey: "approved-key",
     })
@@ -129,5 +138,29 @@ describe("Mtrace authenticated OpenAPI gateway", () => {
       ok: true,
     })
     expect(new URL(requestedUrl).searchParams.get("serviceKey")).toBe("+".repeat(40))
+  })
+
+  test("MTRACE-API-014 accepts official typed slaughter item without identity echo", async () => {
+    const gateway = factory()({
+      fetcher: async () =>
+        new Response(`
+          <response>
+            <header><resultCode>00</resultCode><resultMsg>NORMAL SERVICE.</resultMsg></header>
+            <body><items><item>
+              <butcheryYmd>20150313</butcheryYmd>
+              <infoType>3</infoType>
+              <traceNoType>CATTLE|CATTLE_NO</traceNoType>
+            </item></items></body>
+          </response>
+        `),
+      serviceKey: "approved-key",
+    })
+
+    const result = await gateway.lookupSlaughterPeriod(historyNumber("002075264204"))
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.slaughterPeriod.startDate.toString()).toBe("2015-03-13")
+    }
   })
 })
