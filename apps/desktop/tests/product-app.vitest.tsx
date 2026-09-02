@@ -888,6 +888,7 @@ describe("ProductApp", () => {
 
   test("opens output beef and pork folders only after completed validation", async () => {
     const user = userEvent.setup()
+    const openFoldersName = "소고기·돼지고기 폴더 나란히 열기"
     const initialSnapshot: DesktopSnapshot = {
       connection: { kind: "connected" },
       settings: {
@@ -918,19 +919,15 @@ describe("ProductApp", () => {
     render(<ProductApp />)
 
     await screen.findByRole("heading", { name: "전체 라벨 수정" })
-    expect(
-      screen.queryByRole("button", {
-        name: "소고기·돼지고기 폴더 나란히 열기",
-      }),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: openFoldersName })).not.toBeInTheDocument()
     expect(
       screen.queryByText("원본 라벨을 비교할 수 있도록 두 폴더를 한 화면에 엽니다."),
     ).toBeNull()
 
-    await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
-    const openFolders = await screen.findByRole("button", {
-      name: "소고기·돼지고기 폴더 나란히 열기",
-    })
+    const runButton = screen.getByRole("button", { name: "라벨 검증 및 수정" })
+    await waitFor(() => expect(runButton).toBeEnabled())
+    await user.click(runButton)
+    const openFolders = await screen.findByRole("button", { name: openFoldersName })
     expect(openFolders).toBeEnabled()
     await user.click(openFolders)
 
