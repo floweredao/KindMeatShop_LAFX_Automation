@@ -119,13 +119,22 @@ bun run package:windows
 - Record every code, behavior, configuration, and release-workflow change in `Version_History.md` before delivery.
 - Manage versions autonomously using semantic versioning: choose patch, minor, or major from scope and compatibility, and keep `package.json`, `Version_History.md`, Git tags, and release artifacts synchronized.
 - Whenever the version changes, build and verify both ZIP archives and publish the matching GitHub tag and release; stop without email unless explicitly requested.
+- Publish every GitHub release manually. Never create, restore, invoke, or recommend a tag-triggered
+  release workflow, signed-tag gate, Authenticode gate, or automatic release publisher unless the
+  user explicitly reverses this policy.
+- The manual release sequence is fixed: push `main`; require the exact commit's Windows safety
+  workflow to pass; download its `windows-x64` artifact; verify the manifest and both ZIP hashes;
+  create and push the annotated version tag; then run `gh release create` with the installer ZIP,
+  portable ZIP, and `SHA256SUMS.txt`. Download the published assets and byte-compare them before
+  reporting completion.
 
 ## NOTES
 
 - `bun run check` is the complete in-repository gate; `bun run audit` separately reports
   dependency advisories and must be reviewed before release. The Windows safety workflow runs
-  both checks with packaging and fuse verification on `main` and pull requests. The signed release
-  workflow adds tag/version, Authenticode, and provenance-attestation gates for release tags.
+  both checks with packaging, archive verification, fuse verification, application launch, SQLite
+  smoke verification, and artifact upload on `main` and pull requests. Tag pushes do not publish
+  releases.
 - Windows x64 is the distribution target. macOS cannot verify the final Label Artist-II open/print handoff.
 - Renderer and Electron bundles land in ignored `apps/desktop/dist*`; installers land in `release/`.
 - `.omo/` is ignored and may contain local QA evidence; it is not product source.

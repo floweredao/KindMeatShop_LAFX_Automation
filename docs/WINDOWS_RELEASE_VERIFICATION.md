@@ -18,31 +18,39 @@ Get-Content .\KindMeatShop-LAFX-Automation-v<version>-Windows-x64-SHA256SUMS.txt
 Each displayed hash must exactly match the line for the file with the same name. Do not install
 or open an archive when its hash differs or the checksum manifest is unavailable.
 
-GitHub CLI가 설치되어 있으면 세 자산의 GitHub build-provenance attestation도 확인합니다.
+## Manual publication policy
+
+Releases are always published manually. There is no tag-triggered release workflow.
+
+1. Update `package.json` and `Version_History.md`, then commit.
+2. Run `bun run check`, `bun audit`, and `bun run package:windows`.
+3. Push `main`.
+4. Wait for the exact commit's `Windows safety gate` workflow to pass. It verifies the repository,
+   dependencies, archive contents, Electron fuses, packaged application launch, and packaged SQLite
+   runtime before uploading the `windows-x64` artifact.
+5. Download that verified artifact:
 
 ```powershell
-gh attestation verify .\KindMeatShop-LAFX-Automation-v<version>-Windows-x64-Installer.zip --repo petergrapher/KindMeatShop_LAFX_Automation
-gh attestation verify .\KindMeatShop-LAFX-Automation-v<version>-Windows-x64-Portable.zip --repo petergrapher/KindMeatShop_LAFX_Automation
-gh attestation verify .\KindMeatShop-LAFX-Automation-v<version>-Windows-x64-SHA256SUMS.txt --repo petergrapher/KindMeatShop_LAFX_Automation
+gh run download <RUN_ID> --name windows-x64 --dir release\verified
 ```
 
-Installer ZIP을 푼 뒤 setup executable의 Authenticode 상태가 `Valid`인지 확인합니다.
+6. Verify the two ZIPs against the downloaded `SHA256SUMS.txt`.
+7. Create and push the annotated version tag:
 
 ```powershell
-Get-AuthenticodeSignature .\KindMeatShop-LAFX-Automation-v<version>-Windows-x64-Setup.exe
+git tag -a v<version> -m "v<version>"
+git push origin v<version>
 ```
 
-Starting with the next release after 0.3.2, publication is allowed only from the signed Windows
-release workflow. The workflow requires all of the following:
+8. Publish the three verified files manually:
 
-- an annotated Git tag whose signature GitHub verifies;
-- the `WINDOWS_CERTIFICATE_BASE64` and `WINDOWS_CERTIFICATE_PASSWORD` repository secrets;
-- the actor listed in the `RELEASE_SIGNERS` repository variable;
-- the expected signer certificate in the `WINDOWS_CERTIFICATE_THUMBPRINT` repository variable;
-- approval through a protection rule on the `windows-release` GitHub environment;
-- an Authenticode-valid packaged executable;
-- the complete repository, dependency-audit, Electron-fuse, and Windows archive gates;
-- a GitHub build-provenance attestation for all three release assets.
+```powershell
+gh release create v<version> `
+  release\verified\KindMeatShop-LAFX-Automation-v<version>-Windows-x64-Installer.zip `
+  release\verified\KindMeatShop-LAFX-Automation-v<version>-Windows-x64-Portable.zip `
+  release\verified\KindMeatShop-LAFX-Automation-v<version>-Windows-x64-SHA256SUMS.txt `
+  --title "v<version>" --generate-notes --verify-tag
+```
 
-Release 0.3.2 and earlier remain unsigned historical artifacts. Their checksum manifests verify
-download integrity but cannot authenticate the publisher.
+9. Download the published assets into a new directory and byte-compare them with the verified
+   workflow artifacts. A release is incomplete until all three files match.

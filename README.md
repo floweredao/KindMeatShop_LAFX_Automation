@@ -136,9 +136,11 @@ bun run package:windows
 ```
 
 생성물은 `release/`에 만들어지며 Git에서 제외됩니다.
-공식 릴리스 게시에는 GitHub가 검증한 서명 tag와
-`WINDOWS_CERTIFICATE_BASE64`, `WINDOWS_CERTIFICATE_PASSWORD` 저장소 secret이 필요합니다.
-세부 검증 절차는 [`docs/WINDOWS_RELEASE_VERIFICATION.md`](docs/WINDOWS_RELEASE_VERIFICATION.md)에 있습니다.
+GitHub 릴리스는 자동 워크플로가 아니라 수동으로 게시합니다. `main`의 Windows safety
+workflow가 성공하면 해당 실행의 `windows-x64` 아티팩트를 내려받아 두 ZIP과 체크섬을
+검증한 뒤, 버전 태그와 `gh release create`로 세 자산을 게시합니다. 태그 push만으로는
+릴리스가 생성되지 않습니다. 세부 절차는
+[`docs/WINDOWS_RELEASE_VERIFICATION.md`](docs/WINDOWS_RELEASE_VERIFICATION.md)에 있습니다.
 
 ## 주요 명령
 
