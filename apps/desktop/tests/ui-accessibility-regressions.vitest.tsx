@@ -110,15 +110,12 @@ describe("UI and accessibility regressions", () => {
     await user.click(screen.getByRole("button", { name: "설정" }))
 
     expect(await screen.findByText("이력 조회 준비됨")).toBeVisible()
-    expect(screen.getByLabelText("Mtrace OpenAPI 인증키")).toHaveAttribute(
-      "aria-describedby",
-      "mtrace-service-key-hint",
-    )
-    expect(screen.getByLabelText("Mtrace OpenAPI 인증키")).toHaveAttribute("type", "password")
-    expect(screen.getByLabelText("Mtrace OpenAPI 인증키")).toHaveAttribute("maxlength", "300")
-    expect(document.getElementById("mtrace-service-key-hint")).toHaveTextContent(
-      "축산물이력제 오픈서비스 인증키 받기 화면에 표시된 API-KEY를 그대로 붙여 넣으세요.",
-    )
+    const keyInput = screen.getByLabelText("Mtrace OpenAPI 인증키")
+    expect(keyInput).toHaveAttribute("aria-describedby", "mtrace-service-key-hint")
+    expect(keyInput).toHaveAttribute("data-credential-contract", "data-go-kr:15058923")
+    expect(keyInput).toHaveAttribute("type", "password")
+    expect(keyInput).toHaveAttribute("maxlength", "300")
+    expect(keyInput).toHaveAccessibleDescription()
     expect(document.querySelector('[data-source="mtrace_domestic"]')).toHaveAttribute(
       "data-mode",
       "network_failure",

@@ -25,8 +25,9 @@ GET https://www.meatwatch.go.kr/rest/selectDistbHistInfoWsrvDetail/{SYS_ID}/{DIS
 
 프로그램은 도메인과 HTTPS 경로를 고정한다. 사용자 설정으로 호스트나 경로를 바꿀 수 없다. `SYS_ID`는 오픈서비스 신청 시 등록한 시스템 ID이며 공식 인터페이스 정의의 최대 길이인 11자를 적용한다.
 
-이 REST 계약은 **수입축산물 전용**이다. 국내 번호는 축산물이력제에서 발급한 API-KEY를
-사용하는 축산물통합이력정보 OpenAPI로 분리한다.
+이 REST 계약은 **수입축산물 전용**이다. 국내 번호는 공공데이터포털에서
+`축산물품질평가원_축산물통합이력정보` OpenAPI 활용 신청 후 받은 일반 인증키를 사용하는
+별도 조회로 분리한다.
 
 - 12자리 `0...`: 국내 소
 - 12자리 `1...`: 국내 돼지
@@ -38,13 +39,16 @@ GET https://www.meatwatch.go.kr/rest/selectDistbHistInfoWsrvDetail/{SYS_ID}/{DIS
 ```text
 GET http://data.ekape.or.kr/openapi-data/service/user/animalTrace/traceNoSearch
 Accept: application/xml
-Query: serviceKey={MTRACE_API_KEY}&traceNo={이력번호}&optionNo={3|9}
+Query: serviceKey={MTRACE_SERVICE_KEY}&traceNo={이력번호}&optionNo={3|9}
 ```
 
-Mtrace 사이트의 `오픈서비스 인증키 받기` 화면에서 로그인 후 발급한 API-KEY를 설정에
-입력한다. 입력값은 password 필드로 가리고 Electron main의 transactional 설정 파일에만
-저장한다. Windows에서는 앱 사용자 데이터 폴더의 사용자 ACL을 따르며, renderer 로그,
-QA 결과, 오류 메시지에는 값을 쓰지 않는다.
+공공데이터포털의 `축산물품질평가원_축산물통합이력정보` OpenAPI 활용 신청 후 받은
+일반 인증키를 설정에 입력한다. 이 API의 공식 요청변수 명세도 `serviceKey`를
+`공공데이터포털에서 받은 인증키`로 정의한다. Mtrace 사이트의 `오픈서비스 인증키 받기`
+화면에서 발급하는 API-KEY는 `api.mtrace.go.kr` 유통 신고 연계용이므로 이 조회 URL에서
+사용할 수 없다. 입력값은 password 필드로 가리고 Electron main의 transactional 설정
+파일에만 저장한다. Windows에서는 앱 사용자 데이터 폴더의 사용자 ACL을 따르며,
+renderer 로그, QA 결과, 오류 메시지에는 값을 쓰지 않는다.
 
 | 번호 종류 | `optionNo` | 필수 응답 |
 | --- | --- | --- |
@@ -85,7 +89,7 @@ MeatWatch 수입 응답에 필요한 필드는 다음과 같다.
 - MeatWatch 시스템 ID가 11자를 초과함: `contract_unverified`
 - MeatWatch HTTP 401·403·404: `approval_pending`
 - 국내 소·돼지·묶음번호: MeatWatch를 호출하지 않고 Mtrace로 직접 분기
-- Mtrace 인증키 없음: `unconfigured`
+- 공공데이터포털 인증키 없음: `unconfigured`
 - 화면에서 복사한 인코딩 인증키가 300자를 초과하거나 디코딩한 서비스키가 공식
   100자 한도를 초과함: `contract_unverified`
 - Mtrace HTTP 401·403·404, 표준 인증 오류, 또는 운영 응답
@@ -128,8 +132,8 @@ Mtrace 공개 화면은 2026-08-29에 API 결과 교차 확인용으로만 직�
 
 제품 연동 계약은 data.go.kr 데이터 `15058923`이 게시한 `traceNoSearch` URL과 요청·응답
 필드를 기준으로 한다. 발급키가 없는 호출은 운영 OpenAPI의 인증 거부 응답까지 확인할 수
-있지만 성공 조회는 증명하지 못한다. 실제 매장 API-KEY의 성공 연결은 값을 로그나 명령행에
-남기지 않는 아래 제품 probe와 Electron 설정 화면에서 확인한다.
+있지만 성공 조회는 증명하지 못한다. 실제 매장 공공데이터포털 일반 인증키의 성공 연결은
+값을 로그나 명령행에 남기지 않는 아래 제품 probe와 Electron 설정 화면에서 확인한다.
 
 제품 어댑터 자체의 재현 명령:
 
@@ -145,10 +149,10 @@ MEATWATCH_SYSTEM_ID='발급받은 시스템 ID' bun run qa:meatwatch:official
 
 실제 매장 시스템 ID가 제공되기 전에는 공개 샘플 계약만 검증된 상태이며, 매장 데이터 조회 성공을 의미하지 않는다.
 
-Mtrace OpenAPI는 발급받은 키를 환경변수로만 전달해 확인한다.
+Mtrace 국내 이력 조회는 공공데이터포털에서 발급받은 키를 환경변수로만 전달해 확인한다.
 
 ```bash
-read -rs "MTRACE_SERVICE_KEY?Mtrace API-KEY: "
+read -rs "MTRACE_SERVICE_KEY?공공데이터포털 일반 인증키: "
 export MTRACE_SERVICE_KEY
 bun run qa:mtrace:official
 unset MTRACE_SERVICE_KEY

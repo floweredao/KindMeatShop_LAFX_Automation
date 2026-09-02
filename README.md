@@ -16,9 +16,9 @@
   사용자가 한 번 선택한 상품 정체성만 저장하고 번호는 실행할 때마다 XLSX에서 다시 읽습니다.
 - 수입 번호는 MeatWatch, 국내·묶음번호는 Mtrace 공식 OpenAPI에서만 검증하며 한 조회의 실패를
   다른 API로 재시도하지 않습니다.
-- Mtrace는 축산물이력제 오픈서비스에서 발급받은 API-KEY로 공식 축산물통합이력정보 API를
-  호출합니다. 개체는 도축 정보, 묶음번호는 구성 이력번호를 모두 다시 조회해 가장 이른
-  도축일을 사용합니다.
+- Mtrace 국내 이력 조회는 공공데이터포털의 `축산물품질평가원_축산물통합이력정보`
+  OpenAPI 활용 신청 후 받은 일반 인증키를 사용합니다. 개체는 도축 정보, 묶음번호는 구성
+  이력번호를 모두 다시 조회해 가장 이른 도축일을 사용합니다.
 - 모든 수정본의 가공일은 실행일이며, 소비기한은 라벨 종류에 따라 다음처럼 계산합니다.
   - 일반 라벨: `실행일 + 6개월`과 `도축일 + 2년 - 7일` 중 이른 날짜
   - 정확한 `냉장` 폴더의 라벨: `실행일 + 6일`과 `도축일 + 2년 - 7일` 중 이른 날짜
@@ -63,7 +63,7 @@
   제한하고, 파일 handle이 읽는 동안 원본 정체성이 바뀌면 중단합니다.
 - 설정 경로는 Electron main process의 파일 선택 창으로 고른 값만 새로 저장할 수 있으며,
   packaged renderer는 외부 HTTP·WebSocket 연결을 할 수 없습니다.
-- 실매장 XLSX, LAFX, MeatWatch 시스템 ID, Mtrace API-KEY, EXE와 배포 ZIP은 Git에
+- 실매장 XLSX, LAFX, MeatWatch 시스템 ID, 공공데이터포털 일반 인증키, EXE와 배포 ZIP은 Git에
   포함하지 않습니다.
 
 `.lafx`는 공개 쓰기 사양이 없는 공급사 바이너리 형식입니다. 이 프로젝트는 검증된 텍스트 위치만 제한적으로 수정하며 Label Artist-II 전체 기능을 대체하지 않습니다.
@@ -76,8 +76,9 @@
 2. 폴더 안의 `친절정육점 라벨 관리 프로그램.exe`를 실행합니다.
 3. 설정에서 라벨 폴더와 출력 폴더를 반드시 선택합니다.
 4. 이력번호 XLSX를 선택하고 수입 번호용 MeatWatch 시스템 ID와 국내·묶음번호용
-   Mtrace OpenAPI 인증키를 설정합니다. Mtrace 인증키는 축산물이력제의
-   `오픈서비스 인증키 받기` 화면에 표시된 API-KEY를 그대로 붙여 넣습니다.
+   Mtrace OpenAPI 인증키를 설정합니다. 국내 이력용 인증키는 공공데이터포털에서
+   `축산물품질평가원_축산물통합이력정보` OpenAPI 활용 신청 후 받은 일반 인증키입니다.
+   Mtrace 사이트의 `오픈서비스 인증키 받기` 화면에서 발급한 API-KEY는 사용할 수 없습니다.
 5. 설정의 `예외 파일 선택`에서 이번 작업에서 제외할 라벨을 고른 뒤 `전체 라벨 수정`으로
    이동해 `라벨 검증 및 수정`을 누릅니다. 실행 중에는 목록과 수정 범위를 바꿀 수 없습니다.
 6. `바꿔야 할 이력번호`, 수정 완료, 수정 제외 목록을 확인한 뒤 출력 폴더의 복제본을 Label Artist-II에서 확인합니다.
@@ -95,7 +96,7 @@
 - Bun 1.3 이상
 - Windows x64 배포 대상
 - 승인된 MeatWatch 오픈서비스 시스템 ID
-- 축산물이력제에서 발급받은 Mtrace OpenAPI API-KEY
+- 공공데이터포털에서 발급받은 축산물통합이력정보 OpenAPI 일반 인증키
 - Windows 설치 파일 생성 시 Electron Builder가 사용할 수 있는 빌드 환경
 
 의존성을 설치합니다.
@@ -150,7 +151,7 @@ bun run package:windows
 | `bun run lint` | Biome 정적 검사 |
 | `bun run build:desktop` | Electron renderer와 main/preload 빌드 |
 | `bun run qa:meatwatch:official` | MeatWatch 공식 공개 샘플 계약 확인 |
-| `bun run qa:mtrace:official` | 현재 shell의 `MTRACE_SERVICE_KEY`로 Mtrace OpenAPI 연결 확인 |
+| `bun run qa:mtrace:official` | 현재 shell의 공공데이터포털 `MTRACE_SERVICE_KEY`로 국내 이력 조회 연결 확인 |
 
 ## 프로젝트 구조
 
@@ -166,7 +167,7 @@ MeatWatch 연결 계약과 공식 자료는 [`docs/MEATWATCH_API.md`](docs/MEATW
 ## 데이터 및 배포 주의사항
 
 - 실제 매장 라벨과 이력번호 관리대장은 저장소에 올리지 않습니다.
-- MeatWatch 시스템 ID와 Mtrace API-KEY를 소스, 커밋 메시지, 이슈 또는 로그에 기록하지
+- MeatWatch 시스템 ID와 공공데이터포털 일반 인증키를 소스, 커밋 메시지, 이슈 또는 로그에 기록하지
   않습니다.
 - 출력 결과를 실사용하기 전에 Label Artist-II에서 이력번호·가공일·소비기한과 인쇄 레이아웃을 확인합니다.
 - Windows Label Artist-II에서의 실제 열기·인쇄 왕복 확인은 별도의 매장 환경 인수 절차입니다.

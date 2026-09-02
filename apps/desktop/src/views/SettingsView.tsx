@@ -200,18 +200,18 @@ export function SettingsView({
             <input
               aria-describedby="mtrace-service-key-hint"
               autoComplete="off"
+              data-credential-contract="data-go-kr:15058923"
               disabled={saving}
               id="mtrace-service-key"
               maxLength={300}
               onChange={(event) => onApiCredentialChange("mtraceServiceKey", event.target.value)}
-              placeholder="축산물이력제 API-KEY"
-              spellCheck={false}
+              placeholder="공공데이터포털 일반 인증키"
               type="password"
               value={settings.mtraceServiceKey ?? ""}
             />
             <small id="mtrace-service-key-hint">
-              축산물이력제 오픈서비스 인증키 받기 화면에 표시된{" "}
-              <span className="semantic-nowrap">API-KEY</span>를 그대로 붙여 넣으세요.
+              공공데이터포털 축산물통합이력정보 일반 인증키를 넣으세요.{" "}
+              <span className="semantic-nowrap">Mtrace API-KEY</span>는 사용할 수{"\u00a0"}없습니다.
             </small>
           </div>
           <ConnectionBanner

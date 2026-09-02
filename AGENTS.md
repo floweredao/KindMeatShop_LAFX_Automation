@@ -88,9 +88,10 @@ components (20 named component exports).
 - Output publication uses temporary directories, source revalidation, atomic swap, archive, and rollback.
 - An exact `냉장` path segment selects the six-day expiry policy; history still resolves XLSX-first
   and must pass its routed MeatWatch or Mtrace lookup.
-- Mtrace domestic lookup uses the fixed official HTTP `traceNoSearch` OpenAPI with the key issued
-  by the Mtrace site; option 3 reads slaughter data, option 9 expands lots, and every constituent
-  is validated before choosing the earliest slaughter date.
+- Mtrace domestic lookup uses the fixed official HTTP `traceNoSearch` OpenAPI with the general
+  authentication key issued by 공공데이터포털 for dataset `15058923`; option 3 reads slaughter
+  data, option 9 expands lots, and every constituent is validated before choosing the earliest
+  slaughter date.
 - Legacy label headings and safe product aliases are explicit allowlists; fuzzy fallback stays blocked.
 - UI safety states use icon, text, and explanation together; color is never the sole signal.
 

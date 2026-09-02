@@ -86,8 +86,9 @@ const connectionCopy: Record<ConnectionSource, Record<ConnectionBannerMode, Conn
   },
   mtrace_domestic: {
     approval_pending: {
-      detail: "Mtrace 오픈서비스에서 API-KEY 승인 상태를 확인한 뒤 다시 시도하세요.",
-      title: "Mtrace API 인증키를 사용할 수 없습니다",
+      detail:
+        "공공데이터포털 활용 상태와 일반 인증키를 확인하고 이력 조회 연결 확인을 다시 누르세요. Mtrace\u00a0사이트의\u00a0API-KEY는 사용할 수\u00a0없습니다.",
+      title: "공공데이터포털 활용 상태 확인이 필요합니다",
     },
     checking: {
       detail: "국내 이력 조회 상태를 확인하고 있습니다.",
@@ -98,8 +99,8 @@ const connectionCopy: Record<ConnectionSource, Record<ConnectionBannerMode, Conn
       title: "Mtrace API 연결됨",
     },
     contract_unverified: {
-      detail: "입력한 API-KEY를 확인한 뒤 이력 조회 연결 확인을 다시 누르세요.",
-      title: "Mtrace API 계약을 확인할 수 없습니다",
+      detail: "입력한 공공데이터포털 일반 인증키를 확인하고 이력 조회 연결 확인을 다시 누르세요.",
+      title: "Mtrace API 계약 확인이 필요합니다",
     },
     malformed_response: {
       detail: "잠시 후 이력 조회 연결 확인을 다시 누르세요.",
@@ -114,12 +115,12 @@ const connectionCopy: Record<ConnectionSource, Record<ConnectionBannerMode, Conn
       title: "Mtrace API 응답 시간이 초과되었습니다",
     },
     unchecked: {
-      detail: "발급받은 API-KEY를 입력하고 이력 조회 연결 확인을 누르세요.",
+      detail: "공공데이터포털에서 받은 일반 인증키를 입력하고 이력 조회 연결 확인을 누르세요.",
       title: "Mtrace API 연결 확인 전",
     },
     unconfigured: {
-      detail: "Mtrace 오픈서비스에서 발급받은 API-KEY를 입력한 뒤 설정을 저장하세요.",
-      title: "Mtrace API 인증키가 필요합니다",
+      detail: "공공데이터포털에서 받은 일반 인증키를 입력한 뒤 설정을 저장하세요.",
+      title: "공공데이터포털 인증키가 필요합니다",
     },
   },
 }
