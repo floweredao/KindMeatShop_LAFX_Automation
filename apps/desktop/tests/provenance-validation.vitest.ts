@@ -317,9 +317,14 @@ describe("provenance validation coordinator", () => {
     const prepared = await prepareProvenanceValidation(request({ currentRoot }))
 
     // Then
-    expect(prepared.kind).toBe("blocked")
-    if (prepared.kind !== "blocked") return
-    expect(prepared.reason).toBe("unsafe_byte_scope")
+    expect(prepared).toEqual({
+      issue: {
+        changeKind: "structure_changed",
+        relativePath: labelRelativePath,
+      },
+      kind: "blocked",
+      reason: "unsafe_byte_scope",
+    })
   })
 
   test("blocks_when_a_text_outside_the_editable_fields_changed", async () => {
@@ -340,9 +345,14 @@ describe("provenance validation coordinator", () => {
     const prepared = await prepareProvenanceValidation(request({ currentRoot }))
 
     // Then
-    expect(prepared.kind).toBe("blocked")
-    if (prepared.kind !== "blocked") return
-    expect(prepared.reason).toBe("unsafe_byte_scope")
+    expect(prepared).toEqual({
+      issue: {
+        changeKind: "content_outside_editable_fields",
+        relativePath: labelRelativePath,
+      },
+      kind: "blocked",
+      reason: "unsafe_byte_scope",
+    })
   })
 
   test("blocks_when_the_history_provider_cannot_be_reached", async () => {

@@ -4,7 +4,10 @@ import type { MappingRequired, ProductMappingBinding } from "../../../src/produc
 import type { SourceSnapshotVerification } from "../../../src/source-integrity.ts"
 import type { EffectiveHistoryDecision } from "../../../src/validation-plan.ts"
 import type { ProvenanceLedger } from "./provenance-ledger.ts"
-import type { ProvenanceBlockedReason } from "./provenance-validation-observations.ts"
+import type {
+  ProvenanceBlockedReason,
+  ProvenanceSafetyIssue,
+} from "./provenance-validation-observations.ts"
 import type {
   ProvenanceRunOutcome,
   ProvenanceSettlement,
@@ -80,7 +83,11 @@ export type ProvenanceReadySession = {
 }
 
 export type ProvenanceValidationSession =
-  | { readonly kind: "blocked"; readonly reason: ProvenanceBlockedReason }
+  | {
+      readonly issue?: ProvenanceSafetyIssue
+      readonly kind: "blocked"
+      readonly reason: ProvenanceBlockedReason
+    }
   | { readonly kind: "mapping_required"; readonly mappings: readonly MappingRequired[] }
   | ProvenanceReadySession
   | ProvenanceReviewSession

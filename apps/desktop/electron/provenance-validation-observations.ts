@@ -18,6 +18,16 @@ import type { StandardLabelMatches } from "../../../src/validation-data.ts"
 
 export type ByteAuditVerdict = "editable_fields_only" | "unchanged" | "unsafe"
 
+export type ProvenanceSafetyIssue = {
+  readonly changeKind:
+    | "content_outside_editable_fields"
+    | "image_changed"
+    | "layout_or_style_changed"
+    | "protected_data_changed"
+    | "structure_changed"
+  readonly relativePath: string
+}
+
 export type ProvenanceBlockedReason =
   | "ambiguous_product_identity"
   | "inconsistent_byte_audit"
@@ -50,6 +60,7 @@ export type LabelObservation = {
   readonly labelKey: string
   readonly productMappingKey: string
   readonly relativePath: string
+  readonly safetyIssue: ProvenanceSafetyIssue | null
   readonly structuralFingerprint: string | null
 }
 
@@ -96,24 +107,51 @@ function editableContentRanges(fields: LafxEditableFields): ReadonlySet<string> 
  * the three uniquely located editable content records.
  */
 export function classifyByteAudit(original: Buffer, candidate: Buffer): ByteAuditVerdict {
+  return inspectByteAudit(original, candidate).verdict
+}
+
+function inspectByteAudit(
+  original: Buffer,
+  candidate: Buffer,
+):
+  | { readonly verdict: Exclude<ByteAuditVerdict, "unsafe"> }
+  | {
+      readonly changeKind: ProvenanceSafetyIssue["changeKind"]
+      readonly verdict: "unsafe"
+    } {
   if (original.equals(candidate)) {
-    return "unchanged"
+    return { verdict: "unchanged" }
   }
   const originalFields = locateLafxEditableFields(original)
   if (originalFields === null || locateLafxEditableFields(candidate) === null) {
-    return "unsafe"
+    return { changeKind: "structure_changed", verdict: "unsafe" }
   }
   const allowed = editableContentRanges(originalFields)
   try {
     const manifest = auditLafxBytes(original, candidate)
-    return manifest.patches.every(
-      (patch) =>
-        patch.field === "content" && allowed.has(`${patch.source.start}:${patch.source.end}`),
-    )
-      ? "editable_fields_only"
-      : "unsafe"
-  } catch {
-    return "unsafe"
+    if (
+      manifest.patches.every(
+        (patch) =>
+          patch.field === "content" && allowed.has(`${patch.source.start}:${patch.source.end}`),
+      )
+    ) {
+      return { verdict: "editable_fields_only" }
+    }
+    return {
+      changeKind: manifest.patches.every((patch) => patch.field === "content")
+        ? "content_outside_editable_fields"
+        : "layout_or_style_changed",
+      verdict: "unsafe",
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : ""
+    const changeKind: ProvenanceSafetyIssue["changeKind"] =
+      message === "jpegChanged"
+        ? "image_changed"
+        : message === "untouchedGapChanged"
+          ? "protected_data_changed"
+          : "structure_changed"
+    return { changeKind, verdict: "unsafe" }
   }
 }
 
@@ -160,8 +198,9 @@ export function xlsxSelectionFor(
 
 export function observeLabel(input: LabelObservationInput): LabelObservation {
   const historyNumber = locateLafxHistoryNumber(input.selectedBytes)
+  const byteAudit = inspectByteAudit(input.originalBytes, input.selectedBytes)
   return {
-    byteAudit: classifyByteAudit(input.originalBytes, input.selectedBytes),
+    byteAudit: byteAudit.verdict,
     byteLength: input.selectedBytes.byteLength,
     contentSha256: createHash("sha256").update(input.selectedBytes).digest("hex"),
     historyNumber: historyNumber === null ? null : String(historyNumber),
@@ -169,6 +208,10 @@ export function observeLabel(input: LabelObservationInput): LabelObservation {
     productMappingKey:
       input.xlsx.kind === "selected" ? input.xlsx.productMappingKey : labelIdentityKey(input.label),
     relativePath: input.label.relativePath,
+    safetyIssue:
+      byteAudit.verdict === "unsafe"
+        ? { changeKind: byteAudit.changeKind, relativePath: input.label.relativePath }
+        : null,
     structuralFingerprint: structuralFingerprintOf(input.originalBytes),
   }
 }

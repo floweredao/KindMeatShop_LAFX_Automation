@@ -151,6 +151,16 @@ export type DesktopFileFailure = {
   readonly relativePath: string
 }
 
+export type DesktopLabelSafetyIssue = {
+  readonly changeKind:
+    | "content_outside_editable_fields"
+    | "image_changed"
+    | "layout_or_style_changed"
+    | "protected_data_changed"
+    | "structure_changed"
+  readonly relativePath: string
+}
+
 export type DesktopCompletedValidationResult = {
   readonly archivedOutputs?: readonly {
     readonly fromPath: string
@@ -211,6 +221,7 @@ export type DesktopValidationResult =
     }
   | {
       readonly evidencePath?: string | null
+      readonly issue?: DesktopLabelSafetyIssue
       readonly kind: "blocked"
       readonly message: string
       readonly reason: string

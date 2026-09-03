@@ -6,6 +6,7 @@ import type { ProvenanceReviewItem } from "./provenance-validation-contract.ts"
 import type {
   LabelObservation,
   ProvenanceBlockedReason,
+  ProvenanceSafetyIssue,
   XlsxSelection,
 } from "./provenance-validation-observations.ts"
 
@@ -33,7 +34,11 @@ export type DecisionContext = {
 }
 
 export type LabelDecision =
-  | { readonly kind: "blocked"; readonly reason: ProvenanceBlockedReason }
+  | {
+      readonly issue?: ProvenanceSafetyIssue
+      readonly kind: "blocked"
+      readonly reason: ProvenanceBlockedReason
+    }
   | {
       readonly kind: "skipped"
       readonly reason: "history_number_not_registered" | "invalid_history_number"
@@ -103,7 +108,14 @@ export function decideLabel(context: DecisionContext): LabelDecision {
   const { entry } = context
   const observation = entry.observation
   if (observation.structuralFingerprint === null) {
-    return { kind: "blocked", reason: "unsafe_byte_scope" }
+    return {
+      issue: observation.safetyIssue ?? {
+        changeKind: "structure_changed",
+        relativePath: observation.relativePath,
+      },
+      kind: "blocked",
+      reason: "unsafe_byte_scope",
+    }
   }
   const adoption = entry.adoption
   const correction = standingCorrection(context)
@@ -179,7 +191,13 @@ export function decideLabel(context: DecisionContext): LabelDecision {
                 ? "history_number_not_registered"
                 : "invalid_history_number",
           }
-        : { kind: "blocked", reason: runLevel }
+        : {
+            ...(runLevel === "unsafe_byte_scope" && observation.safetyIssue !== null
+              ? { issue: observation.safetyIssue }
+              : {}),
+            kind: "blocked",
+            reason: runLevel,
+          }
     }
     case "review_required":
       return {

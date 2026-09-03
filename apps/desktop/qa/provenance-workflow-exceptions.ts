@@ -157,14 +157,29 @@ export async function runExceptionScenario(
     const completedBeforeBlocks = eventCount(afterAccepted, "run-result")
     await writeQaConfig(configPath, { ...config, sessionId: "c002-unsafe-rewrite" })
     await page.getByRole("button", { name: "라벨 검증 및 수정" }).click()
-    const unsafeMessage = page.getByText(
-      "라벨에서 허용되지 않은 부분이 수정되었습니다. 원본을 확인하세요.",
-    )
-    await unsafeMessage.waitFor()
-    const unsafeAlert = unsafeMessage.locator("..")
+    const unsafeAlert = page.getByRole("alert").filter({ hasText: labels[0] })
+    await unsafeAlert.waitFor()
     assertQa((await unsafeAlert.locator("svg").count()) > 0, "Unsafe block relied on color alone")
-    await unsafeMessage.scrollIntoViewIfNeeded()
-    await page.screenshot({ path: path.join(evidenceDirectory, "blocked-unsafe-rewrite.png") })
+    assertQa(
+      (await unsafeAlert.getByRole("listitem").count()) === 2,
+      "Unsafe block did not show both recovery paths",
+    )
+    for (const viewport of [
+      { fileName: "blocked-unsafe-rewrite.png", height: 800, width: 1280 },
+      { fileName: "blocked-unsafe-rewrite-mid.png", height: 800, width: 768 },
+      { fileName: "blocked-unsafe-rewrite-narrow.png", height: 720, width: 375 },
+    ]) {
+      await page.setViewportSize({ height: viewport.height, width: viewport.width })
+      await unsafeAlert.scrollIntoViewIfNeeded()
+      assertQa(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+        ),
+        `Unsafe block overflowed at ${viewport.width}px`,
+      )
+      await page.screenshot({ path: path.join(evidenceDirectory, viewport.fileName) })
+    }
+    await page.setViewportSize({ height: 800, width: 1280 })
     assertQa(
       JSON.stringify(await hashTree(currentOutput)) === JSON.stringify(outputBeforeUnsafe),
       "Unsafe block mutated or published output",

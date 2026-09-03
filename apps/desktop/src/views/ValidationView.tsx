@@ -238,7 +238,29 @@ export function ValidationView({
             </ReadinessGroup>
 
             {result?.kind === "blocked" ? (
-              <InlineAlert tone="error">{result.message}</InlineAlert>
+              <InlineAlert tone="error">
+                {result.issue === undefined ? (
+                  result.message
+                ) : (
+                  <div className="label-safety-issue" data-change-kind={result.issue.changeKind}>
+                    <strong>{result.message}</strong>
+                    <p className="label-safety-path">
+                      <span>문제 파일</span>
+                      {result.issue.relativePath}
+                    </p>
+                    <ol aria-label="해결 방법">
+                      <li>
+                        실수로 바뀐 경우, 원본 라벨 폴더의 같은 파일로 마지막 라벨 파일을 되돌린 뒤
+                        다시 시도하세요.
+                      </li>
+                      <li>
+                        의도한 상품명·디자인 변경이면, 승인된 라벨 전체를 새 원본 폴더로 준비하고
+                        설정에서 그 폴더를 선택하세요.
+                      </li>
+                    </ol>
+                  </div>
+                )}
+              </InlineAlert>
             ) : null}
           </div>
         </section>

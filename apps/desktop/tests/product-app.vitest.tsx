@@ -63,6 +63,46 @@ afterEach(() => {
 })
 
 describe("ProductApp", () => {
+  test("shows_the_affected_file_and_recovery_steps_for_an_unsafe_label_change", async () => {
+    // Given
+    const user = userEvent.setup()
+    const affectedPath = "돼지고기/수입삼겹살(구이용)500g.lafx"
+    const snapshot: DesktopSnapshot = {
+      connection: { kind: "connected" },
+      settings: {
+        archiveDirectory: "C:\\KindMeat\\Archive",
+        inventoryWorkbook: "C:\\KindMeat\\inventory.xlsx",
+        labelFolder: "C:\\KindMeat\\Labels",
+        meatWatchSystemId: "shop2000",
+        openAtLogin: false,
+        outputDirectory: "C:\\KindMeat\\Output",
+      },
+    }
+    const api: KindMeatDesktopApi = {
+      ...createDesktopApi(snapshot),
+      runValidation: vi.fn(async () => ({
+        issue: {
+          changeKind: "content_outside_editable_fields" as const,
+          relativePath: affectedPath,
+        },
+        kind: "blocked" as const,
+        message: "허용된 날짜·이력번호 필드 밖의 라벨 내용이 변경되었습니다.",
+        reason: "unsafe_byte_scope",
+      })),
+    }
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+    await screen.findByRole("heading", { name: "전체 라벨 수정" })
+
+    // When
+    await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
+
+    // Then
+    const alert = await screen.findByRole("alert")
+    expect(within(alert).getByText(affectedPath)).toBeVisible()
+    expect(within(alert).getAllByRole("listitem")).toHaveLength(2)
+  })
+
   test("loads fail-closed settings and explains the minimum required paths", async () => {
     const api = createDesktopApi({
       connection: { kind: "blocked", reason: "unconfigured" },

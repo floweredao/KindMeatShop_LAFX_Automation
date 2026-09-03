@@ -171,6 +171,11 @@ completion history survives navigation, settings saves, new runs, renderer reloa
 An all-excluded run uses the forbidden treatment and `수정된 라벨 없음`, never the green completion
 treatment. Replacement warnings remain visible in the work summary with the affected product and
 exact remaining days instead of requiring the details dialog.
+An unsafe-label block uses the error `InlineAlert` and names the first affected relative path. It
+states whether the protected content, layout/style, image, or file structure differs from the
+immutable original, then presents two adjacent recovery steps: restore an accidental edit from the
+matching original file and retry, or move an intentional approved design change into a newly
+selected original-label folder. The alert must never imply that the program changed the original.
 Only `완료 내역 초기화` removes history metadata after an explicit warning; generated labels,
 archives, mappings, credentials, and settings are never deleted. `현장 이력번호 정정` is a
 secondary workbench action: choosing a loaded label and scanning or entering a number submits intent

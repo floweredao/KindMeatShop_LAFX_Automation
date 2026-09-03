@@ -199,7 +199,11 @@ export async function applyDecisions(
     })
     if (decided.kind === "blocked") {
       await overlay.cleanup()
-      return { kind: "blocked", reason: decided.reason }
+      return {
+        ...(decided.issue === undefined ? {} : { issue: decided.issue }),
+        kind: "blocked",
+        reason: decided.reason,
+      }
     }
     if (decided.kind === "skipped") {
       effectiveHistories.set(relativePath, { kind: "blocked", reason: decided.reason })

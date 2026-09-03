@@ -842,6 +842,18 @@
   min-width: 0;
 }
 
+.inline-alert > svg {
+  flex: 0 0 1.25rem;
+}
+
+.inline-alert:has(.label-safety-issue) {
+  align-items: flex-start;
+}
+
+.inline-alert:has(.label-safety-issue) > svg {
+  margin-top: calc((var(--line-body) - 1.25rem) / 2);
+}
+
 .skipped-labels {
   display: grid;
   gap: var(--space-2);

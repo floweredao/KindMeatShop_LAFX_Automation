@@ -8,7 +8,10 @@ import type {
   ProvenanceReadySession,
   ProvenanceReviewItem,
 } from "./provenance-validation-contract.ts"
-import type { ProvenanceBlockedReason } from "./provenance-validation-observations.ts"
+import type {
+  ProvenanceBlockedReason,
+  ProvenanceSafetyIssue,
+} from "./provenance-validation-observations.ts"
 
 export type DesktopProvenanceInput = {
   readonly appCorrections?: ReadonlyMap<string, string>
@@ -21,7 +24,12 @@ export type DesktopProvenanceInput = {
 }
 
 export type DesktopProvenanceRun =
-  | { readonly kind: "blocked"; readonly message: string; readonly reason: string }
+  | {
+      readonly issue?: ProvenanceSafetyIssue
+      readonly kind: "blocked"
+      readonly message: string
+      readonly reason: string
+    }
   | { readonly items: readonly ProvenanceReviewItem[]; readonly kind: "history_review_required" }
   | { readonly kind: "mapping_required"; readonly mappings: readonly MappingRequired[] }
   | { readonly kind: "ready"; readonly runId: string; readonly session: ProvenanceReadySession }
@@ -29,6 +37,7 @@ export type DesktopProvenanceRun =
 export type ProvenanceRunResult<Result> =
   | {
       readonly evidencePath?: string | null
+      readonly issue?: ProvenanceSafetyIssue
       readonly kind: "blocked"
       readonly message: string
       readonly reason: string
@@ -37,7 +46,28 @@ export type ProvenanceRunResult<Result> =
   | { readonly kind: "mapping_required"; readonly mappings: readonly MappingRequired[] }
   | { readonly kind: "ran"; readonly result: Result }
 
-export function provenanceBlockedMessage(reason: ProvenanceBlockedReason): string {
+export function provenanceBlockedMessage(
+  reason: ProvenanceBlockedReason,
+  issue?: ProvenanceSafetyIssue,
+): string {
+  if (reason === "unsafe_byte_scope" && issue !== undefined) {
+    switch (issue.changeKind) {
+      case "content_outside_editable_fields":
+        return "날짜·이력번호가 아닌 라벨 내용이 변경되었습니다."
+      case "layout_or_style_changed":
+        return "라벨의 글꼴·크기 또는 배치가 변경되었습니다."
+      case "image_changed":
+        return "라벨에 포함된 이미지가 변경되었습니다."
+      case "protected_data_changed":
+        return "프로그램이 수정하지 않는 라벨 데이터가 변경되었습니다."
+      case "structure_changed":
+        return "라벨 파일 구조가 원본과 다릅니다."
+      default: {
+        const unreachable: never = issue.changeKind
+        return unreachable
+      }
+    }
+  }
   switch (reason) {
     case "wrong_root":
       return "기록된 최신 라벨 폴더를 찾을 수 없거나 다른 폴더로 바뀌었습니다. 폴더를 확인하세요."
@@ -97,8 +127,9 @@ export async function openProvenanceRun(
   switch (prepared.kind) {
     case "blocked":
       return {
+        ...(prepared.issue === undefined ? {} : { issue: prepared.issue }),
         kind: "blocked",
-        message: provenanceBlockedMessage(prepared.reason),
+        message: provenanceBlockedMessage(prepared.reason, prepared.issue),
         reason: prepared.reason,
       }
     case "history_review_required":

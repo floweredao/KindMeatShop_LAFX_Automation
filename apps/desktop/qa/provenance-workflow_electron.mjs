@@ -31,6 +31,8 @@ try {
     "action-log.json",
     "blocked-provider-failure.png",
     "blocked-unsafe-rewrite.png",
+    "blocked-unsafe-rewrite-mid.png",
+    "blocked-unsafe-rewrite-narrow.png",
     "cleanup-receipt.json",
     "external-match-auto.png",
     "report.json",
