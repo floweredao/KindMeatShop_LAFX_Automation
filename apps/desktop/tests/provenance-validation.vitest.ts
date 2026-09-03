@@ -19,8 +19,10 @@ import ExcelJS from "exceljs"
 import { afterEach, describe, expect, test } from "vitest"
 import type { RoutedHistoryGateway } from "../../../src/history-provider-routing.ts"
 import type { HistoryNumber } from "../../../src/inventory-table.ts"
+import { editLafxDates } from "../../../src/lafx-copy-editor.ts"
 import { runValidationSession } from "../../../src/validation-session.ts"
 import {
+  makeDateEditableLafxTestFixture,
   makeEditableLafxTestFixture,
   makeEditableLafxWithProductTextFixture,
   makeLafxTestFixture,
@@ -43,6 +45,7 @@ import {
   prepareProvenanceValidation,
 } from "../electron/provenance-validation.ts"
 import { withProvenanceRun } from "../electron/provenance-validation-desktop.ts"
+import { classifyByteAudit } from "../electron/provenance-validation-observations.ts"
 
 const embeddedHistoryNumber = "951089200145"
 const xlsxHistoryNumber = "915047900063"
@@ -208,6 +211,42 @@ afterEach(async () => {
 })
 
 describe("provenance validation coordinator", () => {
+  test("classifies_app_generated_date_only_output_as_editable_without_a_history_field", () => {
+    // Given
+    const original = makeDateEditableLafxTestFixture()
+    const edited = editLafxDates(original, {
+      manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
+      practicalExpiry: Temporal.PlainDate.from("2026-09-07"),
+    })
+    if (!edited.ok) throw new Error(edited.reason)
+
+    // When
+    const verdict = classifyByteAudit(original, edited.bytes)
+
+    // Then
+    expect(verdict).toBe("editable_fields_only")
+  })
+
+  test("accepts_a_pre_ledger_date_only_output_without_an_unsafe_byte_block", async () => {
+    // Given
+    await setup()
+    const original = makeDateEditableLafxTestFixture()
+    await writeFile(originalLabelPath(), original)
+    const edited = editLafxDates(original, {
+      manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
+      practicalExpiry: Temporal.PlainDate.from("2026-09-07"),
+    })
+    if (!edited.ok) throw new Error(edited.reason)
+    const currentRoot = await currentRootWith({ [labelRelativePath]: edited.bytes })
+
+    // When
+    const prepared = await prepareProvenanceValidation(request({ currentRoot }))
+
+    // Then
+    expect(prepared.kind).toBe("ready")
+    if (prepared.kind === "ready") await prepared.cleanup()
+  })
+
   test("resolves_the_xlsx_history_and_registers_the_workspace_on_a_first_run", async () => {
     // Given
     await setup()

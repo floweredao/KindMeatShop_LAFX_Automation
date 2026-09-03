@@ -6,7 +6,9 @@ import type { LabelSourceOverlayError } from "../../../src/label-source-overlay-
 import { labelSpecies } from "../../../src/label-species.ts"
 import { auditLafxBytes } from "../../../src/lafx-byte-audit.ts"
 import {
+  type LafxDateFields,
   type LafxEditableFields,
+  locateLafxDateFields,
   locateLafxEditableFields,
   locateLafxHistoryNumber,
 } from "../../../src/lafx-editable-fields.ts"
@@ -91,11 +93,13 @@ export async function readLabelBytes(absolutePath: string): Promise<Buffer | nul
   return source.ok ? source.bytes : null
 }
 
-function editableContentRanges(fields: LafxEditableFields): ReadonlySet<string> {
+function editableContentRanges(fields: LafxDateFields | LafxEditableFields): ReadonlySet<string> {
   return new Set(
-    [fields.historyNumber, fields.manufacturingDate, fields.practicalExpiry].map(
-      (entity) => `${entity.content.offset}:${entity.content.endOffset}`,
-    ),
+    [
+      fields.manufacturingDate,
+      fields.practicalExpiry,
+      ...("historyNumber" in fields ? [fields.historyNumber] : []),
+    ].map((entity) => `${entity.content.offset}:${entity.content.endOffset}`),
   )
 }
 
@@ -103,8 +107,8 @@ function editableContentRanges(fields: LafxEditableFields): ReadonlySet<string> 
  * Classifies a current label against its immutable original. `auditLafxBytes`
  * already rejects structural drift, heading, layout and JPEG edits by throwing,
  * so a thrown audit is the unsafe verdict rather than an unexpected fault. A
- * surviving audit only counts as editable when every patch lands inside one of
- * the three uniquely located editable content records.
+ * surviving audit only counts as editable when every patch lands inside the
+ * uniquely located date records and the history-number record when one exists.
  */
 export function classifyByteAudit(original: Buffer, candidate: Buffer): ByteAuditVerdict {
   return inspectByteAudit(original, candidate).verdict
@@ -122,8 +126,15 @@ function inspectByteAudit(
   if (original.equals(candidate)) {
     return { verdict: "unchanged" }
   }
-  const originalFields = locateLafxEditableFields(original)
-  if (originalFields === null || locateLafxEditableFields(candidate) === null) {
+  const originalEditableFields = locateLafxEditableFields(original)
+  const candidateEditableFields = locateLafxEditableFields(candidate)
+  const originalFields = originalEditableFields ?? locateLafxDateFields(original)
+  const candidateFields = candidateEditableFields ?? locateLafxDateFields(candidate)
+  if (
+    originalFields === null ||
+    candidateFields === null ||
+    (originalEditableFields === null) !== (candidateEditableFields === null)
+  ) {
     return { changeKind: "structure_changed", verdict: "unsafe" }
   }
   const allowed = editableContentRanges(originalFields)
