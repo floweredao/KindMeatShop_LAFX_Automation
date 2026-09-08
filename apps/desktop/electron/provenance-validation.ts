@@ -76,6 +76,7 @@ async function observeEntry(
   const original = observeLabel({ label, originalBytes, selectedBytes: originalBytes, xlsx })
   return {
     adoption: null,
+    latestPublished: null,
     label,
     observation: observeLabel({ label, originalBytes, selectedBytes, xlsx }),
     original: {
@@ -223,7 +224,11 @@ async function reconcileOverlay(
     }
     entries.push({
       ...observed,
-      adoption: request.ledger.getActiveAdoption(
+      adoption: request.ledger.getLatestAcceptedAdoption(
+        workspace.workspaceId,
+        observed.observation.labelKey,
+      ),
+      latestPublished: request.ledger.getLatestPublishedHistory(
         workspace.workspaceId,
         observed.observation.labelKey,
       ),

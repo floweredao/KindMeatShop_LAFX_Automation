@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { existsSync, readFileSync, watch, writeFileSync } from "node:fs"
+import { existsSync, readFileSync, renameSync, watch, writeFileSync } from "node:fs"
 import path from "node:path"
 import { Temporal } from "@js-temporal/polyfill"
 import { app, ipcMain } from "electron"
@@ -34,6 +34,12 @@ const QaConfigSchema = z.strictObject({
   manufacturingDate: z.iso.date(),
   outputDirectory: z.string().min(1),
   sessionId: z.string().min(1),
+  slaughterPeriods: z
+    .record(
+      z.string().min(1),
+      z.strictObject({ endDate: z.iso.date().nullable(), startDate: z.iso.date() }),
+    )
+    .optional(),
   slaughterStartDate: z.iso.date(),
   stateFile: z.string().min(1),
 })
@@ -73,7 +79,9 @@ function record(event: string, detail: Readonly<Record<string, unknown>> = {}): 
     ...actions(current.actionLogFile),
     { at: new Date().toISOString(), detail, event, sessionId: current.sessionId },
   ] satisfies QaAction[]
-  writeFileSync(current.actionLogFile, `${JSON.stringify(next, null, 2)}\n`, "utf8")
+  const temporaryPath = `${current.actionLogFile}.tmp`
+  writeFileSync(temporaryPath, `${JSON.stringify(next, null, 2)}\n`, "utf8")
+  renameSync(temporaryPath, current.actionLogFile)
 }
 
 function settings(current: QaConfig): DesktopSettings {
@@ -111,14 +119,18 @@ function gateway(current: QaConfig): RoutedHistoryGateway {
   }
   return {
     checkConnections: async () => (current.gatewayMode === "ready" ? { ok: true } : failure),
-    lookupSlaughterPeriod: async (_historyNumber: HistoryNumber) => {
+    lookupSlaughterPeriod: async (historyNumber: HistoryNumber) => {
       await waitForGatewayRelease(current.gatewayReleaseFile)
+      const period = current.slaughterPeriods?.[String(historyNumber)]
       return current.gatewayMode === "ready"
         ? {
             ok: true,
             slaughterPeriod: {
-              endDate: null,
-              startDate: Temporal.PlainDate.from(current.slaughterStartDate),
+              endDate:
+                period?.endDate === undefined || period.endDate === null
+                  ? null
+                  : Temporal.PlainDate.from(period.endDate),
+              startDate: Temporal.PlainDate.from(period?.startDate ?? current.slaughterStartDate),
             },
           }
         : { ok: false, error: { kind: "network_failure" } }

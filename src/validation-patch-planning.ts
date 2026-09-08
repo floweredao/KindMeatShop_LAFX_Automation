@@ -1,4 +1,4 @@
-import type { Temporal } from "@js-temporal/polyfill"
+import { Temporal } from "@js-temporal/polyfill"
 import { validateEmbeddedHistories } from "./embedded-history-validation.ts"
 import { classifyExpiry, type ExpiryPolicy } from "./expiry-policy.ts"
 import type { RoutedHistoryGateway } from "./history-provider-routing.ts"
@@ -150,7 +150,11 @@ export async function createValidationPatchPlan(
       policy: policyFor(item.label, coldPaths),
       slaughterStartDate: slaughterPeriod.startDate,
     })
-    if (decision.rejectionReason === "manufacturing_before_slaughter") {
+    if (
+      decision.rejectionReason === "manufacturing_before_slaughter" ||
+      (slaughterPeriod.endDate !== null &&
+        Temporal.PlainDate.compare(input.manufacturingDate, slaughterPeriod.endDate) < 0)
+    ) {
       failedFiles.push({
         reason: "manufacturing_before_slaughter",
         relativePath: item.label.relativePath,

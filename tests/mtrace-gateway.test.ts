@@ -85,6 +85,7 @@ describe("Mtrace authenticated OpenAPI gateway", () => {
     expect(result.ok).toBe(true)
     if (result.ok) {
       expect(result.slaughterPeriod.startDate.toString()).toBe("2017-09-01")
+      expect(result.slaughterPeriod.endDate?.toString()).toBe("2017-09-20")
     }
   })
 

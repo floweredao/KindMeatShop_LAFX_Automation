@@ -69,6 +69,10 @@ export function provenanceBlockedMessage(
     }
   }
   switch (reason) {
+    case "adoption_scope_changed":
+      return "DB에 기록된 최신 이력의 상품 또는 라벨 구조가 현재 자료와 다릅니다. 연결 정보를 확인하세요."
+    case "ambiguous_slaughter_dates":
+      return "서로 다른 이력번호의 도축일이 같거나 도축기간이 겹쳐 최신 이력을 선택할 수 없습니다. DB·XLSX·라벨 정보를 확인하세요."
     case "wrong_root":
       return "기록된 최신 라벨 폴더를 찾을 수 없거나 다른 폴더로 바뀌었습니다. 폴더를 확인하세요."
     case "membership_mismatch":

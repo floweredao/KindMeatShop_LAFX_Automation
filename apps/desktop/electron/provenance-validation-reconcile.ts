@@ -1,7 +1,9 @@
 import type { LabelFile } from "../../../src/label-inventory.ts"
+import type { SlaughterPeriod } from "../../../src/meatwatch-gateway.ts"
 import { reconcileProvenance } from "../../../src/provenance-reconciliation.ts"
 import type { EffectiveHistoryDecision } from "../../../src/validation-plan.ts"
 import type { LedgerAdoption, LedgerObservation } from "./provenance-ledger.ts"
+import type { LedgerHistoryCandidate } from "./provenance-ledger-contracts.ts"
 import type { ProvenanceReviewItem } from "./provenance-validation-contract.ts"
 import type {
   LabelObservation,
@@ -14,6 +16,7 @@ type ResolvedHistoryDecision = Extract<EffectiveHistoryDecision, { readonly kind
 
 export type LabelEntry = {
   readonly adoption: LedgerAdoption | null
+  readonly latestPublished: LedgerHistoryCandidate | null
   readonly label: LabelFile
   readonly observation: LabelObservation
   readonly original: {
@@ -30,6 +33,7 @@ export type DecisionContext = {
   readonly correction: string | null
   readonly entry: LabelEntry
   readonly providerVerification: "invalid" | "unavailable" | "verified"
+  readonly periods: ReadonlyMap<string, SlaughterPeriod>
   readonly workspace: { readonly rootIdentity: string; readonly workspaceId: string }
 }
 
@@ -67,6 +71,8 @@ const EFFECTIVE_SOURCE = {
 /** Record-level verdicts stay per label so one bad number cannot fail the batch. */
 function runLevelBlock(
   reason:
+    | "adoption_scope_changed"
+    | "ambiguous_slaughter_dates"
     | "ambiguous_product_identity"
     | "inconsistent_byte_audit"
     | "membership_mismatch"
@@ -88,22 +94,6 @@ function runLevelBlock(
   }
 }
 
-/**
- * An app-recorded correction stays in force while the label is byte-identical
- * to its original, so a run that failed to publish does not prompt again.
- */
-function standingCorrection(context: DecisionContext): string | null {
-  if (context.correction !== null) {
-    return context.correction
-  }
-  const adoption = context.entry.adoption
-  return adoption !== null &&
-    adoption.source === "app_recorded" &&
-    context.entry.observation.byteAudit === "unchanged"
-    ? adoption.adoptedHistoryNumber
-    : null
-}
-
 export function decideLabel(context: DecisionContext): LabelDecision {
   const { entry } = context
   const observation = entry.observation
@@ -118,7 +108,7 @@ export function decideLabel(context: DecisionContext): LabelDecision {
     }
   }
   const adoption = entry.adoption
-  const correction = standingCorrection(context)
+  const correction = context.correction
   // Without a committed baseline the immutable original is the reference, so an
   // edit that only exists in the current root is still recognised as external.
   const baseline =
@@ -153,7 +143,12 @@ export function decideLabel(context: DecisionContext): LabelDecision {
           },
     appCorrection: correction === null ? null : { historyNumber: correction },
     baseline,
-    byteAudit: observation.byteAudit,
+    // The byte audit compares against the immutable original, not the last output.
+    byteAudit:
+      observation.byteAudit === "unchanged" && baseline.contentSha256 !== observation.contentSha256
+        ? "editable_fields_only"
+        : observation.byteAudit,
+    latestPublished: entry.latestPublished,
     current: {
       contentSha256: observation.contentSha256,
       historyNumber: observation.historyNumber,
@@ -164,6 +159,15 @@ export function decideLabel(context: DecisionContext): LabelDecision {
     },
     productIdentity: context.ambiguous ? "ambiguous" : "unambiguous",
     providerVerification: context.providerVerification,
+    slaughterPeriods: Object.fromEntries(
+      [...context.periods].map(([history, period]) => [
+        history,
+        {
+          startDate: period.startDate.toString(),
+          endDate: period.endDate?.toString() ?? null,
+        },
+      ]),
+    ),
     sourceConsistency: "stable",
     workspace: {
       kind: "trusted",

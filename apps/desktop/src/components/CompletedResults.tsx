@@ -115,7 +115,7 @@ export function CompletedResults({ result }: CompletedResultsProps) {
             <dd>{result.modifiedFiles.length}</dd>
           </div>
           <div>
-            <dt>앱 정정·직원 확인 반영</dt>
+            <dt>DB 기준·정정 반영</dt>
             <dd>{adoptionCount}</dd>
           </div>
           <div>

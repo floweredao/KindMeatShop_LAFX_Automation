@@ -1,17 +1,7 @@
 // @vitest-environment node
 
 import { createHash, randomUUID } from "node:crypto"
-import {
-  access,
-  lstat,
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  realpath,
-  rm,
-  writeFile,
-} from "node:fs/promises"
+import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Temporal } from "@js-temporal/polyfill"
@@ -61,18 +51,20 @@ let userData: string | undefined
 let ledger: ProvenanceLedger | undefined
 
 function routedGateway(): RoutedHistoryGateway {
-  const registered = new Set([
-    embeddedHistoryNumber,
-    xlsxHistoryNumber,
-    externalHistoryNumber,
-    thirdHistoryNumber,
+  const dates = new Map([
+    [embeddedHistoryNumber, slaughterStart.subtract({ days: 2 })],
+    [xlsxHistoryNumber, slaughterStart],
+    [externalHistoryNumber, slaughterStart.add({ days: 1 })],
+    [thirdHistoryNumber, slaughterStart.add({ days: 2 })],
   ])
   return {
     checkConnections: async () => ({ ok: true }),
-    lookupSlaughterPeriod: async (historyNumber: HistoryNumber) =>
-      registered.has(String(historyNumber))
-        ? { ok: true, slaughterPeriod: { endDate: null, startDate: slaughterStart } }
-        : { ok: false, error: { kind: "unknown_record" } },
+    lookupSlaughterPeriod: async (historyNumber: HistoryNumber) => {
+      const startDate = dates.get(String(historyNumber))
+      return startDate === undefined
+        ? { ok: false, error: { kind: "unknown_record" } }
+        : { ok: true, slaughterPeriod: { endDate: null, startDate } }
+    },
   }
 }
 
@@ -454,10 +446,12 @@ describe("provenance validation coordinator", () => {
       request({ appCorrections: new Map([[labelRelativePath, thirdHistoryNumber]]) }),
     )
     if (first.kind !== "ready") throw new Error(first.kind)
+    const firstPath = await publishPrepared(first, "app-correction")
+    await first.settle({ currentPath: firstPath, kind: "published" })
     await first.cleanup()
 
     // When
-    const second = await prepareProvenanceValidation(request())
+    const second = await prepareProvenanceValidation(request({ currentRoot: firstPath }))
 
     // Then
     expect(second.kind).toBe("ready")
@@ -486,8 +480,10 @@ describe("provenance validation coordinator", () => {
     expect(prepared.effectiveHistories.get(labelRelativePath)).toEqual({
       historyNumber: xlsxHistoryNumber,
       kind: "resolved",
-      source: "external",
+      source: "xlsx",
     })
+    const currentPath = await publishPrepared(prepared, "matching-current")
+    await prepared.settle({ currentPath, kind: "published" })
     expect(
       activeLedger().getActiveAdoption(
         prepared.workspaceId,
@@ -497,7 +493,7 @@ describe("provenance validation coordinator", () => {
     await prepared.cleanup()
   })
 
-  test("requires_review_once_for_an_external_edit_that_contradicts_the_xlsx", async () => {
+  test("selects_a_strictly_newer_external_edit_without_review", async () => {
     // Given
     await setup()
     const before = await sha256Of(originalLabelPath())
@@ -509,14 +505,11 @@ describe("provenance validation coordinator", () => {
     const prepared = await prepareProvenanceValidation(request({ currentRoot }))
 
     // Then
-    expect(prepared.kind).toBe("history_review_required")
-    if (prepared.kind !== "history_review_required") return
-    expect(prepared.items).toHaveLength(1)
-    expect(prepared.items[0]?.relativePath).toBe(labelRelativePath)
-    expect(prepared.items[0]?.reason).toBe("novel_external_conflict")
-    expect(prepared.items[0]?.candidateHistories).toEqual({
-      current: externalHistoryNumber,
-      xlsx: xlsxHistoryNumber,
+    expect(prepared.kind).toBe("ready")
+    if (prepared.kind !== "ready") return
+    expect(prepared.effectiveHistories.get(labelRelativePath)).toMatchObject({
+      historyNumber: externalHistoryNumber,
+      source: "external",
     })
     expect(await sha256Of(originalLabelPath())).toBe(before)
     await prepared.cleanup()
@@ -530,17 +523,15 @@ describe("provenance validation coordinator", () => {
       [labelRelativePath]: makeEditableLafxTestFixture(externalHistoryNumber),
     })
     const first = await prepareProvenanceValidation(request({ currentRoot }))
-    if (first.kind !== "history_review_required") throw new Error(first.kind)
-    const token = first.items[0]?.token
-    if (token === undefined) throw new Error("Missing review token")
+    if (first.kind !== "ready") throw new Error(first.kind)
+    const publishedPath = await publishPrepared(first, "reuse-adopted")
+    await first.settle({ currentPath: publishedPath, kind: "published" })
     await first.cleanup()
 
     // When
-    const acceptance = await acceptProvenanceReview(request({ currentRoot }), token, "current")
-    const second = await prepareProvenanceValidation(request({ currentRoot }))
+    const second = await prepareProvenanceValidation(request({ currentRoot: publishedPath }))
 
     // Then
-    expect(acceptance).toEqual({ kind: "accepted" })
     expect(second.kind).toBe("ready")
     if (second.kind !== "ready") return
     expect(second.effectiveHistories.get(labelRelativePath)).toEqual({
@@ -551,41 +542,43 @@ describe("provenance validation coordinator", () => {
     await second.cleanup()
   })
 
-  test("rejects_acceptance_when_the_source_changed_during_review", async () => {
+  test("rejects_prepared_sources_when_current_changes_before_publication", async () => {
     // Given
     await setup()
     const currentRoot = await currentRootWith({
       [labelRelativePath]: makeEditableLafxTestFixture(externalHistoryNumber),
     })
     const review = await prepareProvenanceValidation(request({ currentRoot }))
-    if (review.kind !== "history_review_required") throw new Error(review.kind)
+    if (review.kind !== "ready") throw new Error(review.kind)
 
     // When
     await writeFile(
       join(currentRoot, ...labelRelativePath.split("/")),
       makeEditableLafxTestFixture(thirdHistoryNumber),
     )
-    const acceptance = await review.accept(labelRelativePath, "current")
+    const acceptance = await review.verifySources()
 
     // Then
-    expect(acceptance).toEqual({ kind: "rejected", reason: "source_changed" })
+    expect(acceptance).toEqual({ ok: false, source: "current" })
+    await review.settle({ kind: "failed" })
     await review.cleanup()
   })
 
-  test("absorbs_the_adoption_when_the_xlsx_catches_up_to_the_adopted_history", async () => {
+  test("retains_the_adoption_when_the_xlsx_catches_up_to_the_adopted_history", async () => {
     // Given
     await setup()
     const currentRoot = await currentRootWith({
       [labelRelativePath]: makeEditableLafxTestFixture(externalHistoryNumber),
     })
     const first = await prepareProvenanceValidation(request({ currentRoot }))
-    if (first.kind !== "history_review_required") throw new Error(first.kind)
-    await first.accept(labelRelativePath, "current")
+    if (first.kind !== "ready") throw new Error(first.kind)
+    const firstPath = await publishPrepared(first, "adopt-current")
+    await first.settle({ currentPath: firstPath, kind: "published" })
     await first.cleanup()
     await rewriteInventory(externalHistoryNumber)
 
     // When
-    const second = await prepareProvenanceValidation(request({ currentRoot }))
+    const second = await prepareProvenanceValidation(request({ currentRoot: firstPath }))
 
     // Then
     expect(second.kind).toBe("ready")
@@ -593,30 +586,34 @@ describe("provenance validation coordinator", () => {
     expect(second.effectiveHistories.get(labelRelativePath)).toEqual({
       historyNumber: externalHistoryNumber,
       kind: "resolved",
-      source: "xlsx",
+      source: "adoption",
     })
     await second.cleanup()
   })
 
-  test("reviews_once_more_when_the_xlsx_moves_to_a_third_history", async () => {
+  test("selects_a_newer_third_xlsx_over_the_db_candidate", async () => {
     // Given
     await setup()
     const currentRoot = await currentRootWith({
       [labelRelativePath]: makeEditableLafxTestFixture(externalHistoryNumber),
     })
     const first = await prepareProvenanceValidation(request({ currentRoot }))
-    if (first.kind !== "history_review_required") throw new Error(first.kind)
-    await first.accept(labelRelativePath, "current")
+    if (first.kind !== "ready") throw new Error(first.kind)
+    const firstPath = await publishPrepared(first, "adopt-current")
+    await first.settle({ currentPath: firstPath, kind: "published" })
     await first.cleanup()
     await rewriteInventory(thirdHistoryNumber)
 
     // When
-    const second = await prepareProvenanceValidation(request({ currentRoot }))
+    const second = await prepareProvenanceValidation(request({ currentRoot: firstPath }))
 
     // Then
-    expect(second.kind).toBe("history_review_required")
-    if (second.kind !== "history_review_required") return
-    expect(second.items[0]?.reason).toBe("xlsx_mapping_changed")
+    expect(second.kind).toBe("ready")
+    if (second.kind !== "ready") return
+    expect(second.effectiveHistories.get(labelRelativePath)).toMatchObject({
+      historyNumber: thirdHistoryNumber,
+      source: "xlsx",
+    })
     await second.cleanup()
   })
 
@@ -701,10 +698,12 @@ describe("provenance validation coordinator", () => {
     expect(second.effectiveHistories.get(labelRelativePath)).toEqual({
       historyNumber: xlsxHistoryNumber,
       kind: "resolved",
-      source: "xlsx",
+      source: "adoption",
     })
     const labelKey = createHash("sha256").update(labelRelativePath).digest("hex").slice(0, 32)
-    expect(activeLedger().getActiveAdoption(second.workspaceId, labelKey)).toBeNull()
+    expect(
+      activeLedger().getActiveAdoption(second.workspaceId, labelKey)?.adoptedHistoryNumber,
+    ).toBe(xlsxHistoryNumber)
     await second.cleanup()
   })
 
@@ -809,7 +808,7 @@ describe("provenance validation coordinator", () => {
     expect(resumed.effectiveHistories.get(labelRelativePath)).toEqual({
       historyNumber: xlsxHistoryNumber,
       kind: "resolved",
-      source: "xlsx",
+      source: "adoption",
     })
     await resumed.cleanup()
     expect(activeLedger().getPreviousBackupRecovery(resumed.workspaceId)).toMatchObject({
@@ -866,7 +865,7 @@ describe("provenance validation coordinator", () => {
     expect(await readdir(active.outputDirectory).catch(() => [])).toEqual([])
   })
 
-  test("backs_up_a_new_adoption_before_a_failed_publication", async () => {
+  test("does_not_adopt_a_candidate_when_publication_fails", async () => {
     // Given
     await setup()
     const currentRoot = await currentRootWith({
@@ -881,29 +880,27 @@ describe("provenance validation coordinator", () => {
     // Then
     expect(settlement).toEqual({ kind: "failed" })
     expect(
-      await access(provenanceBackupPath(join(userData ?? "", "label-provenance.sqlite3"))),
-    ).toBeUndefined()
-    expect(
       activeLedger().getActiveAdoption(
         prepared.workspaceId,
         createHash("sha256").update(labelRelativePath).digest("hex").slice(0, 32),
       )?.adoptedHistoryNumber,
-    ).toBe(xlsxHistoryNumber)
+    ).toBeUndefined()
     await prepared.cleanup()
   })
 
-  test("defers_xlsx_catch_up_absorption_until_a_verified_publication", async () => {
+  test("xlsx_catch_up_never_absorbs_db_protection_even_after_publication", async () => {
     // Given
     await setup()
     const currentRoot = await currentRootWith({
       [labelRelativePath]: makeEditableLafxTestFixture(externalHistoryNumber),
     })
     const review = await prepareProvenanceValidation(request({ currentRoot }))
-    if (review.kind !== "history_review_required") throw new Error(review.kind)
-    await review.accept(labelRelativePath, "current")
+    if (review.kind !== "ready") throw new Error(review.kind)
+    const firstPath = await publishPrepared(review, "before-catchup")
+    await review.settle({ currentPath: firstPath, kind: "published" })
     await review.cleanup()
     await rewriteInventory(externalHistoryNumber)
-    const catchUp = await prepareProvenanceValidation(request({ currentRoot }))
+    const catchUp = await prepareProvenanceValidation(request({ currentRoot: firstPath }))
     if (catchUp.kind !== "ready") throw new Error(catchUp.kind)
     const labelKey = createHash("sha256").update(labelRelativePath).digest("hex").slice(0, 32)
     const adoption = activeLedger().getActiveAdoption(catchUp.workspaceId, labelKey)
@@ -912,44 +909,47 @@ describe("provenance validation coordinator", () => {
     // When
     await catchUp.settle({ kind: "failed" })
     await catchUp.cleanup()
-    const retry = await prepareProvenanceValidation(request({ currentRoot }))
+    const retry = await prepareProvenanceValidation(request({ currentRoot: firstPath }))
     if (retry.kind !== "ready") throw new Error(retry.kind)
     const currentPath = await publishPrepared(retry, "absorb-after-publish")
     const settlement = await retry.settle({ currentPath, kind: "published" })
 
     // Then
-    expect(activeLedger().getAdoption(adoption.id)?.status).toBe("absorbed")
+    expect(activeLedger().getAdoption(adoption.id)?.status).toBe("active")
     expect(settlement.kind).toBe("committed")
     await retry.cleanup()
   })
 
-  test("reuses_an_exact_hash_xlsx_review_choice_on_a_second_call", async () => {
+  test("rejects_a_legacy_xlsx_review_choice_instead_of_regressing", async () => {
     // Given
     await setup()
     const currentRoot = await currentRootWith({
       [labelRelativePath]: makeEditableLafxTestFixture(externalHistoryNumber),
     })
     const firstRequest = request({ currentRoot })
-    const review = await prepareProvenanceValidation(firstRequest)
-    if (review.kind !== "history_review_required") throw new Error(review.kind)
-    const token = review.items[0]?.token
-    if (token === undefined) throw new Error("Missing review token")
-    await review.cleanup()
+    const prepared = await prepareProvenanceValidation(firstRequest)
+    if (prepared.kind !== "ready") throw new Error(prepared.kind)
+    const token = {
+      candidateHistories: { current: externalHistoryNumber, xlsx: xlsxHistoryNumber },
+      currentContentSha256: await sha256Of(join(currentRoot, labelRelativePath)),
+      productMappingKey: "legacy-product",
+      reason: "novel_external_conflict" as const,
+      relativePath: labelRelativePath,
+      workspaceId: prepared.workspaceId,
+    }
+    await prepared.cleanup()
 
-    // When
+    // When: a serialized v1 review cannot override the new latest-date decision
     const acceptance = await acceptProvenanceReview(request({ currentRoot }), token, "xlsx")
-    const repeated = await prepareProvenanceValidation(request({ currentRoot }))
 
     // Then
-    expect(acceptance).toEqual({ kind: "accepted" })
-    expect(repeated.kind).toBe("ready")
-    if (repeated.kind !== "ready") return
-    expect(repeated.effectiveHistories.get(labelRelativePath)).toEqual({
-      historyNumber: xlsxHistoryNumber,
-      kind: "resolved",
-      source: "adoption",
-    })
-    await repeated.cleanup()
+    expect(acceptance).toEqual({ kind: "rejected", reason: "source_changed" })
+    expect(
+      activeLedger().getActiveAdoption(
+        prepared.workspaceId,
+        createHash("sha256").update(labelRelativePath).digest("hex").slice(0, 32),
+      ),
+    ).toBeNull()
   })
 
   test("returns_recovery_required_instead_of_completed_when_settlement_cannot_commit", async () => {

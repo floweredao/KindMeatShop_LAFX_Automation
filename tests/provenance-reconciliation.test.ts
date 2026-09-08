@@ -31,6 +31,14 @@ function facts(
     },
     productIdentity: "unambiguous",
     providerVerification: "verified",
+    latestPublished: null,
+    slaughterPeriods: {
+      "803003009023": { startDate: "2026-08-20", endDate: null },
+      "915047900063": { startDate: "2026-08-25", endDate: null },
+      "912009700435": { startDate: "2026-08-29", endDate: null },
+      "951089200145": { startDate: "2026-08-30", endDate: null },
+      "112345678901": { startDate: "2026-08-31", endDate: null },
+    },
     sourceConsistency: "stable",
     workspace: {
       kind: "trusted",
@@ -76,7 +84,7 @@ describe("provenance reconciliation happy paths", () => {
       effectiveHistoryNumber: "915047900063",
       effectiveSource: "xlsx",
       kind: "resolved",
-      transition: "none",
+      transition: "create",
     })
   })
 
@@ -87,14 +95,14 @@ describe("provenance reconciliation happy paths", () => {
     // When: provenance is reconciled
     const result = reconcileProvenance(input)
 
-    // Then: XLSX wins without creating an adoption and exact hashes are retained
+    // Then: newer XLSX creates an adoption and exact hashes are retained
     expect(result).toEqual({
       baselineContentSha256: sha("1"),
       currentContentSha256: sha("1"),
       effectiveHistoryNumber: "915047900063",
       effectiveSource: "xlsx",
       kind: "resolved",
-      transition: "none",
+      transition: "create",
     })
   })
 
@@ -133,13 +141,13 @@ describe("provenance reconciliation happy paths", () => {
     // Then: it is adopted automatically without review
     expect(result).toMatchObject({
       effectiveHistoryNumber: "915047900063",
-      effectiveSource: "external_edit",
+      effectiveSource: "xlsx",
       kind: "resolved",
       transition: "create",
     })
   })
 
-  test("xlsx_catch_up_absorbs", () => {
+  test("xlsx_catch_up_retains_the_db_candidate", () => {
     // Given: XLSX has caught up to the accepted field adoption
     const input = facts({
       activeAdoption,
@@ -155,12 +163,12 @@ describe("provenance reconciliation happy paths", () => {
     // When: provenance is reconciled
     const result = reconcileProvenance(input)
 
-    // Then: XLSX becomes effective and absorbs the adoption
+    // Then: DB protection stays active even when every source agrees
     expect(result).toMatchObject({
       effectiveHistoryNumber: "912009700435",
-      effectiveSource: "xlsx",
+      effectiveSource: "active_adoption",
       kind: "resolved",
-      transition: "absorb",
+      transition: "none",
     })
   })
 
@@ -197,13 +205,99 @@ describe("provenance reconciliation happy paths", () => {
       effectiveHistoryNumber: "803003009023",
       effectiveSource: "embedded",
       kind: "resolved",
-      transition: "none",
+      transition: "create",
     })
   })
 })
 
 describe("provenance reconciliation adversarial paths", () => {
-  test("novel_conflict_requires_review_once", () => {
+  test.each([
+    ["equal", "2026-08-25", null, "blocked"],
+    ["overlap", "2026-08-24", "2026-08-29", "blocked"],
+    ["touching", "2026-08-20", "2026-08-25", "blocked"],
+    ["strictly older", "2026-08-20", "2026-08-24", "resolved"],
+  ] as const)(
+    "%s_periods_require_a_strictly_newer_candidate",
+    (_name, startDate, endDate, kind) => {
+      // Given
+      const input = facts({
+        slaughterPeriods: {
+          "803003009023": { startDate, endDate },
+          "915047900063": { startDate: "2026-08-25", endDate: null },
+        },
+      })
+      // When
+      const result = reconcileProvenance(input)
+      // Then
+      expect(result).toMatchObject(
+        kind === "blocked"
+          ? { kind, reason: "ambiguous_slaughter_dates" }
+          : { kind, effectiveHistoryNumber: "915047900063" },
+      )
+    },
+  )
+
+  test("an_active_db_candidate_does_not_break_a_date_tie", () => {
+    // Given
+    const input = facts({
+      activeAdoption,
+      slaughterPeriods: {
+        ...facts().slaughterPeriods,
+        "912009700435": { startDate: "2026-08-25", endDate: null },
+      },
+    })
+    // When
+    const result = reconcileProvenance(input)
+    // Then
+    expect(result).toMatchObject({ kind: "blocked", reason: "ambiguous_slaughter_dates" })
+  })
+
+  test("missing_or_reversed_period_evidence_is_unavailable", () => {
+    // Given
+    const inputs = [
+      facts({ slaughterPeriods: {} }),
+      facts({
+        slaughterPeriods: {
+          ...facts().slaughterPeriods,
+          "803003009023": { startDate: "2026-08-30", endDate: "2026-08-20" },
+        },
+      }),
+    ]
+    // When
+    const results = inputs.map(reconcileProvenance)
+    // Then
+    for (const result of results)
+      expect(result).toMatchObject({ kind: "blocked", reason: "provider_unavailable" })
+  })
+
+  test("newer_correction_cannot_bypass_the_db_product_scope", () => {
+    // Given
+    const input = facts({
+      activeAdoption: { ...activeAdoption, productMappingKey: "beef:rib" },
+      appCorrection: { historyNumber: "951089200145" },
+    })
+    // When
+    const result = reconcileProvenance(input)
+    // Then
+    expect(result).toMatchObject({ kind: "blocked", reason: "adoption_scope_changed" })
+  })
+
+  test("a_legacy_published_candidate_must_match_product_and_structure", () => {
+    // Given
+    const input = facts({
+      latestPublished: {
+        historyNumber: "912009700435",
+        productMappingKey: "beef:loin",
+        structuralFingerprint: "another-structure",
+      },
+    })
+    // When
+    const result = reconcileProvenance(input)
+    // Then
+    expect(result).toMatchObject({ kind: "blocked", reason: "adoption_scope_changed" })
+  })
+
+  test("newer_external_history_resolves_without_review", () => {
     const result = reconcileProvenance(
       facts({ byteAudit: "editable_fields_only", current: editedCurrent("912009700435") }),
     )
@@ -211,14 +305,10 @@ describe("provenance reconciliation adversarial paths", () => {
     expect(result).toEqual({
       baselineContentSha256: sha("1"),
       currentContentSha256: sha("2"),
-      candidateHistories: {
-        current: "912009700435",
-        xlsx: "915047900063",
-      },
-      kind: "review_required",
-      productMappingKey: "beef:loin",
-      reason: "novel_external_conflict",
-      transition: "review_required",
+      effectiveHistoryNumber: "912009700435",
+      effectiveSource: "external_edit",
+      kind: "resolved",
+      transition: "create",
     })
   })
 
@@ -239,7 +329,7 @@ describe("provenance reconciliation adversarial paths", () => {
     })
   })
 
-  test("exact_field_hash_reuses_an_adjudicated_xlsx_choice", () => {
+  test("exact_field_hash_cannot_preserve_an_older_xlsx_choice", () => {
     // Given
     const xlsxChoice = {
       ...activeAdoption,
@@ -257,14 +347,14 @@ describe("provenance reconciliation adversarial paths", () => {
 
     // Then
     expect(result).toMatchObject({
-      effectiveHistoryNumber: "915047900063",
-      effectiveSource: "active_adoption",
+      effectiveHistoryNumber: "912009700435",
+      effectiveSource: "external_edit",
       kind: "resolved",
-      transition: "none",
+      transition: "supersede",
     })
   })
 
-  test("changed_field_hash_reopens_an_adjudicated_xlsx_choice", () => {
+  test("changed_field_hash_still_uses_strictly_newer_current", () => {
     // Given
     const xlsxChoice = {
       ...activeAdoption,
@@ -282,12 +372,13 @@ describe("provenance reconciliation adversarial paths", () => {
 
     // Then
     expect(result).toMatchObject({
-      kind: "review_required",
-      reason: "novel_external_conflict",
+      effectiveHistoryNumber: "912009700435",
+      kind: "resolved",
+      transition: "supersede",
     })
   })
 
-  test("third_xlsx_value_reopens_an_adjudicated_xlsx_choice", () => {
+  test("newer_third_xlsx_supersedes_an_older_xlsx_adoption", () => {
     // Given
     const xlsxChoice = {
       ...activeAdoption,
@@ -310,12 +401,14 @@ describe("provenance reconciliation adversarial paths", () => {
 
     // Then
     expect(result).toMatchObject({
-      kind: "review_required",
-      reason: "xlsx_mapping_changed",
+      effectiveHistoryNumber: "112345678901",
+      effectiveSource: "xlsx",
+      kind: "resolved",
+      transition: "supersede",
     })
   })
 
-  test("third_xlsx_value_requires_review_once", () => {
+  test("newer_third_xlsx_supersedes_a_current_adoption", () => {
     const result = reconcileProvenance(
       facts({
         activeAdoption,
@@ -332,18 +425,14 @@ describe("provenance reconciliation adversarial paths", () => {
     expect(result).toEqual({
       baselineContentSha256: sha("1"),
       currentContentSha256: sha("2"),
-      candidateHistories: {
-        current: "912009700435",
-        xlsx: "112345678901",
-      },
-      kind: "review_required",
-      productMappingKey: "beef:loin",
-      reason: "xlsx_mapping_changed",
-      transition: "review_required",
+      effectiveHistoryNumber: "112345678901",
+      effectiveSource: "xlsx",
+      kind: "resolved",
+      transition: "supersede",
     })
   })
 
-  test("active_adoption_scope_change_requires_review", () => {
+  test("active_adoption_scope_change_blocks_selection", () => {
     const result = reconcileProvenance(
       facts({
         activeAdoption,
@@ -361,9 +450,8 @@ describe("provenance reconciliation adversarial paths", () => {
     )
 
     expect(result).toMatchObject({
-      kind: "review_required",
+      kind: "blocked",
       reason: "adoption_scope_changed",
-      transition: "review_required",
     })
   })
 

@@ -179,13 +179,17 @@ selected original-label folder. The alert must never imply that the program chan
 Only `완료 내역 초기화` removes history metadata after an explicit warning; generated labels,
 archives, mappings, credentials, and settings are never deleted. `현장 이력번호 정정` is a
 secondary workbench action: choosing a loaded label and scanning or entering a number submits intent
-immediately into one validation request without a second confirmation. Provenance conflicts appear
-in one consolidated review dialog; every row defaults to XLSX when available, otherwise the current
-label value, and one footer action submits the complete decision batch before exactly one rerun.
+immediately into one validation request without a second confirmation. The entered number is a
+candidate, not an unconditional override: the routed API's slaughter period must be strictly later
+than every competing period. Equal or overlapping latest periods block with an explanatory alert;
+no default XLSX recommendation resolves this ambiguity. Persisted DB choices are labeled
+`DB 기준·정정 반영` in counts and `DB 기준·정정 번호` in details.
 
-Every label attempts XLSX matching first. Zero candidates or a selected row with blank history uses
-the embedded LAFX history. Multiple product identities open a category/product/origin selection
-dialog; the persisted binding stores identity only and always reads the newest XLSX history.
+Every label attempts XLSX matching first. The matched XLSX history, embedded current history,
+persisted per-label DB history and app correction are date-verified candidates. A missing/blank XLSX
+history does not discard the remaining candidates. Multiple product identities open a
+category/product/origin selection dialog; the persisted binding stores identity and every run reads
+the current XLSX candidate without assuming that source is the newest slaughter.
 Candidates are grouped as bordered options with aligned category, product, and origin fields plus
 a single explicit selection action.
 `냉장/앞다리살` is pork, while non-cold `호주 앞다리살` is the approved imported-beef alias.

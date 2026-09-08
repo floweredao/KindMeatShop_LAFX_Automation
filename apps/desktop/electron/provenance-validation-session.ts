@@ -9,7 +9,7 @@ import { locateLafxHistoryNumber } from "../../../src/lafx-editable-fields.ts"
 import type { OutputPhaseObserver } from "../../../src/patched-label-output-contract.ts"
 import type { SourceSnapshotVerification } from "../../../src/source-integrity.ts"
 import type { ProvenanceLedger } from "./provenance-ledger.ts"
-import type { LedgerObservationInput } from "./provenance-ledger-contracts.ts"
+import type { LedgerAdoptionInput, LedgerObservationInput } from "./provenance-ledger-contracts.ts"
 import { labelKeyFor, readLabelBytes } from "./provenance-validation-observations.ts"
 import { overlayRoot } from "./provenance-validation-workspace.ts"
 
@@ -41,6 +41,7 @@ export type ProvenanceSessionContext = {
   readonly absorptionAdoptionIds: readonly string[]
   readonly ledger: ProvenanceLedger
   readonly overlay: LabelSourceOverlay
+  readonly pendingAdoptions: readonly LedgerAdoptionInput[]
   readonly runId: string
   readonly workspaceId: string
 }
@@ -161,9 +162,21 @@ async function commitPublishedRun(
   }
   const published = await overlayRoot(currentPath)
   if (published === null) return { kind: "recovery_required", reason: "output_missing" }
+  const actuals = new Map(
+    context.ledger
+      .getRunObservations(context.runId)
+      .filter((observation) => observation.role === "output_actual")
+      .map((observation) => [observation.labelKey, observation]),
+  )
   try {
     context.ledger.commitPublishedRun({
       absorptionAdoptionIds: context.absorptionAdoptionIds,
+      adoptions: context.pendingAdoptions.flatMap((adoption) => {
+        const actual = actuals.get(adoption.labelKey)
+        return actual?.historyNumber === adoption.adoptedHistoryNumber
+          ? [{ ...adoption, fieldSha256: actual.contentSha256 }]
+          : []
+      }),
       currentRoot: published.rootPath,
       currentRootIdentity: published.rootIdentity,
       fieldCurrentObservations: output.fieldCurrentObservations,

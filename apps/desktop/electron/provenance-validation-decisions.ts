@@ -9,6 +9,7 @@ import type { SlaughterPeriod } from "../../../src/meatwatch-gateway.ts"
 import type { StandardLabelMatches } from "../../../src/validation-data.ts"
 import type { EffectiveHistoryDecision } from "../../../src/validation-plan.ts"
 import type { ProvenanceLedger } from "./provenance-ledger.ts"
+import type { LedgerAdoptionInput } from "./provenance-ledger-contracts.ts"
 import type {
   ProvenanceReviewItem,
   ProvenanceValidationRequest,
@@ -42,6 +43,7 @@ export function candidateHistories(
         entry.observation.historyNumber,
         entry.xlsx.kind === "selected" ? entry.xlsx.historyNumber : null,
         entry.adoption?.adoptedHistoryNumber ?? null,
+        entry.latestPublished?.historyNumber ?? null,
         correction,
       ].filter((value): value is string => value !== null),
     ),
@@ -83,7 +85,7 @@ export function adoptionRecord(
     fieldSha256: entry.observation.contentSha256,
     id: randomUUID(),
     labelKey: entry.observation.labelKey,
-    policyVersion: 1,
+    policyVersion: 2,
     productMappingKey: entry.observation.productMappingKey,
     provider: classifyHistoryProvider(decision.historyNumber),
     providerVerifiedAt: new Date().toISOString(),
@@ -172,7 +174,7 @@ export async function applyDecisions(
   const reviewItems: ProvenanceReviewItem[] = []
   const entryMap = new Map<string, LabelEntry>()
   const absorptionAdoptionIds: string[] = []
-  let adoptionWritten = false
+  const pendingAdoptions: LedgerAdoptionInput[] = []
 
   for (const entry of scope.entries) {
     const relativePath = entry.observation.relativePath
@@ -191,6 +193,7 @@ export async function applyDecisions(
         ) ?? null,
       correction,
       entry,
+      periods,
       providerVerification,
       workspace: {
         rootIdentity: workspace.original.rootIdentity,
@@ -217,12 +220,9 @@ export async function applyDecisions(
     const period = periods.get(decided.decision.historyNumber)
     const alreadyAdopted =
       entry.adoption !== null &&
+      entry.adoption.status === "active" &&
       entry.adoption.adoptedHistoryNumber === decided.decision.historyNumber
-    if (
-      period !== undefined &&
-      !alreadyAdopted &&
-      (decided.transition === "create" || decided.transition === "supersede")
-    ) {
+    if (period !== undefined && !alreadyAdopted) {
       const record = adoptionRecord(
         entry,
         { historyNumber: decided.decision.historyNumber, period },
@@ -232,11 +232,7 @@ export async function applyDecisions(
           workspaceId: workspace.workspaceId,
         },
       )
-      request.ledger.adoptHistory(record)
-      adoptionWritten = true
-    }
-    if (decided.transition === "absorb" && entry.adoption !== null) {
-      absorptionAdoptionIds.push(entry.adoption.id)
+      pendingAdoptions.push({ ...record, acceptedRunId: request.runId })
     }
   }
 
@@ -253,18 +249,11 @@ export async function applyDecisions(
     workspaceId: workspace.workspaceId,
   })
   recordBaselineObservations(request.ledger, request.runId, scope.entries)
-  if (adoptionWritten) {
-    try {
-      await request.ledger.createVerifiedBackup()
-    } catch (error) {
-      request.ledger.interruptRun(request.runId)
-      throw error
-    }
-  }
   const context: ProvenanceSessionContext = {
     absorptionAdoptionIds,
     ledger: request.ledger,
     overlay,
+    pendingAdoptions,
     runId: request.runId,
     workspaceId: workspace.workspaceId,
   }

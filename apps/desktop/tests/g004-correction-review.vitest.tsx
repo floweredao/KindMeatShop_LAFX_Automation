@@ -398,7 +398,7 @@ describe("G004 correction and review workflow", () => {
     expect(counts).toHaveAttribute("aria-label", "검증 처리 수")
     const expectedCounts: Readonly<Record<string, string>> = {
       "검증 완료": "4",
-      "앱 정정·직원 확인 반영": "1",
+      "DB 기준·정정 반영": "1",
       "외부 수정 자동 반영": "1",
       "라벨 번호 검증 사용": "1",
       "수정 제외": "1",
@@ -416,7 +416,7 @@ describe("G004 correction and review workflow", () => {
     expect(within(ledger).getByRole("heading", { name: /검증 완료 4/u })).toBeVisible()
     expect(within(ledger).getByRole("heading", { name: /수정 제외 1/u })).toBeVisible()
     expect(within(ledger).getByText("XLSX 확인")).toBeVisible()
-    expect(within(ledger).getByText("앱 정정·직원 확인")).toBeVisible()
+    expect(within(ledger).getByText("DB 기준·정정 번호")).toBeVisible()
     expect(within(ledger).getByText("외부 수정 자동 반영")).toBeVisible()
     expect(within(ledger).getByText("라벨 번호 검증")).toBeVisible()
   })

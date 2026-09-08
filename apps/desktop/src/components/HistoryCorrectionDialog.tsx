@@ -81,7 +81,8 @@ export function HistoryCorrectionDialog({
         <div>
           <h2 id="history-correction-title">현장 이력번호 정정</h2>
           <p id="history-correction-description">
-            원본 라벨은 변경하지 않고, 선택한 라벨에 새 이력번호를 반영한 파일을 바로 검증합니다.
+            입력한 번호와 DB·XLSX·현재 라벨의 도축일을 비교합니다. 더 최근인 번호만 반영하며 원본
+            라벨은 변경하지 않습니다.
           </p>
         </div>
       </header>

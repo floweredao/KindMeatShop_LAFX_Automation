@@ -126,6 +126,7 @@ async function lookupLot(
   if (!parsedMembers.ok) return parsedMembers
 
   let earliest: Temporal.PlainDate | null = null
+  let latest: Temporal.PlainDate | null = null
   for (let index = 0; index < parsedMembers.value.length; index += LOT_MEMBER_BATCH_SIZE) {
     const batch = parsedMembers.value.slice(index, index + LOT_MEMBER_BATCH_SIZE)
     const results = await Promise.all(
@@ -139,12 +140,20 @@ async function lookupLot(
       ) {
         earliest = result.slaughterPeriod.startDate
       }
+      const end = result.slaughterPeriod.endDate ?? result.slaughterPeriod.startDate
+      if (latest === null || Temporal.PlainDate.compare(end, latest) > 0) latest = end
     }
   }
 
   return earliest === null
     ? { ok: false, error: { kind: "malformed_response" } }
-    : { ok: true, slaughterPeriod: { endDate: null, startDate: earliest } }
+    : {
+        ok: true,
+        slaughterPeriod: {
+          endDate: latest !== null && !latest.equals(earliest) ? latest : null,
+          startDate: earliest,
+        },
+      }
 }
 
 async function requestMtraceOpenApi(

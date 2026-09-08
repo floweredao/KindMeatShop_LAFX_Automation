@@ -21,6 +21,9 @@ export type QaConfig = {
   readonly manufacturingDate: string
   readonly outputDirectory: string
   readonly sessionId: string
+  readonly slaughterPeriods?: Readonly<
+    Record<string, { readonly endDate: string | null; readonly startDate: string }>
+  >
   readonly slaughterStartDate: string
   readonly stateFile: string
 }

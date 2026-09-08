@@ -36,8 +36,22 @@ const ReconciliationInputSchema = z.strictObject({
   baseline: ObservationSchema.nullable(),
   byteAudit: z.enum(["editable_fields_only", "unchanged", "unsafe"]),
   current: ObservationSchema,
+  latestPublished: z
+    .strictObject({
+      historyNumber: HistoryNumberSchema.nullable(),
+      productMappingKey: ProductMappingKeySchema.nullable(),
+      structuralFingerprint: z.string().trim().min(1).max(600).nullable(),
+    })
+    .nullable(),
   productIdentity: z.enum(["ambiguous", "missing", "unambiguous"]),
   providerVerification: z.enum(["invalid", "unavailable", "verified"]),
+  slaughterPeriods: z.record(
+    HistoryNumberSchema,
+    z.strictObject({
+      startDate: z.iso.date(),
+      endDate: z.iso.date().nullable(),
+    }),
+  ),
   sourceConsistency: z.enum(["membership_mismatch", "partial", "race", "stable"]),
   workspace: z.discriminatedUnion("kind", [
     z.strictObject({ kind: z.literal("wrong_root") }),
@@ -52,6 +66,8 @@ const ReconciliationInputSchema = z.strictObject({
 
 export type ProvenanceReconciliationInput = z.input<typeof ReconciliationInputSchema>
 type BlockedReason =
+  | "adoption_scope_changed"
+  | "ambiguous_slaughter_dates"
   | "ambiguous_product_identity"
   | "inconsistent_byte_audit"
   | "membership_mismatch"
@@ -124,26 +140,6 @@ function resolved(
   }
 }
 
-function review(
-  input: z.output<typeof ReconciliationInputSchema>,
-  reason: Extract<ReconciliationResult, { readonly kind: "review_required" }>["reason"],
-): ReconciliationResult {
-  return {
-    baselineContentSha256: input.baseline?.contentSha256 ?? null,
-    candidateHistories: {
-      current: input.current.historyNumber,
-      xlsx: input.xlsx.kind === "selected" ? input.xlsx.historyNumber : null,
-    },
-    currentContentSha256: input.current.contentSha256,
-    kind: "review_required",
-    productMappingKey:
-      input.current.productMappingKey ??
-      (input.xlsx.kind === "selected" ? input.xlsx.productMappingKey : ""),
-    reason,
-    transition: "review_required",
-  }
-}
-
 export function reconcileProvenance(input: ProvenanceReconciliationInput): ReconciliationResult {
   const facts = ReconciliationInputSchema.parse(input)
   if (facts.workspace.kind === "wrong_root") return blocked(facts, "wrong_root")
@@ -164,65 +160,71 @@ export function reconcileProvenance(input: ProvenanceReconciliationInput): Recon
     return blocked(facts, "inconsistent_byte_audit")
   }
 
-  if (facts.appCorrection !== null) {
-    return resolved(
-      facts,
-      facts.appCorrection.historyNumber,
-      "app_recorded",
-      facts.activeAdoption === null ? "create" : "supersede",
-    )
-  }
-
   if (facts.activeAdoption !== null) {
     const adoption = facts.activeAdoption
     if (
       adoption.structuralFingerprint !== facts.current.structuralFingerprint ||
       adoption.productMappingKey !== facts.current.productMappingKey
     ) {
-      return review(facts, "adoption_scope_changed")
+      return blocked(facts, "adoption_scope_changed")
     }
-    if (
-      facts.xlsx.kind === "selected" &&
-      facts.current.historyNumber === facts.xlsx.historyNumber
-    ) {
-      return resolved(facts, facts.xlsx.historyNumber, "xlsx", "absorb")
-    }
-    if (
-      facts.xlsx.kind === "selected" &&
-      facts.xlsx.historyNumber !== adoption.adoptedHistoryNumber &&
-      facts.xlsx.historyNumber !== adoption.resolvedXlsxHistoryNumber
-    ) {
-      return review(facts, "xlsx_mapping_changed")
-    }
-    if (
-      facts.current.historyNumber !== adoption.adoptedHistoryNumber &&
-      facts.current.contentSha256 !== adoption.fieldSha256
-    ) {
-      return review(facts, "novel_external_conflict")
-    }
-    return resolved(facts, adoption.adoptedHistoryNumber, "active_adoption", "none")
   }
-
-  const currentChanged =
-    facts.baseline !== null &&
-    (facts.baseline.contentSha256 !== facts.current.contentSha256 ||
-      facts.baseline.historyNumber !== facts.current.historyNumber)
-  if (currentChanged && facts.byteAudit === "editable_fields_only") {
-    if (facts.current.historyNumber === null) return blocked(facts, "missing_history_number")
-    if (
-      facts.xlsx.kind === "selected" &&
-      facts.xlsx.historyNumber !== facts.current.historyNumber
-    ) {
-      return review(facts, "novel_external_conflict")
+  if (
+    facts.xlsx.kind === "selected" &&
+    facts.xlsx.productMappingKey !== facts.current.productMappingKey
+  ) {
+    return blocked(facts, "ambiguous_product_identity")
+  }
+  if (
+    facts.latestPublished?.historyNumber != null &&
+    (facts.latestPublished.productMappingKey !== facts.current.productMappingKey ||
+      facts.latestPublished.structuralFingerprint !== facts.current.structuralFingerprint)
+  ) {
+    return blocked(facts, "adoption_scope_changed")
+  }
+  const candidates = [
+    ...new Set(
+      [
+        facts.current.historyNumber,
+        facts.xlsx.kind === "selected" ? facts.xlsx.historyNumber : null,
+        facts.activeAdoption?.adoptedHistoryNumber ?? null,
+        facts.latestPublished?.historyNumber ?? null,
+        facts.appCorrection?.historyNumber ?? null,
+      ].filter((history): history is string => history !== null),
+    ),
+  ]
+  if (candidates.length === 0) return blocked(facts, "missing_history_number")
+  for (const history of candidates) {
+    const period = facts.slaughterPeriods[history]
+    if (period === undefined || (period.endDate !== null && period.endDate < period.startDate)) {
+      return blocked(facts, "provider_unavailable")
     }
-    return resolved(facts, facts.current.historyNumber, "external_edit", "create")
   }
-
-  if (facts.xlsx.kind === "selected") {
-    return resolved(facts, facts.xlsx.historyNumber, "xlsx", "none")
+  const latest = candidates.find((history) =>
+    candidates.every((competitor) => {
+      if (history === competitor) return true
+      const candidate = facts.slaughterPeriods[history]
+      const other = facts.slaughterPeriods[competitor]
+      return (
+        candidate !== undefined &&
+        other !== undefined &&
+        candidate.startDate > (other.endDate ?? other.startDate)
+      )
+    }),
+  )
+  if (latest === undefined) return blocked(facts, "ambiguous_slaughter_dates")
+  if (latest === facts.activeAdoption?.adoptedHistoryNumber) {
+    return resolved(facts, latest, "active_adoption", "none")
   }
-  if (facts.current.historyNumber !== null) {
-    return resolved(facts, facts.current.historyNumber, "embedded", "none")
-  }
-  return blocked(facts, "missing_history_number")
+  const source =
+    latest === facts.appCorrection?.historyNumber
+      ? "app_recorded"
+      : latest === facts.latestPublished?.historyNumber
+        ? "active_adoption"
+        : facts.xlsx.kind === "selected" && latest === facts.xlsx.historyNumber
+          ? "xlsx"
+          : facts.byteAudit === "editable_fields_only"
+            ? "external_edit"
+            : "embedded"
+  return resolved(facts, latest, source, facts.activeAdoption === null ? "create" : "supersede")
 }

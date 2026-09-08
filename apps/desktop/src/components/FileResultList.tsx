@@ -2,7 +2,7 @@ import { BadgeCheck, CircleX } from "lucide-react"
 import type { DesktopFileFailure, DesktopHistorySource } from "../../electron/contracts.ts"
 
 const historySourceLabels: Readonly<Record<DesktopHistorySource["source"], string>> = {
-  adoption: "앱 정정·직원 확인",
+  adoption: "DB 기준·정정 번호",
   embedded: "라벨 번호 검증",
   external: "외부 수정 자동 반영",
   xlsx: "XLSX 확인",

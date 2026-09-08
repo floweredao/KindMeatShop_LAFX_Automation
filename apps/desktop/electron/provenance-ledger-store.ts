@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite"
+import { insertAdoption } from "./provenance-ledger-adoptions.ts"
 import {
   AdoptionSettlementSchema,
   type LedgerBaseline,
@@ -14,6 +15,10 @@ import {
   RunInputSchema,
   WorkspaceInputSchema,
 } from "./provenance-ledger-contracts.ts"
+import {
+  readLatestAcceptedAdoption,
+  readLatestPublishedHistory,
+} from "./provenance-ledger-latest.ts"
 import {
   readActiveAdoption,
   readAdoption,
@@ -97,6 +102,29 @@ export function createProvenanceStore(database: DatabaseSync, now: () => string)
       const commit = PublishedRunCommitSchema.parse(input)
       inLedgerTransaction(database, () => {
         settleAbsorptions(commit.absorptionAdoptionIds)
+        for (const adoption of commit.adoptions) {
+          const published = database
+            .prepare(
+              `SELECT 1 FROM observations WHERE run_id = ? AND label_key = ? AND role = 'output_actual'
+               AND history_number = ? AND content_sha256 = ? AND product_mapping_key = ? AND structural_fingerprint = ?`,
+            )
+            .get(
+              commit.runId,
+              adoption.labelKey,
+              adoption.adoptedHistoryNumber,
+              adoption.fieldSha256,
+              adoption.productMappingKey,
+              adoption.structuralFingerprint,
+            )
+          if (
+            adoption.workspaceId !== commit.workspaceId ||
+            adoption.acceptedRunId !== commit.runId ||
+            published === undefined
+          ) {
+            throw new LedgerError(`Published run ${commit.runId} has an unverified adoption`)
+          }
+          insertAdoption(database, adoption, now())
+        }
         const expectedFields = database
           .prepare(
             "SELECT COUNT(*) AS count FROM observations WHERE run_id = ? AND role = 'field_current'",
@@ -204,6 +232,10 @@ export function createProvenanceStore(database: DatabaseSync, now: () => string)
       return run === null ? null : { observations: readObservations(database, run.id), run }
     },
     getAdoption: (adoptionId: string) => readAdoption(database, adoptionId),
+    getLatestAcceptedAdoption: (workspaceId: string, labelKey: string) =>
+      readLatestAcceptedAdoption(database, workspaceId, labelKey),
+    getLatestPublishedHistory: (workspaceId: string, labelKey: string) =>
+      readLatestPublishedHistory(database, workspaceId, labelKey),
     getInterruptedRuns: (workspaceId: string) => readInterruptedRuns(database, workspaceId),
     getPublicationPhase: (runId: string) => readLatestPhase(database, runId),
     getPreviousBackupRecovery: (workspaceId: string) =>

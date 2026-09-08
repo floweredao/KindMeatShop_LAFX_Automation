@@ -305,7 +305,7 @@ describe("UI and accessibility regressions", () => {
 
     expect(screen.getByRole("heading", { name: /검증 완료 4/ })).toBeVisible()
     expect(screen.getByText("XLSX 확인")).toBeVisible()
-    expect(screen.getByText("앱 정정·직원 확인")).toBeVisible()
+    expect(screen.getByText("DB 기준·정정 번호")).toBeVisible()
     expect(screen.getByText("라벨 번호 검증")).toBeVisible()
     expect(screen.getByText("검증 출처 확인 필요")).toBeVisible()
     const resultHeading = screen.getByRole("heading", { name: "이번 작업 파일 내역" })

@@ -31,6 +31,8 @@ export type ProvenanceSafetyIssue = {
 }
 
 export type ProvenanceBlockedReason =
+  | "adoption_scope_changed"
+  | "ambiguous_slaughter_dates"
   | "ambiguous_product_identity"
   | "inconsistent_byte_audit"
   | "inventory_unreadable"

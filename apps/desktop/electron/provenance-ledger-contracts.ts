@@ -96,17 +96,6 @@ export const PublicationEntryInputSchema = z.strictObject({
   phase: z.enum(["prepared", "published", "archived", "rolled_back"]),
   runId: IdentifierSchema,
 })
-export const PublishedRunCommitSchema = z.strictObject({
-  absorptionAdoptionIds: z.array(IdentifierSchema).max(10_000),
-  currentRoot: LedgerPathSchema,
-  currentRootIdentity: RootIdentitySchema,
-  fieldCurrentObservations: z
-    .array(ObservationInputSchema.extend({ role: z.literal("field_current") }))
-    .min(1),
-  outputRootIdentity: RootIdentitySchema,
-  runId: IdentifierSchema,
-  workspaceId: IdentifierSchema,
-})
 export const AdoptionInputSchema = z.strictObject({
   acceptedRunId: IdentifierSchema.nullable(),
   adoptedHistoryNumber: HistoryNumberSchema,
@@ -128,6 +117,18 @@ export const AdoptionInputSchema = z.strictObject({
 export const AdoptionSettlementSchema = z.strictObject({
   adoptionId: IdentifierSchema,
   status: z.enum(adoptionSettledStatuses),
+})
+export const PublishedRunCommitSchema = z.strictObject({
+  absorptionAdoptionIds: z.array(IdentifierSchema).max(10_000),
+  adoptions: z.array(AdoptionInputSchema).max(10_000).default([]),
+  currentRoot: LedgerPathSchema,
+  currentRootIdentity: RootIdentitySchema,
+  fieldCurrentObservations: z
+    .array(ObservationInputSchema.extend({ role: z.literal("field_current") }))
+    .min(1),
+  outputRootIdentity: RootIdentitySchema,
+  runId: IdentifierSchema,
+  workspaceId: IdentifierSchema,
 })
 
 export type LedgerWorkspace = z.infer<typeof WorkspaceInputSchema>
@@ -167,6 +168,11 @@ export type LedgerObservation = LedgerObservationInput & {
 export type LedgerBaseline = {
   readonly observations: readonly LedgerObservation[]
   readonly run: LedgerRun
+}
+export type LedgerHistoryCandidate = {
+  readonly historyNumber: string | null
+  readonly productMappingKey: string | null
+  readonly structuralFingerprint: string | null
 }
 export type LedgerInterruptedRun = {
   readonly lastPhase: PublicationPhase | null
@@ -213,6 +219,14 @@ export type ProvenanceLedger = {
   readonly createWorkspace: (input: unknown) => LedgerWorkspace
   readonly failRun: (runId: string) => LedgerRun
   readonly getActiveAdoption: (workspaceId: string, labelKey: string) => LedgerAdoption | null
+  readonly getLatestAcceptedAdoption: (
+    workspaceId: string,
+    labelKey: string,
+  ) => LedgerAdoption | null
+  readonly getLatestPublishedHistory: (
+    workspaceId: string,
+    labelKey: string,
+  ) => LedgerHistoryCandidate | null
   readonly getActiveBaseline: (workspaceId: string) => LedgerBaseline | null
   readonly getAdoption: (adoptionId: string) => LedgerAdoption | null
   readonly getInterruptedRuns: (workspaceId: string) => readonly LedgerInterruptedRun[]
