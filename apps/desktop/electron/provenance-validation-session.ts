@@ -103,7 +103,7 @@ async function recordOutputActual(
       .filter((item) => item.role === "original")
       .map((item) => [item.labelKey, item]),
   )
-  if (plannedFields.size !== originals.size) return null
+  if ([...plannedFields.keys()].some((key) => !originals.has(key))) return null
   const actuals: LedgerObservationInput[] = []
   for (const label of scan.labels) {
     const labelKey = labelKeyFor(label.relativePath)
@@ -130,9 +130,8 @@ async function recordOutputActual(
   }
   const actualByLabel = new Map(actuals.map((item) => [item.labelKey, item]))
   const fieldCurrentObservations: LedgerObservationInput[] = []
-  for (const labelKey of plannedFields.keys()) {
-    const factual = actualByLabel.get(labelKey) ?? originals.get(labelKey)
-    if (factual === undefined) return null
+  for (const [labelKey, planned] of plannedFields) {
+    const factual = actualByLabel.get(labelKey) ?? planned
     fieldCurrentObservations.push({
       byteLength: factual.byteLength,
       contentSha256: factual.contentSha256,

@@ -32,12 +32,18 @@ export type FallbackLabel = {
   readonly relativePath: string
 }
 
-export type LabelMatchError = {
-  readonly kind: "ambiguous_product_mapping"
-  readonly partName: string
-  readonly relativePath: string
-  readonly sourceRows: readonly number[]
-}
+export type LabelMatchError =
+  | {
+      readonly kind: "ambiguous_product_mapping"
+      readonly partName: string
+      readonly relativePath: string
+      readonly sourceRows: readonly number[]
+    }
+  | {
+      readonly kind: "label_species_conflict"
+      readonly partName: string
+      readonly relativePath: string
+    }
 
 export type LabelMatchResult =
   | {
@@ -167,17 +173,25 @@ export function matchLabelsToInventory(
   for (const label of labels) {
     const partKey = normalizePartKey(label.partName)
     const species = labelSpecies(label)
+    if (species === "conflict") {
+      return {
+        ok: false,
+        error: {
+          kind: "label_species_conflict",
+          partName: label.partName,
+          relativePath: label.relativePath,
+        },
+      }
+    }
     const rawCandidates = inventoryRows.filter((inventory) =>
       inventoryMatchesLabel(label, partKey, inventory),
     )
     const candidates =
       species === "unknown"
         ? rawCandidates
-        : species === "conflict"
-          ? []
-          : rawCandidates.filter(
-              (inventory) => inventoryCategorySpecies(inventory.category) === species,
-            )
+        : rawCandidates.filter(
+            (inventory) => inventoryCategorySpecies(inventory.category) === species,
+          )
     if (candidates.length === 0) {
       unmatchedLabels.push(label)
       fallbackLabels.push({

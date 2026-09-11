@@ -40,7 +40,7 @@ import { classifyByteAudit } from "../electron/provenance-validation-observation
 const embeddedHistoryNumber = "951089200145"
 const xlsxHistoryNumber = "915047900063"
 const externalHistoryNumber = "912009700435"
-const thirdHistoryNumber = "002123456789"
+const thirdHistoryNumber = "112345678901"
 const labelRelativePath = "돼지고기/수입삼겹살(구이용)500g.lafx"
 const otherLabelRelativePath = "돼지고기/항정살500g.lafx"
 const manufacturingDate = Temporal.PlainDate.from("2026-09-01")

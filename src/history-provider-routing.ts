@@ -7,13 +7,16 @@ import type {
 
 export type HistoryProvider = "meatwatch_import" | "mtrace_domestic"
 
+export type HistoryProviderFailure = {
+  readonly historyNumber?: string
+  readonly provider: HistoryProvider
+  readonly reason: MeatWatchBlockedReason
+}
+
 export type RequiredProviderCheck =
   | { readonly ok: true }
   | {
-      readonly failures: readonly {
-        readonly provider: HistoryProvider
-        readonly reason: MeatWatchBlockedReason
-      }[]
+      readonly failures: readonly HistoryProviderFailure[]
       readonly ok: false
     }
 

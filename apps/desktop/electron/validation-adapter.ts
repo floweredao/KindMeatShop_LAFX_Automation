@@ -89,6 +89,16 @@ export async function runDesktopValidation(
   request: DesktopValidationRequest,
   dependencies: DesktopValidationDependencies = createDesktopValidationDependencies(settings),
 ): Promise<DesktopValidationResult> {
+  if (
+    request.mode === "bulk" &&
+    resolve(settings.labelFolder) !== resolve(request.listedLabelFolder)
+  ) {
+    return {
+      kind: "blocked",
+      message: "원본 라벨 폴더가 바뀌었습니다. 파일 목록을 다시 확인하세요.",
+      reason: "label_folder_changed",
+    }
+  }
   if (request.mode === "individual" && request.historyCorrection !== undefined) {
     const selectedRelativePath = relative(resolve(settings.labelFolder), resolve(request.labelPath))
     const portableRelativePath = selectedRelativePath.split(sep).join("/")
@@ -119,6 +129,14 @@ export async function runDesktopValidation(
         historyGateway: gateway,
         ledger: dependencies.provenance.ledger,
         mappingBindings: dependencies.mappingBindings ?? [],
+        selection:
+          request.mode === "bulk"
+            ? {
+                excludedRelativePaths: request.excludedLabelPaths,
+                kind: "bulk",
+                listedRelativePaths: request.listedLabelPaths,
+              }
+            : { kind: "individual", labelPath: request.labelPath },
         settings,
         stagingParentPath: dependencies.provenance.stagingParentPath,
       },
@@ -154,16 +172,6 @@ export async function runDesktopValidation(
     }
     if (wrapped.kind === "mapping_required") return wrapped
     return wrapped.result
-  }
-  if (
-    request.mode === "bulk" &&
-    resolve(settings.labelFolder) !== resolve(request.listedLabelFolder)
-  ) {
-    return {
-      kind: "blocked",
-      message: "원본 라벨 폴더가 바뀌었습니다. 파일 목록을 다시 확인하세요.",
-      reason: "label_folder_changed",
-    }
   }
   const archiveDirectory = settings.archiveDirectory.trim()
   const result = await runValidationSession(
@@ -216,7 +224,12 @@ export async function runDesktopValidation(
     if (result.error.kind === "mapping_required") {
       return { kind: "mapping_required", mappings: result.error.mappings }
     }
-    return { kind: "blocked", message: errorMessage(result.error), reason: result.error.kind }
+    return {
+      ...(result.error.kind === "trace_sources_blocked" ? { failures: result.error.failures } : {}),
+      kind: "blocked",
+      message: errorMessage(result.error),
+      reason: result.error.kind,
+    }
   }
 
   return {

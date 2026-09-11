@@ -3,7 +3,7 @@ import { lstat, realpath } from "node:fs/promises"
 import { readRegularFileWithinLimit } from "../../../src/bounded-file-read.ts"
 import { type LabelFile, maximumLabelFileBytes } from "../../../src/label-inventory.ts"
 import type { LabelSourceOverlayError } from "../../../src/label-source-overlay-contract.ts"
-import { labelSpecies } from "../../../src/label-species.ts"
+import { labelFolderSpecies } from "../../../src/label-species.ts"
 import { auditLafxBytes } from "../../../src/lafx-byte-audit.ts"
 import {
   type LafxDateFields,
@@ -31,6 +31,10 @@ export type ProvenanceSafetyIssue = {
 }
 
 export type ProvenanceBlockedReason =
+  | "label_species_conflict"
+  | "excluded_label_not_in_folder"
+  | "individual_label_not_in_folder"
+  | "label_inventory_changed"
   | "adoption_scope_changed"
   | "ambiguous_slaughter_dates"
   | "ambiguous_product_identity"
@@ -187,7 +191,7 @@ export function structuralFingerprintOf(original: Buffer): string | null {
 }
 
 function labelIdentityKey(label: LabelFile): string {
-  const species = labelSpecies(label)
+  const species = labelFolderSpecies(label)
   return `label:${productMappingLabelKey({
     partName: label.partName,
     species: species === "conflict" ? "unknown" : species,

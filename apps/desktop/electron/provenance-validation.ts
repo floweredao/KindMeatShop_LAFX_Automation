@@ -1,8 +1,4 @@
 import { join } from "node:path"
-import {
-  classifyHistoryProvider,
-  type RoutedHistoryGateway,
-} from "../../../src/history-provider-routing.ts"
 import { type LabelFile, scanLabelFolder } from "../../../src/label-inventory.ts"
 import {
   createLabelSourceOverlay,
@@ -10,6 +6,7 @@ import {
 } from "../../../src/label-source-overlay.ts"
 import type { LabelSourceOverlay } from "../../../src/label-source-overlay-contract.ts"
 import { readStandardLabelData, type StandardLabelMatches } from "../../../src/validation-data.ts"
+import { selectValidationLabels } from "../../../src/validation-plan.ts"
 import type {
   ProvenanceReviewToken,
   ProvenanceValidationRequest,
@@ -17,7 +14,8 @@ import type {
   ReviewAcceptance,
   ReviewChoice,
 } from "./provenance-validation-contract.ts"
-import { applyDecisions, candidateHistories } from "./provenance-validation-decisions.ts"
+import { applyDecisions } from "./provenance-validation-decisions.ts"
+import { memoizeHistoryGateway } from "./provenance-validation-history.ts"
 import {
   observeLabel,
   overlayBlockReason,
@@ -39,26 +37,6 @@ export type {
   ProvenanceRunOutcome,
   ProvenanceSettlement,
 } from "./provenance-validation-session.ts"
-
-/** One routed gateway per run so preflight and the validation session share lookups. */
-function memoizeHistoryGateway(gateway: RoutedHistoryGateway): RoutedHistoryGateway {
-  const connections = new Map<string, ReturnType<RoutedHistoryGateway["checkConnections"]>>()
-  const lookups = new Map<string, ReturnType<RoutedHistoryGateway["lookupSlaughterPeriod"]>>()
-  return {
-    checkConnections: (providers) => {
-      const key = [...providers].sort().join(",")
-      const pending = connections.get(key) ?? gateway.checkConnections(providers)
-      connections.set(key, pending)
-      return pending
-    },
-    lookupSlaughterPeriod: (historyNumber) => {
-      const key = String(historyNumber)
-      const pending = lookups.get(key) ?? gateway.lookupSlaughterPeriod(historyNumber)
-      lookups.set(key, pending)
-      return pending
-    },
-  }
-}
 
 async function observeEntry(
   label: LabelFile,
@@ -109,7 +87,13 @@ export async function acceptProvenanceReview(
   token: ProvenanceReviewToken,
   choice: ReviewChoice,
 ): Promise<ReviewAcceptance> {
-  const prepared = await prepareProvenanceValidation(request)
+  const prepared = await prepareProvenanceValidation({
+    ...request,
+    selection: {
+      kind: "individual",
+      labelPath: join(request.roots.originalRoot, ...token.relativePath.split("/")),
+    },
+  })
   if (prepared.kind !== "history_review_required") {
     if (prepared.kind === "ready") await prepared.cleanup()
     return { kind: "rejected", reason: "source_changed" }
@@ -202,56 +186,71 @@ async function reconcileOverlay(
   if (!staged.ok) {
     return await blocked("staging_failed")
   }
-  const standard = await readStandardLabelData(
-    request.sources.inventoryWorkbook,
-    staged.labels,
-    request.sources.mappingBindings ?? [],
+  const selected = selectValidationLabels(
+    staged.labels.map((label) => ({
+      ...label,
+      absolutePath: join(request.roots.originalRoot, ...label.relativePath.split("/")),
+    })),
+    request.selection ?? { kind: "bulk", excludedRelativePaths: [] },
   )
-  if (!standard.ok) {
-    return await blocked("inventory_unreadable")
+  if (!selected.ok) return await blocked(selected.reason)
+  const selectedPaths = new Set(selected.labels.map((label) => label.relativePath))
+  let matching: StandardLabelMatches = {
+    ok: true,
+    matches: [],
+    fallbackLabels: [],
+    mappingRequired: [],
+    skippedLabels: [],
+    unmatchedLabels: [],
   }
-  if (standard.matching.mappingRequired.length > 0) {
+  if (selectedPaths.size > 0) {
+    const standard = await readStandardLabelData(
+      request.sources.inventoryWorkbook,
+      staged.labels.filter((label) => selectedPaths.has(label.relativePath)),
+      request.sources.mappingBindings ?? [],
+    )
+    if (!standard.ok) {
+      return await blocked(
+        standard.error.kind === "label_matching_failed" &&
+          standard.error.cause.kind === "label_species_conflict"
+          ? "label_species_conflict"
+          : "inventory_unreadable",
+      )
+    }
+    matching = standard.matching
+  }
+  if (matching.mappingRequired.length > 0) {
     await overlay.cleanup()
-    return { kind: "mapping_required", mappings: standard.matching.mappingRequired }
+    return { kind: "mapping_required", mappings: matching.mappingRequired }
   }
   enrollWorkspace(request.ledger, workspace, request.roots.outputRoot)
   const gateway = memoizeHistoryGateway(request.sources.historyGateway)
   const entries: LabelEntry[] = []
   for (const label of staged.labels) {
-    const observed = await observeEntry(label, workspace.original.rootPath, standard.matching)
+    const observed = await observeEntry(label, workspace.original.rootPath, matching)
     if (observed === null) {
       return await blocked("source_race")
     }
     entries.push({
       ...observed,
-      adoption: request.ledger.getLatestAcceptedAdoption(
-        workspace.workspaceId,
-        observed.observation.labelKey,
-      ),
-      latestPublished: request.ledger.getLatestPublishedHistory(
-        workspace.workspaceId,
-        observed.observation.labelKey,
-      ),
+      adoption: selectedPaths.has(label.relativePath)
+        ? request.ledger.getLatestAcceptedAdoption(
+            workspace.workspaceId,
+            observed.observation.labelKey,
+          )
+        : null,
+      latestPublished: selectedPaths.has(label.relativePath)
+        ? request.ledger.getLatestPublishedHistory(
+            workspace.workspaceId,
+            observed.observation.labelKey,
+          )
+        : null,
     })
-  }
-  const providers = [
-    ...new Set(
-      entries
-        .flatMap((entry) =>
-          candidateHistories(
-            entry,
-            request.sources.appCorrections?.get(entry.observation.relativePath) ?? null,
-          ),
-        )
-        .map((historyNumber) => classifyHistoryProvider(historyNumber)),
-    ),
-  ]
-  if (providers.length > 0 && !(await gateway.checkConnections(providers)).ok) {
-    return await blocked("provider_unavailable")
   }
   return await applyDecisions(request, workspace, overlay, {
     entries,
     gateway,
-    matching: standard.matching,
+    matching,
+    selectedPaths,
   })
 }

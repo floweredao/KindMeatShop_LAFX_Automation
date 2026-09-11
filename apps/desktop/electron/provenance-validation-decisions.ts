@@ -3,19 +3,19 @@ import {
   classifyHistoryProvider,
   type RoutedHistoryGateway,
 } from "../../../src/history-provider-routing.ts"
-import { parseHistoryNumber } from "../../../src/inventory-table.ts"
 import type { LabelSourceOverlay } from "../../../src/label-source-overlay-contract.ts"
+import { historyMatchesLabelSpecies } from "../../../src/label-species.ts"
 import type { SlaughterPeriod } from "../../../src/meatwatch-gateway.ts"
 import type { StandardLabelMatches } from "../../../src/validation-data.ts"
 import type { EffectiveHistoryDecision } from "../../../src/validation-plan.ts"
-import type { ProvenanceLedger } from "./provenance-ledger.ts"
 import type { LedgerAdoptionInput } from "./provenance-ledger-contracts.ts"
+import { recordBaselineObservations } from "./provenance-validation-baseline.ts"
 import type {
   ProvenanceReviewItem,
   ProvenanceValidationRequest,
   ProvenanceValidationSession,
 } from "./provenance-validation-contract.ts"
-import { labelKeyFor } from "./provenance-validation-observations.ts"
+import { candidateHistories, verifyHistories } from "./provenance-validation-history.ts"
 import { decideLabel, type LabelEntry } from "./provenance-validation-reconcile.ts"
 import { buildReview } from "./provenance-validation-review.ts"
 import {
@@ -31,47 +31,7 @@ export type DecisionScope = {
   readonly entries: readonly LabelEntry[]
   readonly gateway: RoutedHistoryGateway
   readonly matching: StandardLabelMatches
-}
-
-export function candidateHistories(
-  entry: LabelEntry,
-  correction: string | null,
-): readonly string[] {
-  return [
-    ...new Set(
-      [
-        entry.observation.historyNumber,
-        entry.xlsx.kind === "selected" ? entry.xlsx.historyNumber : null,
-        entry.adoption?.adoptedHistoryNumber ?? null,
-        entry.latestPublished?.historyNumber ?? null,
-        correction,
-      ].filter((value): value is string => value !== null),
-    ),
-  ]
-}
-
-export async function verifyHistories(
-  gateway: RoutedHistoryGateway,
-  candidates: readonly string[],
-  periods: Map<string, SlaughterPeriod>,
-): Promise<"invalid" | "unavailable" | "verified"> {
-  let verification: "invalid" | "unavailable" | "verified" = "verified"
-  for (const candidate of candidates) {
-    const historyNumber = parseHistoryNumber(candidate)
-    if (historyNumber === null) {
-      return "invalid"
-    }
-    const lookup = await gateway.lookupSlaughterPeriod(historyNumber)
-    if (lookup.ok) {
-      periods.set(candidate, lookup.slaughterPeriod)
-      continue
-    }
-    if (lookup.error.kind !== "unknown_record") {
-      return "unavailable"
-    }
-    verification = "invalid"
-  }
-  return verification
+  readonly selectedPaths: ReadonlySet<string>
 }
 
 export function adoptionRecord(
@@ -97,41 +57,6 @@ export function adoptionRecord(
     structuralFingerprint: entry.observation.structuralFingerprint ?? "",
     workspaceId: origin.workspaceId,
   }
-}
-
-/** Baseline evidence keeps both the immutable original and the observed current. */
-function recordBaselineObservations(
-  ledger: ProvenanceLedger,
-  runId: string,
-  entries: readonly LabelEntry[],
-): void {
-  ledger.recordObservations(
-    runId,
-    entries.flatMap((entry) => {
-      const shared = {
-        labelKey: labelKeyFor(entry.observation.relativePath),
-        productMappingKey: entry.observation.productMappingKey,
-        relativePath: entry.observation.relativePath,
-        structuralFingerprint: entry.observation.structuralFingerprint,
-      }
-      return [
-        {
-          ...shared,
-          byteLength: entry.original.byteLength,
-          contentSha256: entry.original.contentSha256,
-          historyNumber: entry.original.historyNumber,
-          role: "original",
-        },
-        {
-          ...shared,
-          byteLength: entry.observation.byteLength,
-          contentSha256: entry.observation.contentSha256,
-          historyNumber: entry.observation.historyNumber,
-          role: "field_current",
-        },
-      ]
-    }),
-  )
 }
 
 export async function applyDecisions(
@@ -170,13 +95,55 @@ export async function applyDecisions(
       return { kind: "blocked", reason: "source_race" }
     }
   }
+  const unsafe = scope.entries.find((entry) => entry.observation.byteAudit === "unsafe")
+  if (unsafe !== undefined) {
+    await overlay.cleanup()
+    return {
+      ...(unsafe.observation.safetyIssue === null ? {} : { issue: unsafe.observation.safetyIssue }),
+      kind: "blocked",
+      reason: "unsafe_byte_scope",
+    }
+  }
+  const selectedEntries = scope.entries.filter((entry) =>
+    scope.selectedPaths.has(entry.label.relativePath),
+  )
+  if (
+    selectedEntries.some((entry) =>
+      candidateHistories(
+        entry,
+        request.sources.appCorrections?.get(entry.label.relativePath) ?? null,
+      ).some((history) => !historyMatchesLabelSpecies(entry.label, history)),
+    )
+  ) {
+    await overlay.cleanup()
+    return { kind: "blocked", reason: "label_species_conflict" }
+  }
+  const providers = [
+    ...new Set(
+      selectedEntries
+        .flatMap((entry) =>
+          candidateHistories(
+            entry,
+            request.sources.appCorrections?.get(entry.label.relativePath) ?? null,
+          ),
+        )
+        .map((history) => classifyHistoryProvider(history)),
+    ),
+  ]
+  if (providers.length > 0) {
+    const connection = await scope.gateway.checkConnections(providers)
+    if (!connection.ok) {
+      await overlay.cleanup()
+      return { failures: connection.failures, kind: "blocked", reason: "provider_unavailable" }
+    }
+  }
   const effectiveHistories = new Map<string, EffectiveHistoryDecision>()
   const reviewItems: ProvenanceReviewItem[] = []
   const entryMap = new Map<string, LabelEntry>()
   const absorptionAdoptionIds: string[] = []
   const pendingAdoptions: LedgerAdoptionInput[] = []
 
-  for (const entry of scope.entries) {
+  for (const entry of selectedEntries) {
     const relativePath = entry.observation.relativePath
     entryMap.set(relativePath, entry)
     const correction = request.sources.appCorrections?.get(relativePath) ?? null
@@ -194,7 +161,7 @@ export async function applyDecisions(
       correction,
       entry,
       periods,
-      providerVerification,
+      providerVerification: providerVerification.kind,
       workspace: {
         rootIdentity: workspace.original.rootIdentity,
         workspaceId: workspace.workspaceId,
@@ -204,6 +171,9 @@ export async function applyDecisions(
       await overlay.cleanup()
       return {
         ...(decided.issue === undefined ? {} : { issue: decided.issue }),
+        ...(decided.reason === "provider_unavailable" && providerVerification.kind === "unavailable"
+          ? { failures: [providerVerification.failure] }
+          : {}),
         kind: "blocked",
         reason: decided.reason,
       }
@@ -248,7 +218,7 @@ export async function applyDecisions(
     parentRunId: baseline?.run.id ?? null,
     workspaceId: workspace.workspaceId,
   })
-  recordBaselineObservations(request.ledger, request.runId, scope.entries)
+  recordBaselineObservations(request, scope, baseline)
   const context: ProvenanceSessionContext = {
     absorptionAdoptionIds,
     ledger: request.ledger,

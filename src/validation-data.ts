@@ -119,6 +119,7 @@ export async function lookupSlaughterPeriods(
         error: {
           failures: [
             {
+              historyNumber: historyNumberText,
               provider: historyProviders.get(historyNumberText) ?? "meatwatch_import",
               reason: "timeout",
             },
@@ -138,6 +139,7 @@ export async function lookupSlaughterPeriods(
         error: {
           failures: [
             {
+              historyNumber: historyNumberText,
               provider: historyProviders.get(historyNumberText) ?? "meatwatch_import",
               reason: lookupFailureReason(lookup.error),
             },
@@ -170,7 +172,7 @@ async function withinDeadline<Result>(
   return result.kind === "value" && Date.now() >= deadline ? { kind: "timeout" } : result
 }
 
-function lookupFailureReason(error: MeatWatchLookupError): MeatWatchBlockedReason {
+export function lookupFailureReason(error: MeatWatchLookupError): MeatWatchBlockedReason {
   switch (error.kind) {
     case "unavailable":
       return error.reason

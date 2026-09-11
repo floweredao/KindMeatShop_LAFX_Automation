@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto"
-import type { RoutedHistoryGateway } from "../../../src/history-provider-routing.ts"
+import type {
+  HistoryProviderFailure,
+  RoutedHistoryGateway,
+} from "../../../src/history-provider-routing.ts"
 import type { MappingRequired, ProductMappingBinding } from "../../../src/product-mapping.ts"
+import type { ValidationSelection } from "../../../src/validation-plan.ts"
 import type { DesktopSettings } from "./contracts.ts"
+import { historyProviderFailureMessage } from "./history-provider-error.ts"
 import type { ProvenanceLedger } from "./provenance-ledger.ts"
 import { prepareProvenanceValidation } from "./provenance-validation.ts"
 import type {
@@ -19,12 +24,14 @@ export type DesktopProvenanceInput = {
   readonly historyGateway: RoutedHistoryGateway
   readonly ledger: ProvenanceLedger
   readonly mappingBindings: readonly ProductMappingBinding[]
+  readonly selection?: ValidationSelection
   readonly settings: DesktopSettings
   readonly stagingParentPath: string
 }
 
 export type DesktopProvenanceRun =
   | {
+      readonly failures?: readonly HistoryProviderFailure[]
       readonly issue?: ProvenanceSafetyIssue
       readonly kind: "blocked"
       readonly message: string
@@ -37,6 +44,7 @@ export type DesktopProvenanceRun =
 export type ProvenanceRunResult<Result> =
   | {
       readonly evidencePath?: string | null
+      readonly failures?: readonly HistoryProviderFailure[]
       readonly issue?: ProvenanceSafetyIssue
       readonly kind: "blocked"
       readonly message: string
@@ -49,6 +57,7 @@ export type ProvenanceRunResult<Result> =
 export function provenanceBlockedMessage(
   reason: ProvenanceBlockedReason,
   issue?: ProvenanceSafetyIssue,
+  failures?: readonly HistoryProviderFailure[],
 ): string {
   if (reason === "unsafe_byte_scope" && issue !== undefined) {
     switch (issue.changeKind) {
@@ -69,6 +78,14 @@ export function provenanceBlockedMessage(
     }
   }
   switch (reason) {
+    case "label_species_conflict":
+      return "라벨의 소·돼지 축종 정보가 서로 다릅니다. 제품 표시와 이력번호를 확인하세요."
+    case "excluded_label_not_in_folder":
+      return "예외 파일 목록이 현재 원본 라벨 폴더와 다릅니다. 목록을 다시 확인하세요."
+    case "individual_label_not_in_folder":
+      return "개별 라벨은 설정된 라벨 폴더 안의 .lafx 파일만 선택할 수 있습니다."
+    case "label_inventory_changed":
+      return "원본 라벨 폴더의 파일 목록이 바뀌었습니다. 새 목록을 확인한 뒤 다시 실행하세요."
     case "adoption_scope_changed":
       return "DB에 기록된 최신 이력의 상품 또는 라벨 구조가 현재 자료와 다릅니다. 연결 정보를 확인하세요."
     case "ambiguous_slaughter_dates":
@@ -92,7 +109,9 @@ export function provenanceBlockedMessage(
     case "missing_history_number":
       return "라벨에서 이력번호를 찾을 수 없습니다."
     case "provider_unavailable":
-      return "이번 작업에 필요한 이력 조회 API 연결을 확인할 수 없습니다."
+      return failures === undefined
+        ? "이번 작업에 필요한 이력 조회를 완료하지 못했습니다."
+        : historyProviderFailureMessage(failures)
     case "provider_invalid":
       return "이력번호를 공식 이력 조회에서 확인하지 못했습니다."
     case "inventory_unreadable":
@@ -121,6 +140,7 @@ export async function openProvenanceRun(
       stagingParentPath: input.stagingParentPath,
     },
     runId,
+    ...(input.selection === undefined ? {} : { selection: input.selection }),
     sources: {
       ...(input.appCorrections === undefined ? {} : { appCorrections: input.appCorrections }),
       historyGateway: input.historyGateway,
@@ -132,8 +152,9 @@ export async function openProvenanceRun(
     case "blocked":
       return {
         ...(prepared.issue === undefined ? {} : { issue: prepared.issue }),
+        ...(prepared.failures === undefined ? {} : { failures: prepared.failures }),
         kind: "blocked",
-        message: provenanceBlockedMessage(prepared.reason, prepared.issue),
+        message: provenanceBlockedMessage(prepared.reason, prepared.issue, prepared.failures),
         reason: prepared.reason,
       }
     case "history_review_required":

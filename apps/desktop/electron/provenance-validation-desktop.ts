@@ -11,6 +11,7 @@ import type {
   DesktopHistoryReviewResult,
   DesktopValidationRequest,
 } from "./contracts.ts"
+import { historyProviderFailureMessage } from "./history-provider-error.ts"
 import { parseHistoryReviewDecisions } from "./ipc-contract.ts"
 import { acceptProvenanceReview } from "./provenance-validation.ts"
 import type { DesktopProvenanceInput } from "./provenance-validation-lifecycle.ts"
@@ -161,7 +162,9 @@ export function errorMessage(error: ValidationSessionError): string {
         }
       }
     case "label_matching_failed":
-      return `라벨과 XLSX 상품명이 여러 행에 겹칩니다: ${error.cause.relativePath}`
+      return error.cause.kind === "label_species_conflict"
+        ? `라벨의 소·돼지 축종 정보가 서로 다릅니다. 제품 표시와 이력번호를 확인하세요: ${error.cause.relativePath}`
+        : `라벨과 XLSX 상품명이 여러 행에 겹칩니다: ${error.cause.relativePath}`
     case "excluded_label_not_in_folder":
       return "예외 파일 목록이 현재 원본 라벨 폴더와 다릅니다. 목록을 다시 확인하세요."
     case "label_inventory_changed":
@@ -169,7 +172,7 @@ export function errorMessage(error: ValidationSessionError): string {
     case "individual_label_not_in_folder":
       return "개별 라벨은 설정된 라벨 폴더 안의 .lafx 파일만 선택할 수 있습니다."
     case "trace_sources_blocked":
-      return "이번 작업에 필요한 이력 조회 API 연결을 확인할 수 없습니다."
+      return historyProviderFailureMessage(error.failures)
     case "mapping_required":
       return "XLSX 상품 후보가 여러 개입니다. 올바른 품목·상품·원산지를 선택하세요."
     case "meatwatch_lookup_failed":

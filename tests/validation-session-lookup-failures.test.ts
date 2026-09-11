@@ -49,7 +49,9 @@ describe("session lookup failures", () => {
         // Then
         expect(result).toEqual({
           error: {
-            failures: [{ provider: "meatwatch_import", reason: error.kind }],
+            failures: [
+              { historyNumber: "912009700435", provider: "meatwatch_import", reason: error.kind },
+            ],
             kind: "trace_sources_blocked",
           },
           ok: false,
@@ -104,7 +106,9 @@ describe("session lookup failures", () => {
       // Then
       expect(result).toEqual({
         error: {
-          failures: [{ provider: "meatwatch_import", reason: "timeout" }],
+          failures: [
+            { historyNumber: "912009700435", provider: "meatwatch_import", reason: "timeout" },
+          ],
           kind: "trace_sources_blocked",
         },
         ok: false,
@@ -151,7 +155,9 @@ describe("session lookup failures", () => {
 
       expect(result).toEqual({
         error: {
-          failures: [{ provider: "meatwatch_import", reason: "timeout" }],
+          failures: [
+            { historyNumber: "812345678906", provider: "meatwatch_import", reason: "timeout" },
+          ],
           ok: false,
         },
         ok: false,

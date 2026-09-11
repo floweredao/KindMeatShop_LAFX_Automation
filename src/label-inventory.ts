@@ -3,6 +3,7 @@ import { lstat, readdir, realpath, stat } from "node:fs/promises"
 import { basename, extname, join, relative, resolve, sep } from "node:path"
 import { z } from "zod"
 import { readRegularFileWithinLimit } from "./bounded-file-read.ts"
+import { type LabelSpecies, readLabelSpecies } from "./label-species.ts"
 import { pathIsWithin } from "./patched-label-path-safety.ts"
 
 const LabelFolderPathSchema = z.string().trim().min(1).brand("LabelFolderPath")
@@ -29,6 +30,7 @@ export type LabelFileNameResult =
 
 export type LabelFile = ParsedLabelFileName & {
   readonly absolutePath: string
+  readonly contentSpecies?: LabelSpecies
   readonly relativePath: string
   readonly sha256: string
   readonly size: number
@@ -242,9 +244,11 @@ export async function scanLabelFolder(input: unknown): Promise<LabelFolderResult
         return { ok: false, error: { kind: "label_folder_too_large" } }
       }
       totalLabelBytes += bytes.byteLength
+      const contentSpecies = readLabelSpecies(bytes)
       labels.push({
         ...label.parsedName,
         absolutePath: label.absolutePath,
+        ...(contentSpecies === "unknown" ? {} : { contentSpecies }),
         relativePath: portableRelativePath(rootPath, label.absolutePath),
         sha256: createHash("sha256").update(bytes).digest("hex"),
         size: bytes.byteLength,

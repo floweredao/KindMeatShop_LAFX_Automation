@@ -5,6 +5,7 @@ import type { RoutedHistoryGateway } from "./history-provider-routing.ts"
 import { type HistoryNumber, parseHistoryNumber } from "./inventory-table.ts"
 import type { LabelFile } from "./label-inventory.ts"
 import type { LabelPatch } from "./label-patch.ts"
+import { historyMatchesLabelSpecies } from "./label-species.ts"
 import { lookupSlaughterPeriods, type StandardLabelMatches } from "./validation-data.ts"
 import type {
   EffectiveHistoryDecision,
@@ -94,6 +95,23 @@ export async function createValidationPatchPlan(
     effective.push(
       historyNumber === null ? item : { ...item, historyNumber, source: decision.source },
     )
+  }
+
+  const conflict = effective.find(
+    (item) => !historyMatchesLabelSpecies(item.label, item.historyNumber),
+  )
+  if (conflict !== undefined) {
+    return {
+      ok: false,
+      error: {
+        kind: "label_matching_failed",
+        cause: {
+          kind: "label_species_conflict",
+          partName: conflict.label.partName,
+          relativePath: conflict.label.relativePath,
+        },
+      },
+    }
   }
 
   const lookup = await lookupSlaughterPeriods(

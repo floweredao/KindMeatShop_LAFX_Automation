@@ -1,8 +1,11 @@
-import type { RoutedHistoryGateway } from "../../../src/history-provider-routing.ts"
+import type {
+  HistoryProviderFailure,
+  RoutedHistoryGateway,
+} from "../../../src/history-provider-routing.ts"
 import type { OutputPhaseObserver } from "../../../src/patched-label-output-contract.ts"
 import type { MappingRequired, ProductMappingBinding } from "../../../src/product-mapping.ts"
 import type { SourceSnapshotVerification } from "../../../src/source-integrity.ts"
-import type { EffectiveHistoryDecision } from "../../../src/validation-plan.ts"
+import type { EffectiveHistoryDecision, ValidationSelection } from "../../../src/validation-plan.ts"
 import type { ProvenanceLedger } from "./provenance-ledger.ts"
 import type {
   ProvenanceBlockedReason,
@@ -32,6 +35,7 @@ export type ProvenanceValidationRequest = {
   readonly ledger: ProvenanceLedger
   readonly roots: ProvenanceRoots
   readonly runId: string
+  readonly selection?: ValidationSelection
   readonly sources: ProvenanceSources
 }
 
@@ -84,6 +88,7 @@ export type ProvenanceReadySession = {
 
 export type ProvenanceValidationSession =
   | {
+      readonly failures?: readonly HistoryProviderFailure[]
       readonly issue?: ProvenanceSafetyIssue
       readonly kind: "blocked"
       readonly reason: ProvenanceBlockedReason

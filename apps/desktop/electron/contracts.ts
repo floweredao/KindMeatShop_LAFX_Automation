@@ -1,3 +1,4 @@
+import type { HistoryProviderFailure } from "../../../src/history-provider-routing.ts"
 import type { ProvenanceReviewToken, ReviewChoice } from "./provenance-validation-contract.ts"
 
 export type DesktopSettings = {
@@ -221,6 +222,7 @@ export type DesktopValidationResult =
     }
   | {
       readonly evidencePath?: string | null
+      readonly failures?: readonly HistoryProviderFailure[]
       readonly issue?: DesktopLabelSafetyIssue
       readonly kind: "blocked"
       readonly message: string
