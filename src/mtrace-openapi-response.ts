@@ -76,9 +76,17 @@ export function parseMtraceOpenApiLotMembers(
     const pigNumbers = elementTexts(item, "pigNo").map(normalizeHistoryNumber)
     const expectedMembers = species === "cattle" ? cattleNumbers : pigNumbers
     const oppositeMembers = species === "cattle" ? pigNumbers : cattleNumbers
+    const infoTypes = elementTexts(item, "infoType")
+    const traceNoTypes = elementTexts(item, "traceNoType")
+    const echoedLot = lotNumbers.length === 1 && lotNumbers[0] === requestedLotNumber
+    const typedLot =
+      !/<lotNo(?:\s|\/?>)/u.test(item) &&
+      infoTypes.length === 1 &&
+      infoTypes[0] === "9" &&
+      traceNoTypes.length === 1 &&
+      traceNoTypes[0] === (species === "cattle" ? "CATTLE|LOT_NO" : "PIG|LOT_NO")
     if (
-      lotNumbers.length !== 1 ||
-      lotNumbers[0] !== requestedLotNumber ||
+      (!echoedLot && !typedLot) ||
       expectedMembers.length !== 1 ||
       oppositeMembers.length !== 0 ||
       !isIndividualHistoryNumber(expectedMembers[0] ?? "", species)
