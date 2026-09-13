@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill"
 import type { HistoryNumber } from "./inventory-table.ts"
 import { parseHistoryNumber } from "./inventory-table.ts"
 import type { LafxBounds, LafxStringRecord } from "./lafx-binary.ts"
@@ -16,6 +17,7 @@ const PRACTICAL_EXPIRY_HEADINGS = new Set([
 type LafxTextEntity = {
   readonly bounds: LafxBounds
   readonly content: LafxStringRecord
+  readonly name: string
 }
 
 export type LafxDateFields = {
@@ -54,7 +56,7 @@ function readTextEntities(bytes: Buffer): readonly LafxTextEntity[] | null {
     if (bounds === null) {
       return null
     }
-    entities.push({ bounds, content })
+    entities.push({ bounds, content, name: name.value })
   }
   return entities
 }
@@ -80,6 +82,59 @@ function dateBelowHeading(
   })
 }
 
+function canonicalDate(value: string): boolean {
+  if (!/^\d{4}\.\d{2}\.\d{2}$/u.test(value)) return false
+  try {
+    Temporal.PlainDate.from(value.replaceAll(".", "-"))
+    return true
+  } catch (error) {
+    if (error instanceof RangeError) return false
+    throw error
+  }
+}
+
+/** Approved heading-free legacy layout. Never infer slots from date order alone. */
+function legacyDateFields(entities: readonly LafxTextEntity[]): LafxDateFields | null {
+  const layout = [
+    "text01:30,248,97,259",
+    "text02:133,248,196,259",
+    "text03:9,39,211,57",
+    "text04:161,282,205,297",
+    "multiline text01:5,61,233,137",
+    "multiline text02:5,155,217,208",
+    "text06:6,230,179,238",
+    "text07:10,140,153,150",
+    "text08:7,217,213,223",
+  ]
+  if (
+    entities.length !== layout.length ||
+    !entities.every((entity, index) => {
+      const { left, top, right, bottom } = entity.bounds
+      return `${entity.name}:${left},${top},${right},${bottom}` === layout[index]
+    })
+  )
+    return null
+  const manufacturingDate = entities[0]
+  const practicalExpiry = entities[1]
+  if (
+    manufacturingDate === undefined ||
+    practicalExpiry === undefined ||
+    (manufacturingDate.content.value !== "2022..07.12" &&
+      !canonicalDate(manufacturingDate.content.value)) ||
+    !canonicalDate(practicalExpiry.content.value) ||
+    // Extra date-like content or headings make the legacy interpretation ambiguous.
+    entities
+      .slice(2)
+      .some(
+        (entity) =>
+          /\d{4}[.,]/u.test(entity.content.value) ||
+          /년.*월.*일|소비기한/u.test(normalizedTitle(entity.content.value)),
+      )
+  )
+    return null
+  return { manufacturingDate, practicalExpiry }
+}
+
 function locateDateFields(entities: readonly LafxTextEntity[]): LafxDateFields | null {
   const manufacturingHeading = uniqueEntity(
     entities,
@@ -91,7 +146,7 @@ function locateDateFields(entities: readonly LafxTextEntity[]): LafxDateFields |
     PRACTICAL_EXPIRY_HEADINGS.has(normalizedTitle(entity.content.value)),
   )
   if (manufacturingHeading === null || practicalHeading === null) {
-    return null
+    return legacyDateFields(entities)
   }
   const dates = entities.filter((entity) => /^\d{4}[.,]\d{2}[.,]\d{2}$/u.test(entity.content.value))
   const manufacturingDate = dateBelowHeading(dates, manufacturingHeading)
