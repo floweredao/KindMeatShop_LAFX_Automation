@@ -55,6 +55,11 @@ export type ProvenanceBlockedReason =
 export type XlsxSelection =
   | { readonly kind: "none" }
   | {
+      readonly kind: "candidates"
+      readonly historyNumbers: readonly string[]
+      readonly productMappingKey: string
+    }
+  | {
       readonly historyNumber: string
       readonly kind: "selected"
       readonly productMappingKey: string
@@ -202,15 +207,18 @@ export function xlsxSelectionFor(
   matching: StandardLabelMatches,
   relativePath: string,
 ): XlsxSelection {
-  const match = matching.matches.find((item) => item.label.relativePath === relativePath)
-  if (match === undefined) {
-    return { kind: "none" }
-  }
-  return {
-    historyNumber: String(match.inventory.historyNumber),
-    kind: "selected",
-    productMappingKey: inventoryProductIdentityKey(match.inventory),
-  }
+  const matches = matching.matches.filter((item) => item.label.relativePath === relativePath)
+  const keys = new Set(matches.map((match) => inventoryProductIdentityKey(match.inventory)))
+  const productMappingKey = [...keys][0]
+  if (productMappingKey === undefined) return { kind: "none" }
+  if (keys.size !== 1) throw new Error("Unresolved product identities reached provenance")
+  const historyNumbers = [
+    ...new Set(matches.map((match) => String(match.inventory.historyNumber))),
+  ].sort()
+  const historyNumber = historyNumbers[0]
+  return historyNumbers.length === 1 && historyNumber !== undefined
+    ? { kind: "selected", historyNumber, productMappingKey }
+    : { kind: "candidates", historyNumbers, productMappingKey }
 }
 
 export function observeLabel(input: LabelObservationInput): LabelObservation {
@@ -223,7 +231,7 @@ export function observeLabel(input: LabelObservationInput): LabelObservation {
     historyNumber: historyNumber === null ? null : String(historyNumber),
     labelKey: labelKeyFor(input.label.relativePath),
     productMappingKey:
-      input.xlsx.kind === "selected" ? input.xlsx.productMappingKey : labelIdentityKey(input.label),
+      input.xlsx.kind !== "none" ? input.xlsx.productMappingKey : labelIdentityKey(input.label),
     relativePath: input.label.relativePath,
     safetyIssue:
       byteAudit.verdict === "unsafe"

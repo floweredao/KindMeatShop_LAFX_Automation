@@ -8,6 +8,7 @@ import type { MeatWatchGateway } from "../../../src/meatwatch-gateway.ts"
 import { createMeatWatchRestGateway, type MeatWatchFetch } from "../../../src/meatwatch-gateway.ts"
 import { createMtraceOpenApiGateway } from "../../../src/mtrace-gateway.ts"
 import type { ProductMappingBinding } from "../../../src/product-mapping.ts"
+import type { HistoryCandidateChoice } from "../../../src/validation-plan.ts"
 import { runValidationSession } from "../../../src/validation-session.ts"
 import type {
   DesktopNotice,
@@ -114,6 +115,12 @@ export async function runDesktopValidation(
       }
     }
   }
+  const historyChoices =
+    request.historyChoices === undefined
+      ? undefined
+      : new Map<string, HistoryCandidateChoice>(
+          request.historyChoices.map(({ relativePath, ...choice }) => [relativePath, choice]),
+        )
   if (dependencies.provenance !== undefined) {
     const gateway = dependencies.historyGateway ?? createDesktopHistoryGateway(settings)
     const wrapped = await withProvenanceRun(
@@ -126,6 +133,7 @@ export async function runDesktopValidation(
               ]),
             }),
         currentRoot: dependencies.provenance.currentRoot,
+        ...(historyChoices === undefined ? {} : { xlsxHistoryChoices: historyChoices }),
         historyGateway: gateway,
         ledger: dependencies.provenance.ledger,
         mappingBindings: dependencies.mappingBindings ?? [],
@@ -141,11 +149,12 @@ export async function runDesktopValidation(
         stagingParentPath: dependencies.provenance.stagingParentPath,
       },
       async (session) => {
-        const stagedRequest = stagedValidationRequest(
-          request,
-          settings.labelFolder,
-          session.labelFolder,
-        )
+        const stagedRequest = {
+          ...stagedValidationRequest(request, settings.labelFolder, session.labelFolder),
+          ...(request.historyChoices === undefined
+            ? {}
+            : { historyChoices: request.historyChoices }),
+        }
         const result = await runDesktopValidation(settings, stagedRequest, {
           historyGateway: session.historyGateway,
           manufacturingDate: dependencies.manufacturingDate,
@@ -171,6 +180,9 @@ export async function runDesktopValidation(
       }
     }
     if (wrapped.kind === "mapping_required") return wrapped
+    if (wrapped.kind === "history_choice_required") {
+      return { ...wrapped, message: "도축기간이 같거나 겹치는 XLSX 이력번호를 선택하세요." }
+    }
     return wrapped.result
   }
   const archiveDirectory = settings.archiveDirectory.trim()
@@ -191,36 +203,33 @@ export async function runDesktopValidation(
           : { kind: "individual", labelPath: request.labelPath },
       sessionId: dependencies.sessionId,
     },
-    dependencies.historyGateway === undefined
-      ? {
-          ...(dependencies.provenanceSession === undefined
-            ? {}
-            : {
-                effectiveHistories: dependencies.provenanceSession.effectiveHistories,
-                observeOutputPhase: dependencies.provenanceSession.observeOutputPhase,
-                verifyExternalSources: dependencies.provenanceSession.verifyExternalSources,
-              }),
-          ...(dependencies.mappingBindings === undefined
-            ? {}
-            : { mappingBindings: dependencies.mappingBindings }),
-          meatWatch: dependencies.meatWatch,
-        }
-      : {
-          historyGateway: dependencies.historyGateway,
-          ...(dependencies.provenanceSession === undefined
-            ? {}
-            : {
-                effectiveHistories: dependencies.provenanceSession.effectiveHistories,
-                observeOutputPhase: dependencies.provenanceSession.observeOutputPhase,
-                verifyExternalSources: dependencies.provenanceSession.verifyExternalSources,
-              }),
-          ...(dependencies.mappingBindings === undefined
-            ? {}
-            : { mappingBindings: dependencies.mappingBindings }),
-        },
+    {
+      ...(dependencies.historyGateway === undefined
+        ? { meatWatch: dependencies.meatWatch }
+        : { historyGateway: dependencies.historyGateway }),
+      ...(dependencies.provenanceSession === undefined
+        ? {}
+        : {
+            effectiveHistories: dependencies.provenanceSession.effectiveHistories,
+            observeOutputPhase: dependencies.provenanceSession.observeOutputPhase,
+            verifyExternalSources: dependencies.provenanceSession.verifyExternalSources,
+            workspaceId: dependencies.provenanceSession.workspaceId,
+          }),
+      ...(dependencies.mappingBindings === undefined
+        ? {}
+        : { mappingBindings: dependencies.mappingBindings }),
+      ...(historyChoices === undefined ? {} : { historyChoices }),
+    },
   )
 
   if (!result.ok) {
+    if (result.error.kind === "history_choice_required") {
+      return {
+        kind: "history_choice_required",
+        items: result.error.items,
+        message: "도축기간이 같거나 겹치는 XLSX 이력번호를 선택하세요.",
+      }
+    }
     if (result.error.kind === "mapping_required") {
       return { kind: "mapping_required", mappings: result.error.mappings }
     }

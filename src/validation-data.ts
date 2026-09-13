@@ -38,12 +38,13 @@ export async function readStandardLabelData(
   inventoryWorkbook: string,
   labels: readonly LabelFile[],
   bindings: readonly ProductMappingBinding[] = [],
+  workspaceId?: string,
 ): Promise<StandardLabelDataResult> {
   const inventory = await readInventoryWorkbook(inventoryWorkbook)
   if (!inventory.ok) {
     return { ok: false, error: { cause: inventory.error, kind: "inventory_workbook_failed" } }
   }
-  const matching = matchLabelsToInventory(labels, inventory.rows, bindings)
+  const matching = matchLabelsToInventory(labels, inventory.rows, bindings, workspaceId)
   return matching.ok
     ? { inventoryHash: inventory.sha256, matching, ok: true }
     : { ok: false, error: { cause: matching.error, kind: "label_matching_failed" } }

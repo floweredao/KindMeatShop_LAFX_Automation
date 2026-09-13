@@ -203,11 +203,26 @@ async function reconcileOverlay(
     skippedLabels: [],
     unmatchedLabels: [],
   }
+  // Source safety precedes product routing: a changed protected product name
+  // must not turn tampering into an innocuous unmatched-product dialog.
+  for (const label of staged.labels) {
+    const entry = await observeEntry(label, workspace.original.rootPath, matching)
+    if (entry === null) return await blocked("source_race")
+    if (entry.observation.byteAudit === "unsafe") {
+      await overlay.cleanup()
+      return {
+        kind: "blocked",
+        reason: "unsafe_byte_scope",
+        ...(entry.observation.safetyIssue === null ? {} : { issue: entry.observation.safetyIssue }),
+      }
+    }
+  }
   if (selectedPaths.size > 0) {
     const standard = await readStandardLabelData(
       request.sources.inventoryWorkbook,
       staged.labels.filter((label) => selectedPaths.has(label.relativePath)),
       request.sources.mappingBindings ?? [],
+      workspace.workspaceId,
     )
     if (!standard.ok) {
       return await blocked(

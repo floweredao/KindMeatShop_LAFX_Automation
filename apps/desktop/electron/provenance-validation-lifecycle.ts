@@ -4,7 +4,11 @@ import type {
   RoutedHistoryGateway,
 } from "../../../src/history-provider-routing.ts"
 import type { MappingRequired, ProductMappingBinding } from "../../../src/product-mapping.ts"
-import type { ValidationSelection } from "../../../src/validation-plan.ts"
+import type {
+  HistoryCandidateChoice,
+  HistoryChoiceRequired,
+  ValidationSelection,
+} from "../../../src/validation-plan.ts"
 import type { DesktopSettings } from "./contracts.ts"
 import { historyProviderFailureMessage } from "./history-provider-error.ts"
 import type { ProvenanceLedger } from "./provenance-ledger.ts"
@@ -19,6 +23,7 @@ import type {
 } from "./provenance-validation-observations.ts"
 
 export type DesktopProvenanceInput = {
+  readonly xlsxHistoryChoices?: ReadonlyMap<string, HistoryCandidateChoice>
   readonly appCorrections?: ReadonlyMap<string, string>
   readonly currentRoot: string | null
   readonly historyGateway: RoutedHistoryGateway
@@ -39,6 +44,7 @@ export type DesktopProvenanceRun =
     }
   | { readonly items: readonly ProvenanceReviewItem[]; readonly kind: "history_review_required" }
   | { readonly kind: "mapping_required"; readonly mappings: readonly MappingRequired[] }
+  | { readonly kind: "history_choice_required"; readonly items: readonly HistoryChoiceRequired[] }
   | { readonly kind: "ready"; readonly runId: string; readonly session: ProvenanceReadySession }
 
 export type ProvenanceRunResult<Result> =
@@ -52,6 +58,7 @@ export type ProvenanceRunResult<Result> =
     }
   | { readonly items: readonly ProvenanceReviewItem[]; readonly kind: "history_review_required" }
   | { readonly kind: "mapping_required"; readonly mappings: readonly MappingRequired[] }
+  | { readonly kind: "history_choice_required"; readonly items: readonly HistoryChoiceRequired[] }
   | { readonly kind: "ran"; readonly result: Result }
 
 export function provenanceBlockedMessage(
@@ -142,6 +149,9 @@ export async function openProvenanceRun(
     runId,
     ...(input.selection === undefined ? {} : { selection: input.selection }),
     sources: {
+      ...(input.xlsxHistoryChoices === undefined
+        ? {}
+        : { xlsxHistoryChoices: input.xlsxHistoryChoices }),
       ...(input.appCorrections === undefined ? {} : { appCorrections: input.appCorrections }),
       historyGateway: input.historyGateway,
       inventoryWorkbook: input.settings.inventoryWorkbook,
@@ -161,6 +171,7 @@ export async function openProvenanceRun(
       await prepared.cleanup()
       return { items: prepared.items, kind: "history_review_required" }
     case "mapping_required":
+    case "history_choice_required":
       return prepared
     case "ready":
       return { kind: "ready", runId, session: prepared }

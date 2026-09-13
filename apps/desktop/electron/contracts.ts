@@ -84,7 +84,30 @@ export type DesktopHistoryCorrection = {
   readonly relativePath: string
 }
 
+/**
+ * One explicit tie/overlap resolution: the chosen history plus the exact candidate set and
+ * product identity it was chosen from, so main can re-verify before honouring it.
+ */
+export type DesktopHistoryChoice = {
+  readonly candidateHistoryNumbers: readonly string[]
+  readonly historyNumber: string
+  readonly productMappingKey: string
+  readonly relativePath: string
+}
+
+export type DesktopHistoryChoicePrompt = {
+  readonly candidateHistoryNumbers: readonly string[]
+  readonly options: readonly {
+    readonly historyNumber: string
+    readonly slaughterEndDate: string | null
+    readonly slaughterStartDate: string
+  }[]
+  readonly productMappingKey: string
+  readonly relativePath: string
+}
+
 export type DesktopValidationRequest = {
+  readonly historyChoices?: readonly DesktopHistoryChoice[]
   readonly historyCorrection?: DesktopHistoryCorrection
 } & (
   | {
@@ -204,6 +227,11 @@ export type DesktopHistoryReviewItem = {
 
 export type DesktopValidationResult =
   | DesktopCompletedValidationResult
+  | {
+      readonly items: readonly DesktopHistoryChoicePrompt[]
+      readonly kind: "history_choice_required"
+      readonly message: string
+    }
   | {
       readonly items: readonly DesktopHistoryReviewItem[]
       readonly kind: "history_review_required"

@@ -7,9 +7,12 @@ import type { LabelFile } from "./label-inventory.ts"
 import type { LabelPatch } from "./label-patch.ts"
 import { historyMatchesLabelSpecies } from "./label-species.ts"
 import { type PrintedDuration, readLabelPrintedDuration } from "./printed-duration.ts"
+import { inventoryProductIdentityKey, selectVerifiedHistoryCandidate } from "./product-mapping.ts"
 import { lookupSlaughterPeriods, type StandardLabelMatches } from "./validation-data.ts"
 import type {
   EffectiveHistoryDecision,
+  HistoryCandidateChoice,
+  HistoryChoiceRequired,
   LabelHistorySource,
   ValidationFileFailure,
   ValidationNotice,
@@ -29,6 +32,7 @@ type ValidationPatchPlanInput = {
   readonly manufacturingDate: Temporal.PlainDate
   readonly matching: StandardLabelMatches
   readonly historyGateway: RoutedHistoryGateway
+  readonly historyChoices?: ReadonlyMap<string, HistoryCandidateChoice>
 }
 
 type ValidationPatchPlanResult =
@@ -80,7 +84,15 @@ export async function createValidationPatchPlan(
   for (const item of resolved) {
     const decision = input.effectiveHistories?.get(item.label.relativePath)
     if (decision === undefined) {
-      effective.push(item)
+      if (
+        !effective.some(
+          (existing) =>
+            existing.label.relativePath === item.label.relativePath &&
+            existing.historyNumber === item.historyNumber,
+        )
+      ) {
+        effective.push(item)
+      }
       continue
     }
     if (decision.kind === "blocked") {
@@ -88,9 +100,17 @@ export async function createValidationPatchPlan(
       continue
     }
     const historyNumber = parseHistoryNumber(decision.historyNumber)
-    effective.push(
-      historyNumber === null ? item : { ...item, historyNumber, source: decision.source },
-    )
+    const selected =
+      historyNumber === null ? item : { ...item, historyNumber, source: decision.source }
+    if (
+      !effective.some(
+        (existing) =>
+          existing.label.relativePath === selected.label.relativePath &&
+          existing.historyNumber === selected.historyNumber,
+      )
+    ) {
+      effective.push(selected)
+    }
   }
 
   const conflict = effective.find(
@@ -134,13 +154,99 @@ export async function createValidationPatchPlan(
     }
   }
 
+  const groups = new Map<string, typeof eligible>()
+  for (const item of eligible) {
+    const group = groups.get(item.label.relativePath) ?? []
+    group.push(item)
+    groups.set(item.label.relativePath, group)
+  }
+  const selectedItems: typeof eligible = []
+  const choicesRequired: HistoryChoiceRequired[] = []
+  for (const [relativePath, group] of groups) {
+    const first = group[0]
+    if (first === undefined) continue
+    const unavailable = group.find(
+      (item) =>
+        lookup.unknownHistoryNumbers.has(String(item.historyNumber)) ||
+        lookup.failedHistoryNumbers.has(String(item.historyNumber)),
+    )
+    if (unavailable !== undefined) {
+      selectedItems.push(unavailable)
+      continue
+    }
+    if (group.length === 1) {
+      selectedItems.push(first)
+      continue
+    }
+    const inventory = input.matching.matches.find(
+      (match) => match.label.relativePath === relativePath,
+    )?.inventory
+    if (inventory === undefined) {
+      return {
+        ok: false,
+        error: { kind: "source_changed", source: "labels" },
+      }
+    }
+    const productMappingKey = inventoryProductIdentityKey(inventory)
+    const periods = group.flatMap((item) => {
+      const period = lookup.periods.get(String(item.historyNumber))
+      return period === undefined ? [] : [{ historyNumber: String(item.historyNumber), ...period }]
+    })
+    if (periods.length !== group.length) {
+      return {
+        ok: false,
+        error: {
+          kind: "meatwatch_lookup_failed",
+          historyNumber: String(first.historyNumber),
+          cause: { kind: "malformed_response" },
+        },
+      }
+    }
+    const requested = input.historyChoices?.get(relativePath)
+    const selected = selectVerifiedHistoryCandidate(
+      periods.map((period) => period.historyNumber),
+      lookup.periods,
+      requested?.productMappingKey === productMappingKey ? requested : undefined,
+    )
+    if (selected.kind === "unverified") {
+      return {
+        ok: false,
+        error: {
+          kind: "meatwatch_lookup_failed",
+          historyNumber: String(first.historyNumber),
+          cause: { kind: "malformed_response" },
+        },
+      }
+    }
+    if (selected.kind === "choice_required") {
+      choicesRequired.push({
+        relativePath,
+        productMappingKey,
+        candidateHistoryNumbers: periods.map((period) => period.historyNumber).sort(),
+        options: periods
+          .filter((period) => selected.historyNumbers.includes(period.historyNumber))
+          .map((period) => ({
+            historyNumber: period.historyNumber,
+            slaughterStartDate: period.startDate.toString(),
+            slaughterEndDate: period.endDate?.toString() ?? null,
+          })),
+      })
+    } else {
+      const item = group.find((candidate) => candidate.historyNumber === selected.historyNumber)
+      if (item !== undefined) selectedItems.push(item)
+    }
+  }
+  if (choicesRequired.length > 0) {
+    return { ok: false, error: { kind: "history_choice_required", items: choicesRequired } }
+  }
+
   const historySources: LabelHistorySource[] = []
   const patches: LabelPatch[] = []
   const replacementList: ValidationNotice[] = []
   const countedHistories = new Set<string>()
   let normalCount = 0
 
-  for (const item of eligible) {
+  for (const item of selectedItems) {
     const historyNumber = String(item.historyNumber)
     if (lookup.unknownHistoryNumbers.has(historyNumber)) {
       const provider = lookup.historyProviders.get(historyNumber)

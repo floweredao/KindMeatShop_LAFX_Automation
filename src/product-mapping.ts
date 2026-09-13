@@ -1,6 +1,11 @@
 import type { InventoryRow } from "./inventory-table.ts"
 import type { LabelFile } from "./label-inventory.ts"
-import type { LabelSpecies } from "./label-species.ts"
+import { inventoryCategorySpecies, type LabelSpecies } from "./label-species.ts"
+import {
+  normalizedIdentityText,
+  normalizedProductName,
+  productOriginsCompatible,
+} from "./normalized-product-name.ts"
 
 export type InventoryProductIdentity = {
   readonly category: string
@@ -9,8 +14,11 @@ export type InventoryProductIdentity = {
 }
 
 export type ProductMappingBinding = {
+  readonly mode?: "explicit_product_link"
+  readonly workspaceId?: string
   readonly label: {
     readonly partName: string
+    readonly relativePath?: string
     readonly species: Exclude<LabelSpecies, "conflict">
   }
   readonly target: InventoryProductIdentity
@@ -18,26 +26,34 @@ export type ProductMappingBinding = {
 
 export type MappingRequired = {
   readonly candidates: readonly InventoryProductIdentity[]
+  readonly candidateDetails: readonly {
+    readonly identity: InventoryProductIdentity
+    readonly historyNumbers: readonly string[]
+    readonly sourceRows: readonly number[]
+  }[]
+  readonly normalizedName: string
+  readonly reason: "no_exact_match" | "multiple_products" | "binding_unavailable"
   readonly partName: string
   readonly relativePath: string
   readonly species: Exclude<LabelSpecies, "conflict">
 }
 
 export type InventoryCandidateSelection =
-  | { readonly inventory: InventoryRow; readonly kind: "selected" }
-  | { readonly kind: "duplicate"; readonly sourceRows: readonly number[] }
+  | { readonly inventories: readonly InventoryRow[]; readonly kind: "selected" }
   | { readonly kind: "mapping_required"; readonly mapping: MappingRequired }
 
-function normalized(value: string): string {
-  return value.normalize("NFKC").trim().replace(/\s+/gu, "").toLocaleLowerCase("ko-KR")
-}
-
 export function productMappingLabelKey(binding: ProductMappingBinding["label"]): string {
-  return `${binding.species}\u0000${normalized(binding.partName)}`
+  return binding.relativePath === undefined
+    ? `${binding.species}\u0000${normalizedIdentityText(binding.partName)}`
+    : `path:${binding.relativePath}`
 }
 
 export function inventoryProductIdentityKey(identity: InventoryProductIdentity): string {
-  return [identity.category, identity.productName, identity.origin].map(normalized).join("\u0000")
+  return [
+    normalizedIdentityText(identity.category),
+    normalizedProductName(identity.productName),
+    normalizedIdentityText(identity.origin),
+  ].join("\u0000")
 }
 
 export function productIdentityMatches(
@@ -47,52 +63,168 @@ export function productIdentityMatches(
   return inventoryProductIdentityKey(first) === inventoryProductIdentityKey(second)
 }
 
+function compatible(label: LabelFile, species: LabelSpecies, product: InventoryRow): boolean {
+  const categorySpecies = inventoryCategorySpecies(product.category)
+  const declaredSpecies = /한우|육우|소고기|쇠고기/u.test(label.partName)
+    ? "beef"
+    : /한돈|돼지/u.test(label.partName)
+      ? "pork"
+      : "unknown"
+  return (
+    species !== "conflict" &&
+    (species === "unknown" || categorySpecies === "unknown" || categorySpecies === species) &&
+    (declaredSpecies === "unknown" ||
+      categorySpecies === "unknown" ||
+      categorySpecies === declaredSpecies) &&
+    productOriginsCompatible(`${label.partName} ${label.fileName}`, product, label.contentOrigin)
+  )
+}
+
+function productIdentity(row: InventoryRow): InventoryProductIdentity {
+  return { category: row.category, origin: row.origin, productName: row.productName }
+}
+
+function productGroups(rows: readonly InventoryRow[]): readonly (readonly InventoryRow[])[] {
+  const groups = new Map<string, InventoryRow[]>()
+  for (const row of rows) {
+    const key = inventoryProductIdentityKey(row)
+    const group = groups.get(key) ?? []
+    group.push(row)
+    groups.set(key, group)
+  }
+  return [...groups.values()]
+}
+
+/** Resolve product identity first; retain every distinct lot for provider verification later. */
 export function selectInventoryCandidate(
   label: LabelFile,
   species: LabelSpecies,
-  candidates: readonly InventoryRow[],
+  inventory: readonly InventoryRow[],
   bindings: readonly ProductMappingBinding[],
+  workspaceId?: string,
 ): InventoryCandidateSelection {
-  const groups = new Map<string, readonly InventoryRow[]>()
-  for (const inventory of candidates) {
-    const key = inventoryProductIdentityKey(inventory)
-    groups.set(key, [...(groups.get(key) ?? []), inventory])
-  }
-  const duplicate = [...groups.values()].find((group) => group.length > 1)
-  if (duplicate !== undefined) {
-    return { kind: "duplicate", sourceRows: duplicate.map((item) => item.sourceRow) }
-  }
-  const labelKey = productMappingLabelKey({
-    partName: label.partName,
-    species: species === "conflict" ? "unknown" : species,
-  })
-  const binding = bindings.find((item) => productMappingLabelKey(item.label) === labelKey)
-  if (binding === undefined && groups.size === 1) {
-    const onlyCandidate = [...groups.values()][0]?.[0]
-    if (onlyCandidate !== undefined) return { inventory: onlyCandidate, kind: "selected" }
-  }
+  const candidates = inventory.filter((row) => compatible(label, species, row))
+  const normalizedName = normalizedProductName(label.partName)
+  const exact = candidates.filter(
+    (row) => normalizedProductName(row.productName) === normalizedName,
+  )
+  const explicit = bindings.filter(
+    (binding) =>
+      binding.mode === "explicit_product_link" &&
+      workspaceId !== undefined &&
+      binding.workspaceId === workspaceId &&
+      binding.label.relativePath === label.relativePath,
+  )
+  const targets = new Set(explicit.map((binding) => inventoryProductIdentityKey(binding.target)))
   const selected =
-    binding === undefined
-      ? undefined
-      : [...groups.values()].find(
-          (group) =>
-            group.length === 1 &&
-            productIdentityMatches(binding.target, group[0] ?? binding.target),
-        )?.[0]
-  if (selected !== undefined) {
-    return { inventory: selected, kind: "selected" }
+    explicit.length > 0
+      ? targets.size === 1
+        ? candidates.filter((row) =>
+            explicit.some((binding) => productIdentityMatches(binding.target, row)),
+          )
+        : []
+      : exact
+  const groups = productGroups(selected)
+  if (groups.length === 1) {
+    const distinctHistories = new Map<string | null, InventoryRow>()
+    for (const row of groups[0] ?? []) {
+      if (!distinctHistories.has(row.historyNumber)) distinctHistories.set(row.historyNumber, row)
+    }
+    return { kind: "selected", inventories: [...distinctHistories.values()] }
   }
+  const offered = productGroups(candidates)
   return {
     kind: "mapping_required",
     mapping: {
-      candidates: [...groups.values()].map((group) => ({
-        category: group[0]?.category ?? "",
-        origin: group[0]?.origin ?? "",
-        productName: group[0]?.productName ?? "",
-      })),
+      candidates: offered.flatMap((group) =>
+        group[0] === undefined ? [] : [productIdentity(group[0])],
+      ),
+      candidateDetails: offered.flatMap((group) =>
+        group[0] === undefined
+          ? []
+          : [
+              {
+                identity: productIdentity(group[0]),
+                historyNumbers: [
+                  ...new Set(
+                    group.flatMap((row) =>
+                      row.historyNumber === null ? [] : [String(row.historyNumber)],
+                    ),
+                  ),
+                ],
+                sourceRows: group.map((row) => row.sourceRow),
+              },
+            ],
+      ),
+      normalizedName,
+      reason:
+        explicit.length > 0
+          ? "binding_unavailable"
+          : exact.length === 0
+            ? "no_exact_match"
+            : "multiple_products",
       partName: label.partName,
       relativePath: label.relativePath,
       species: species === "conflict" ? "unknown" : species,
     },
   }
+}
+
+export type InventoryHistoryChoice = {
+  readonly historyNumber: string
+  readonly candidateHistoryNumbers: readonly string[]
+}
+
+type VerifiedPeriod = {
+  readonly startDate: { toString(): string }
+  readonly endDate: { toString(): string } | null
+}
+export type VerifiedHistorySelection =
+  | { readonly kind: "selected"; readonly historyNumber: string }
+  | { readonly kind: "choice_required"; readonly historyNumbers: readonly string[] }
+  | { readonly kind: "unverified"; readonly historyNumbers: readonly string[] }
+
+/** A strict latest period wins; overlaps/ties need a choice scoped to the current verified set. */
+export function selectVerifiedHistoryCandidate(
+  histories: readonly string[],
+  periods: ReadonlyMap<string, VerifiedPeriod>,
+  choice?: InventoryHistoryChoice,
+): VerifiedHistorySelection {
+  const candidates = [...new Set(histories)].sort()
+  if (
+    candidates.length === 0 ||
+    candidates.some((history) => {
+      const period = periods.get(history)
+      return (
+        period === undefined ||
+        (period.endDate !== null && period.endDate.toString() < period.startDate.toString())
+      )
+    })
+  )
+    return { kind: "unverified", historyNumbers: candidates }
+  const latest = candidates.filter(
+    (history) =>
+      !candidates.some((competitor) => {
+        if (competitor === history) return false
+        const period = periods.get(history)
+        const other = periods.get(competitor)
+        return (
+          period !== undefined &&
+          other !== undefined &&
+          other.startDate.toString() > (period.endDate ?? period.startDate).toString()
+        )
+      }),
+  )
+  const winner = latest[0]
+  if (latest.length === 1 && winner !== undefined)
+    return { kind: "selected", historyNumber: winner }
+  if (
+    choice !== undefined &&
+    latest.includes(choice.historyNumber) &&
+    JSON.stringify([...new Set(choice.candidateHistoryNumbers)].sort()) ===
+      JSON.stringify(candidates)
+  ) {
+    return { kind: "selected", historyNumber: choice.historyNumber }
+  }
+  return { kind: "choice_required", historyNumbers: latest }
 }

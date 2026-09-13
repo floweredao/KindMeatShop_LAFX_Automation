@@ -7,7 +7,10 @@ import type { LabelSourceOverlay } from "../../../src/label-source-overlay-contr
 import { historyMatchesLabelSpecies } from "../../../src/label-species.ts"
 import type { SlaughterPeriod } from "../../../src/meatwatch-gateway.ts"
 import type { StandardLabelMatches } from "../../../src/validation-data.ts"
-import type { EffectiveHistoryDecision } from "../../../src/validation-plan.ts"
+import type {
+  EffectiveHistoryDecision,
+  HistoryChoiceRequired,
+} from "../../../src/validation-plan.ts"
 import type { LedgerAdoptionInput } from "./provenance-ledger-contracts.ts"
 import { recordBaselineObservations } from "./provenance-validation-baseline.ts"
 import type {
@@ -139,6 +142,7 @@ export async function applyDecisions(
   }
   const effectiveHistories = new Map<string, EffectiveHistoryDecision>()
   const reviewItems: ProvenanceReviewItem[] = []
+  const historyChoicesRequired: HistoryChoiceRequired[] = []
   const entryMap = new Map<string, LabelEntry>()
   const absorptionAdoptionIds: string[] = []
   const pendingAdoptions: LedgerAdoptionInput[] = []
@@ -152,6 +156,7 @@ export async function applyDecisions(
       candidateHistories(entry, correction),
       periods,
     )
+    const requestedHistoryChoice = request.sources.xlsxHistoryChoices?.get(relativePath)
     const decided = decideLabel({
       ambiguous: ambiguous.has(relativePath),
       baseline:
@@ -162,11 +167,35 @@ export async function applyDecisions(
       entry,
       periods,
       providerVerification: providerVerification.kind,
+      ...(requestedHistoryChoice?.productMappingKey === entry.observation.productMappingKey
+        ? { xlsxHistoryChoice: requestedHistoryChoice }
+        : {}),
       workspace: {
         rootIdentity: workspace.original.rootIdentity,
         workspaceId: workspace.workspaceId,
       },
     })
+    if (decided.kind === "history_choice_required") {
+      historyChoicesRequired.push({
+        relativePath,
+        productMappingKey: entry.observation.productMappingKey,
+        candidateHistoryNumbers:
+          entry.xlsx.kind === "candidates" ? [...entry.xlsx.historyNumbers].sort() : [],
+        options: decided.historyNumbers.flatMap((historyNumber) => {
+          const period = periods.get(historyNumber)
+          return period === undefined
+            ? []
+            : [
+                {
+                  historyNumber,
+                  slaughterStartDate: period.startDate.toString(),
+                  slaughterEndDate: period.endDate?.toString() ?? null,
+                },
+              ]
+        }),
+      })
+      continue
+    }
     if (decided.kind === "blocked") {
       await overlay.cleanup()
       return {
@@ -206,6 +235,10 @@ export async function applyDecisions(
     }
   }
 
+  if (historyChoicesRequired.length > 0) {
+    await overlay.cleanup()
+    return { kind: "history_choice_required", items: historyChoicesRequired }
+  }
   if (reviewItems.length > 0) {
     return buildReview(request, workspace, overlay, reviewItems, {
       entries: entryMap,

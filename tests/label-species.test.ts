@@ -84,7 +84,7 @@ test("printed cattle and domestic history override a pork folder for matching", 
   expect(result.matches.map((match) => String(match.inventory.category))).toEqual(["소고기"])
 })
 
-test("printed pig content overrides a cattle folder without changing origin matching", async () => {
+test("printed pig content overrides a cattle folder but never enables an imported-prefix alias", async () => {
   // Given
   const label = await scannedLabel(
     "소고기/냉장/목살500g.lafx",
@@ -104,7 +104,10 @@ test("printed pig content overrides a cattle folder without changing origin matc
   expect(labelSpecies(label)).toBe("pork")
   expect(result.ok).toBe(true)
   if (!result.ok) throw new Error(JSON.stringify(result.error))
-  expect(result.matches.map((match) => String(match.inventory.origin))).toEqual(["칠레"])
+  expect(result.matches).toEqual([])
+  expect(result.mappingRequired).toHaveLength(1)
+  expect(result.mappingRequired[0]?.reason).toBe("no_exact_match")
+  expect(result.fallbackLabels).toEqual([])
 })
 
 test("domestic lot species identifies an otherwise unmarked label", async () => {

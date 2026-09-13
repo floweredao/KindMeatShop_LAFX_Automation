@@ -58,7 +58,12 @@ test("session_blocks_before_output_when_meatwatch_is_unconfigured", async () => 
 
 test("standard_embedded_history_session_reports_an_unregistered_number", async () => {
   const relativePath = "꽃등심500g.lafx"
-  const fixture = await createSessionFixture([], [relativePath], "900000000999")
+  const fixture = await createSessionFixture(
+    [["수입 소고기", "꽃등심", "호주산", null]],
+    [relativePath],
+    "900000000999",
+  )
+  const sourceHashes = await fixture.sourceHashes()
   const { gateway, lookups } = createFixtureGateway({})
 
   try {
@@ -87,6 +92,7 @@ test("standard_embedded_history_session_reports_an_unregistered_number", async (
     })
     expect(lookups).toEqual(["900000000999"])
     expect(await outputExists(fixture.outputDirectory)).toBe(false)
+    expect(await fixture.sourceHashes()).toEqual(sourceHashes)
   } finally {
     await removeSessionFixture(fixture)
   }
@@ -95,13 +101,18 @@ test("standard_embedded_history_session_reports_an_unregistered_number", async (
 test("cold_session_reports_an_unregistered_embedded_history", async () => {
   const relativePath = "냉장/호주 앞다리살500g.lafx"
   const embeddedHistoryNumber = "130000000999"
-  const fixture = await createSessionFixture([], [relativePath], embeddedHistoryNumber)
+  const fixture = await createSessionFixture(
+    [["수입 돼지고기", "호주 앞다리살", "호주산", null]],
+    [relativePath],
+    embeddedHistoryNumber,
+  )
+  const sourceHashes = await fixture.sourceHashes()
   const { gateway, lookups } = createFixtureGateway({})
 
   try {
     const result = await runValidationSession(
       {
-        inventoryWorkbook: "",
+        inventoryWorkbook: fixture.inventoryWorkbook,
         labelFolder: fixture.labelFolder,
         manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
         outputDirectory: fixture.outputDirectory,
@@ -124,6 +135,7 @@ test("cold_session_reports_an_unregistered_embedded_history", async () => {
     })
     expect(lookups).toEqual([embeddedHistoryNumber])
     expect(await outputExists(fixture.outputDirectory)).toBe(false)
+    expect(await fixture.sourceHashes()).toEqual(sourceHashes)
   } finally {
     await removeSessionFixture(fixture)
   }
@@ -131,7 +143,12 @@ test("cold_session_reports_an_unregistered_embedded_history", async () => {
 
 test("standard_embedded_history_session_reports_an_invalid_number", async () => {
   const relativePath = "꽃등심500g.lafx"
-  const fixture = await createSessionFixture([], [relativePath], "invalid history")
+  const fixture = await createSessionFixture(
+    [["수입 소고기", "꽃등심", "호주산", null]],
+    [relativePath],
+    "invalid history",
+  )
+  const sourceHashes = await fixture.sourceHashes()
   const { gateway, lookups } = createFixtureGateway({})
 
   try {
@@ -160,26 +177,35 @@ test("standard_embedded_history_session_reports_an_invalid_number", async () => 
     })
     expect(lookups).toEqual([])
     expect(await outputExists(fixture.outputDirectory)).toBe(false)
+    expect(await fixture.sourceHashes()).toEqual(sourceHashes)
   } finally {
     await removeSessionFixture(fixture)
   }
 })
 
 test("embedded_history_session_excludes_an_output_edit_failure_from_success_labels", async () => {
-  const fixture = await createSessionFixture([], ["냉장/실패500g.lafx", "냉장/성공500g.lafx"])
-  await writeFile(
-    join(fixture.labelFolder, "냉장", "실패500g.lafx"),
-    Buffer.concat([
-      makeHistoryOnlyLafxTestFixture(),
-      makeLafxTestFixture("소비기한:제조일로부터 6개월").subarray(320),
-    ]),
+  const fixture = await createSessionFixture(
+    [
+      ["수입 소고기", "실패", "호주산", null],
+      ["수입 소고기", "성공", "호주산", null],
+    ],
+    ["냉장/실패500g.lafx", "냉장/성공500g.lafx"],
   )
-  const { gateway } = createFixtureGateway({ "951089200145": "2025-05-01" })
+  const { gateway, lookups } = createFixtureGateway({ "951089200145": "2025-05-01" })
 
   try {
+    // Keep valid history and duration entities, but deliberately omit editable dates.
+    await writeFile(
+      join(fixture.labelFolder, "냉장", "실패500g.lafx"),
+      Buffer.concat([
+        makeHistoryOnlyLafxTestFixture(),
+        makeLafxTestFixture("소비기한:제조일로부터 6개월").subarray(320),
+      ]),
+    )
+    const sourceHashes = await fixture.sourceHashes()
     const result = await runValidationSession(
       {
-        inventoryWorkbook: "",
+        inventoryWorkbook: fixture.inventoryWorkbook,
         labelFolder: fixture.labelFolder,
         manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
         outputDirectory: fixture.outputDirectory,
@@ -199,6 +225,13 @@ test("embedded_history_session_excludes_an_output_edit_failure_from_success_labe
       modifiedFiles: ["냉장/성공500g.lafx"],
       ok: true,
     })
+    if (!result.ok || result.output === null || result.output.currentPath === null) {
+      throw new Error("Expected only the editable label to be published")
+    }
+    expect(await outputExists(join(result.output.currentPath, "냉장/성공500g.lafx"))).toBe(true)
+    expect(await outputExists(join(result.output.currentPath, "냉장/실패500g.lafx"))).toBe(false)
+    expect(lookups).toEqual(["951089200145"])
+    expect(await fixture.sourceHashes()).toEqual(sourceHashes)
   } finally {
     await removeSessionFixture(fixture)
   }
@@ -283,7 +316,8 @@ test("session_reports_a_matched_label_with_no_unique_edit_targets_without_publis
     join(fixture.labelFolder, "항정살500g.lafx"),
     makeLafxTestFixture("소비기한:제조일로부터 6개월"),
   )
-  const { gateway } = createFixtureGateway({ "912009700435": "2025-03-16" })
+  const sourceHashes = await fixture.sourceHashes()
+  const { gateway, lookups } = createFixtureGateway({ "912009700435": "2025-03-16" })
 
   try {
     // When
@@ -311,7 +345,9 @@ test("session_reports_a_matched_label_with_no_unique_edit_targets_without_publis
       ok: true,
       replacementList: [],
     })
+    expect(lookups).toEqual(["912009700435"])
     expect(await outputExists(fixture.outputDirectory)).toBe(false)
+    expect(await fixture.sourceHashes()).toEqual(sourceHashes)
   } finally {
     await removeSessionFixture(fixture)
   }
@@ -432,7 +468,7 @@ test("bulk_session_preserves_inventory_drift_when_a_label_is_added_during_lookup
   }
 })
 
-test("session_keeps_ambiguous_inventory_mapping_globally_fail_closed", async () => {
+test("session_keeps_tied_verified_histories_globally_fail_closed_until_choice", async () => {
   const fixture = await createSessionFixture(
     [
       ["수입 돼지고기", "항정살", "칠레산", "912009700435"],
@@ -440,7 +476,11 @@ test("session_keeps_ambiguous_inventory_mapping_globally_fail_closed", async () 
     ],
     ["항정살500g.lafx"],
   )
-  const { gateway } = createFixtureGateway({})
+  const { gateway, lookups } = createFixtureGateway({
+    "912009700435": "2025-05-01",
+    "912009700436": "2025-05-01",
+  })
+  const sourceHashes = await fixture.sourceHashes()
 
   try {
     const result = await runValidationSession(
@@ -454,14 +494,34 @@ test("session_keeps_ambiguous_inventory_mapping_globally_fail_closed", async () 
       { meatWatch: gateway },
     )
 
-    expect(result).toMatchObject({
+    expect(result).toEqual({
       error: {
-        cause: { kind: "ambiguous_product_mapping", relativePath: "항정살500g.lafx" },
-        kind: "label_matching_failed",
+        kind: "history_choice_required",
+        items: [
+          {
+            relativePath: "항정살500g.lafx",
+            productMappingKey: "수입돼지고기\u0000항정살\u0000칠레산",
+            candidateHistoryNumbers: ["912009700435", "912009700436"],
+            options: [
+              {
+                historyNumber: "912009700435",
+                slaughterStartDate: "2025-05-01",
+                slaughterEndDate: null,
+              },
+              {
+                historyNumber: "912009700436",
+                slaughterStartDate: "2025-05-01",
+                slaughterEndDate: null,
+              },
+            ],
+          },
+        ],
       },
       ok: false,
     })
+    expect(lookups).toEqual(["912009700435", "912009700436"])
     expect(await outputExists(fixture.outputDirectory)).toBe(false)
+    expect(await fixture.sourceHashes()).toEqual(sourceHashes)
   } finally {
     await removeSessionFixture(fixture)
   }

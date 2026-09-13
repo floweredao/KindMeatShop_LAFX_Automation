@@ -23,6 +23,8 @@ import { readStandardLabelData, type StandardLabelMatches } from "./validation-d
 import { createValidationPatchPlan } from "./validation-patch-planning.ts"
 import type {
   EffectiveHistoryDecision,
+  HistoryCandidateChoice,
+  HistoryChoiceRequired,
   LabelHistorySource,
   ValidationFileFailure,
   ValidationNotice,
@@ -52,6 +54,9 @@ type ValidationSessionDependencyBase = {
   readonly beforePublicationSourceVerification?: () => Promise<void>
   readonly effectiveHistories?: ReadonlyMap<string, EffectiveHistoryDecision>
   readonly mappingBindings?: readonly ProductMappingBinding[]
+  readonly matchingWorkspaceId?: string
+  readonly workspaceId?: string
+  readonly historyChoices?: ReadonlyMap<string, HistoryCandidateChoice>
   readonly observeOutputPhase?: OutputPhaseObserver
   readonly verifyExternalSources?: () => Promise<SourceSnapshotVerification>
 }
@@ -74,6 +79,7 @@ export type ValidationSessionError =
   | { readonly kind: "individual_label_not_in_folder" }
   | { readonly kind: "label_inventory_changed" }
   | { readonly kind: "mapping_required"; readonly mappings: readonly MappingRequired[] }
+  | { readonly kind: "history_choice_required"; readonly items: readonly HistoryChoiceRequired[] }
   | {
       readonly cause: MeatWatchLookupError
       readonly historyNumber: string
@@ -156,6 +162,7 @@ export async function runValidationSession(
       input.inventoryWorkbook,
       labelsForInventory,
       dependencies.mappingBindings,
+      dependencies.workspaceId ?? dependencies.matchingWorkspaceId,
     )
     if (!standardData.ok) {
       return { ok: false, error: standardData.error }
@@ -169,6 +176,9 @@ export async function runValidationSession(
       ? {}
       : { effectiveHistories: dependencies.effectiveHistories }),
     historyGateway: historyGatewayFor(dependencies),
+    ...(dependencies.historyChoices === undefined
+      ? {}
+      : { historyChoices: dependencies.historyChoices }),
     manufacturingDate: input.manufacturingDate,
     matching,
   })

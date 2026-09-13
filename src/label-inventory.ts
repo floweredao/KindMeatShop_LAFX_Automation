@@ -3,7 +3,9 @@ import { lstat, readdir, realpath, stat } from "node:fs/promises"
 import { basename, extname, join, relative, resolve, sep } from "node:path"
 import { z } from "zod"
 import { readRegularFileWithinLimit } from "./bounded-file-read.ts"
+import { readLabelOrigin } from "./label-origin.ts"
 import { type LabelSpecies, readLabelSpecies } from "./label-species.ts"
+import { isProductUsageDescriptor, stripProductAnnotations } from "./normalized-product-name.ts"
 import { pathIsWithin } from "./patched-label-path-safety.ts"
 
 const LabelFolderPathSchema = z.string().trim().min(1).brand("LabelFolderPath")
@@ -30,6 +32,7 @@ export type LabelFileNameResult =
 
 export type LabelFile = ParsedLabelFileName & {
   readonly absolutePath: string
+  readonly contentOrigin?: string
   readonly contentSpecies?: LabelSpecies
   readonly relativePath: string
   readonly sha256: string
@@ -88,13 +91,9 @@ export function parseLabelFileName(input: unknown): LabelFileNameResult {
       : [...descriptorBlock[0].matchAll(/\(([^()]*)\)/gu)].map((match) =>
           normalizeVisibleText(match[1] ?? ""),
         )
-  const processing = descriptors.at(0) ?? null
-  if (descriptorBlock?.index !== undefined) {
-    stem = stem.slice(0, descriptorBlock.index).trim()
-  }
-
-  const partName = normalizeVisibleText(stem)
-  if (partName.length === 0 || processing === "") {
+  const processing = descriptors.find(isProductUsageDescriptor) ?? null
+  const partName = normalizeVisibleText(stripProductAnnotations(stem)).replace(/\s+\(/gu, "(")
+  if (partName.length === 0 || descriptors.includes("")) {
     return { ok: false, error: { fileName, kind: "invalid_label_filename" } }
   }
 
@@ -245,9 +244,11 @@ export async function scanLabelFolder(input: unknown): Promise<LabelFolderResult
       }
       totalLabelBytes += bytes.byteLength
       const contentSpecies = readLabelSpecies(bytes)
+      const contentOrigin = readLabelOrigin(bytes)
       labels.push({
         ...label.parsedName,
         absolutePath: label.absolutePath,
+        ...(contentOrigin === null ? {} : { contentOrigin }),
         ...(contentSpecies === "unknown" ? {} : { contentSpecies }),
         relativePath: portableRelativePath(rootPath, label.absolutePath),
         sha256: createHash("sha256").update(bytes).digest("hex"),

@@ -41,6 +41,40 @@ const HistoryCorrectionSchema = z.strictObject({
   historyNumber: SupportedHistoryNumberSchema,
   relativePath: RelativeLabelPathSchema,
 })
+const HistoryChoiceSchema = z
+  .strictObject({
+    candidateHistoryNumbers: z.array(SupportedHistoryNumberSchema).min(2).max(64),
+    historyNumber: SupportedHistoryNumberSchema,
+    productMappingKey: z.string().trim().min(1).max(600),
+    relativePath: RelativeLabelPathSchema,
+  })
+  .check((context) => {
+    const candidates = context.value.candidateHistoryNumbers
+    if (
+      new Set(candidates).size !== candidates.length ||
+      !candidates.includes(context.value.historyNumber)
+    ) {
+      context.issues.push({
+        code: "custom",
+        input: context.value,
+        message: "History choice must belong to its unique candidate set",
+      })
+    }
+  })
+const HistoryChoicesSchema = z
+  .array(HistoryChoiceSchema)
+  .min(1)
+  .max(maximumValidationLabelPaths)
+  .check((context) => {
+    const paths = context.value.map((choice) => choice.relativePath)
+    if (new Set(paths).size !== paths.length) {
+      context.issues.push({
+        code: "custom",
+        input: context.value,
+        message: "Duplicate history choice path",
+      })
+    }
+  })
 const RelativeLabelPathsSchema = z
   .array(RelativeLabelPathSchema)
   .max(maximumValidationLabelPaths)
@@ -56,6 +90,7 @@ const RelativeLabelPathsSchema = z
 const BulkValidationRequestSchema = z
   .strictObject({
     excludedLabelPaths: RelativeLabelPathsSchema,
+    historyChoices: HistoryChoicesSchema.optional(),
     historyCorrection: HistoryCorrectionSchema.optional(),
     listedLabelFolder: AbsolutePathSchema,
     listedLabelPaths: RelativeLabelPathsSchema,
@@ -80,11 +115,19 @@ const BulkValidationRequestSchema = z
         message: "Corrected label path was not in the displayed list",
       })
     }
+    if (context.value.historyChoices?.some((choice) => !listedPaths.has(choice.relativePath))) {
+      context.issues.push({
+        code: "custom",
+        input: context.value,
+        message: "History choice path was not in the displayed list",
+      })
+    }
   })
 
 const DesktopValidationRequestSchema = z.discriminatedUnion("mode", [
   BulkValidationRequestSchema,
   z.strictObject({
+    historyChoices: HistoryChoicesSchema.optional(),
     historyCorrection: HistoryCorrectionSchema.optional(),
     labelPath: AbsolutePathSchema,
     mode: z.literal("individual"),
@@ -152,18 +195,21 @@ export function parseDesktopValidationRequest(value: unknown): DesktopValidation
   const parsed = DesktopValidationRequestSchema.safeParse(value)
   if (!parsed.success) return null
   const request = parsed.data
+  const choices =
+    request.historyChoices === undefined ? {} : { historyChoices: request.historyChoices }
   if (request.mode === "bulk") {
     const bulk = {
       excludedLabelPaths: request.excludedLabelPaths,
       listedLabelFolder: request.listedLabelFolder,
       listedLabelPaths: request.listedLabelPaths,
       mode: request.mode,
+      ...choices,
     }
     return request.historyCorrection === undefined
       ? bulk
       : { ...bulk, historyCorrection: request.historyCorrection }
   }
-  const individual = { labelPath: request.labelPath, mode: request.mode }
+  const individual = { labelPath: request.labelPath, mode: request.mode, ...choices }
   return request.historyCorrection === undefined
     ? individual
     : { ...individual, historyCorrection: request.historyCorrection }

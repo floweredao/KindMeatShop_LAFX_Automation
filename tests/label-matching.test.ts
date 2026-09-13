@@ -88,7 +88,7 @@ describe("matchLabelsToInventory", () => {
     }
   })
 
-  test("imported_prefix_in_workbook_matches_the_unqualified_shop_filename", async () => {
+  test("imported_prefix_in_workbook_requires_an_explicit_link_for_unqualified_filename", async () => {
     // Given
     const root = await createTemporaryLabelFolder()
     await writeFile(join(root, "꽃삼겹살500g.lafx"), makeLafxTestFixture("label"))
@@ -109,9 +109,10 @@ describe("matchLabelsToInventory", () => {
       // Then
       expect(result.ok).toBe(true)
       if (result.ok) {
-        expect(result.unmatchedLabels).toEqual([])
-        expect(result.matches).toHaveLength(1)
-        expect(result.matches[0]?.inventory.sourceRow).toBe(2)
+        expect(result.unmatchedLabels).toHaveLength(1)
+        expect(result.matches).toEqual([])
+        expect(result.mappingRequired[0]?.reason).toBe("no_exact_match")
+        expect(result.fallbackLabels).toEqual([])
       }
     } finally {
       await rm(root, { force: true, recursive: true })
@@ -153,7 +154,7 @@ describe("matchLabelsToInventory", () => {
     }
   })
 
-  test("beef_rib_alias_matches_the_actual_shop_filename_to_the_inventory_name", async () => {
+  test("beef_rib_alias_requires_explicit_link_to_a_different_inventory_name", async () => {
     // Given
     const root = await createTemporaryLabelFolder()
     await writeFile(join(root, "미국산소갈비살(미국산)500g.lafx"), makeLafxTestFixture("label"))
@@ -174,16 +175,17 @@ describe("matchLabelsToInventory", () => {
       // Then
       expect(result.ok).toBe(true)
       if (result.ok) {
-        expect(result.unmatchedLabels).toEqual([])
-        expect(result.matches).toHaveLength(1)
-        expect(String(result.matches[0]?.inventory.historyNumber)).toBe("803003009023")
+        expect(result.unmatchedLabels).toHaveLength(1)
+        expect(result.matches).toEqual([])
+        expect(result.mappingRequired[0]?.reason).toBe("no_exact_match")
+        expect(result.fallbackLabels).toEqual([])
       }
     } finally {
       await rm(root, { force: true, recursive: true })
     }
   })
 
-  test("contextual_species_keeps_cold_forequarter_pork_and_matches_non_cold_australian_beef", async () => {
+  test("removed_shop_aliases_stay_unresolved_and_cold_pork_rejects_beef_candidates", async () => {
     // Given
     const root = await createTemporaryLabelFolder()
     const expectedHistoryByFile = new Map([
@@ -226,17 +228,17 @@ describe("matchLabelsToInventory", () => {
       // Then
       expect(result.ok).toBe(true)
       if (result.ok) {
-        expect(result.unmatchedLabels.map((label) => label.relativePath)).toEqual([
-          "돼지고기/냉장/앞다리살500g.lafx",
-        ])
+        expect(result.unmatchedLabels.map((label) => label.relativePath).sort()).toEqual(
+          [...expectedHistoryByFile.keys(), "돼지고기/냉장/앞다리살500g.lafx"].sort(),
+        )
+        expect(result.matches).toEqual([])
+        expect(result.mappingRequired).toHaveLength(8)
         expect(
-          new Map(
-            result.matches.map((match) => [
-              match.label.relativePath,
-              String(match.inventory.historyNumber),
-            ]),
-          ),
-        ).toEqual(expectedHistoryByFile)
+          result.mappingRequired.find(
+            (item) => item.relativePath === "돼지고기/냉장/앞다리살500g.lafx",
+          )?.candidates,
+        ).toEqual([])
+        expect(result.fallbackLabels).toEqual([])
         expect(
           result.matches.some(
             (match) =>
@@ -250,7 +252,7 @@ describe("matchLabelsToInventory", () => {
     }
   })
 
-  test("contextual_species_uses_embedded_fallback_on_known_species_conflict", async () => {
+  test("contextual_species_requires_mapping_without_embedded_fallback_on_known_species_conflict", async () => {
     const root = await createTemporaryLabelFolder()
     const labelPath = join(root, "돼지고기", "갈비살500g.lafx")
     await mkdir(dirname(labelPath), { recursive: true })
@@ -269,11 +271,9 @@ describe("matchLabelsToInventory", () => {
       expect(result.ok).toBe(true)
       if (result.ok) {
         expect(result.matches).toEqual([])
-        expect(Reflect.get(result, "fallbackLabels")).toEqual([
-          expect.objectContaining({
-            reason: "species_mismatch",
-            relativePath: "돼지고기/갈비살500g.lafx",
-          }),
+        expect(result.fallbackLabels).toEqual([])
+        expect(result.mappingRequired).toMatchObject([
+          { reason: "no_exact_match", candidates: [], relativePath: "돼지고기/갈비살500g.lafx" },
         ])
       }
     } finally {
@@ -298,11 +298,9 @@ describe("matchLabelsToInventory", () => {
       expect(result.ok).toBe(true)
       if (result.ok) {
         expect(result.matches).toEqual([])
-        expect(result.fallbackLabels).toEqual([
-          expect.objectContaining({
-            reason: "no_candidate",
-            relativePath: "호주 앞다리살500g.lafx",
-          }),
+        expect(result.fallbackLabels).toEqual([])
+        expect(result.mappingRequired).toMatchObject([
+          { reason: "no_exact_match", candidates: [], relativePath: "호주 앞다리살500g.lafx" },
         ])
       }
     } finally {
@@ -327,7 +325,7 @@ describe("matchLabelsToInventory", () => {
 
       expect(result.ok).toBe(true)
       if (result.ok) {
-        expect(Reflect.get(result, "mappingRequired")).toEqual([
+        expect(Reflect.get(result, "mappingRequired")).toMatchObject([
           {
             candidates: [
               { category: "수입 소고기", origin: "미국산", productName: "스지" },
@@ -348,7 +346,13 @@ describe("matchLabelsToInventory", () => {
     const root = await createTemporaryLabelFolder()
     await writeFile(join(root, "수입 스지500g.lafx"), makeLafxTestFixture("originless"))
     const binding = {
-      label: { partName: "수입 스지", species: "unknown" as const },
+      mode: "explicit_product_link" as const,
+      workspaceId: "workspace-a",
+      label: {
+        partName: "수입 스지",
+        relativePath: "수입 스지500g.lafx",
+        species: "unknown" as const,
+      },
       target: { category: "수입 소고기", origin: "미국산", productName: "스지" },
     }
 
@@ -363,6 +367,7 @@ describe("matchLabelsToInventory", () => {
           ["수입 소고기", "스지", "호주산", "801085300203"],
         ]),
         [binding],
+        "workspace-a",
       )
       const refreshed = matchLabelsToInventory(
         labels.labels,
@@ -372,6 +377,7 @@ describe("matchLabelsToInventory", () => {
           ["수입 소고기", "스지", "호주산", "801085300203"],
         ]),
         [binding],
+        "workspace-a",
       )
 
       expect(first.ok).toBe(true)
@@ -390,7 +396,13 @@ describe("matchLabelsToInventory", () => {
     const root = await createTemporaryLabelFolder()
     await writeFile(join(root, "수입 스지500g.lafx"), makeLafxTestFixture("originless"))
     const binding = {
-      label: { partName: "수입 스지", species: "unknown" as const },
+      mode: "explicit_product_link" as const,
+      workspaceId: "workspace-a",
+      label: {
+        partName: "수입 스지",
+        relativePath: "수입 스지500g.lafx",
+        species: "unknown" as const,
+      },
       target: { category: "수입 소고기", origin: "미국산", productName: "스지" },
     }
 
@@ -405,6 +417,7 @@ describe("matchLabelsToInventory", () => {
           ["수입 소고기", "스지", "호주산", "801085300203"],
         ]),
         [binding],
+        "workspace-a",
       )
 
       expect(result.ok).toBe(true)
@@ -489,7 +502,7 @@ describe("matchLabelsToInventory", () => {
     }
   })
 
-  test("qualified_beef_alias_with_blank_history_is_reported_as_missing_history", async () => {
+  test("qualified_beef_alias_with_blank_history_still_requires_product_registration", async () => {
     // Given
     const root = await createTemporaryLabelFolder()
     await writeFile(join(root, "미국산소갈비살(미국산)500g.lafx"), makeLafxTestFixture("label"))
@@ -510,15 +523,10 @@ describe("matchLabelsToInventory", () => {
       // Then
       expect(result.ok).toBe(true)
       if (result.ok) {
-        expect(result.unmatchedLabels).toEqual([])
-        expect(result.skippedLabels).toEqual([
-          {
-            kind: "missing_history_number",
-            partName: "미국산소갈비살",
-            relativePath: "미국산소갈비살(미국산)500g.lafx",
-            sourceRow: 2,
-          },
-        ])
+        expect(result.unmatchedLabels).toHaveLength(1)
+        expect(result.skippedLabels).toEqual([])
+        expect(result.fallbackLabels).toEqual([])
+        expect(result.mappingRequired[0]?.reason).toBe("no_exact_match")
       }
     } finally {
       await rm(root, { force: true, recursive: true })
@@ -578,8 +586,9 @@ describe("matchLabelsToInventory", () => {
       // Then
       expect(result.ok).toBe(true)
       if (result.ok) {
-        expect(result.mappingRequired).toEqual([
+        expect(result.mappingRequired).toMatchObject([
           {
+            reason: "multiple_products",
             candidates: [
               { category: "수입 돼지고기", origin: "칠레산", productName: "항정살" },
               { category: "수입 돼지고기", origin: "멕시코산", productName: "항정살" },
@@ -617,13 +626,14 @@ describe("matchLabelsToInventory", () => {
       // Then
       expect(result.ok).toBe(true)
       if (result.ok) {
-        expect(result.mappingRequired).toEqual([
+        expect(result.mappingRequired).toMatchObject([
           {
+            reason: "no_exact_match",
             candidates: [
               { category: "수입 소고기", origin: "미국산", productName: "미국산 갈비살" },
               { category: "수입 소고기", origin: "미국산", productName: "미국산 소갈비살" },
             ],
-            partName: "미국산소갈비살",
+            partName: "미국산소갈비살(미국산)",
             relativePath: "미국산소갈비살(미국산)500g.lafx",
             species: "unknown",
           },

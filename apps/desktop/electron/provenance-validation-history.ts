@@ -36,7 +36,11 @@ export function candidateHistories(
     ...new Set(
       [
         entry.observation.historyNumber,
-        entry.xlsx.kind === "selected" ? entry.xlsx.historyNumber : null,
+        ...(entry.xlsx.kind === "selected"
+          ? [entry.xlsx.historyNumber]
+          : entry.xlsx.kind === "candidates"
+            ? entry.xlsx.historyNumbers
+            : []),
         entry.adoption?.adoptedHistoryNumber ?? null,
         entry.latestPublished?.historyNumber ?? null,
         correction,

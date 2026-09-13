@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { parseHistoryNumber } from "./inventory-table.ts"
+import { selectVerifiedHistoryCandidate } from "./product-mapping.ts"
 
 const Sha256Schema = z.string().regex(/^[0-9a-f]{64}$/u)
 const HistoryNumberSchema = z
@@ -24,6 +25,17 @@ const ActiveAdoptionSchema = z.strictObject({
 })
 const XlsxSelectionSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("none") }),
+  z.strictObject({
+    kind: z.literal("candidates"),
+    historyNumbers: z.array(HistoryNumberSchema).min(2),
+    productMappingKey: ProductMappingKeySchema,
+    choice: z
+      .strictObject({
+        historyNumber: HistoryNumberSchema,
+        candidateHistoryNumbers: z.array(HistoryNumberSchema).min(2),
+      })
+      .optional(),
+  }),
   z.strictObject({
     historyNumber: HistoryNumberSchema,
     kind: z.literal("selected"),
@@ -80,6 +92,14 @@ type BlockedReason =
   | "unsafe_byte_scope"
   | "wrong_root"
 type ReconciliationResult =
+  | {
+      readonly baselineContentSha256: string | null
+      readonly currentContentSha256: string
+      readonly kind: "history_choice_required"
+      readonly historyNumbers: readonly string[]
+      readonly candidateHistoryNumbers: readonly string[]
+      readonly productMappingKey: string
+    }
   | {
       readonly baselineContentSha256: string | null
       readonly currentContentSha256: string
@@ -170,7 +190,7 @@ export function reconcileProvenance(input: ProvenanceReconciliationInput): Recon
     }
   }
   if (
-    facts.xlsx.kind === "selected" &&
+    facts.xlsx.kind !== "none" &&
     facts.xlsx.productMappingKey !== facts.current.productMappingKey
   ) {
     return blocked(facts, "ambiguous_product_identity")
@@ -182,15 +202,43 @@ export function reconcileProvenance(input: ProvenanceReconciliationInput): Recon
   ) {
     return blocked(facts, "adoption_scope_changed")
   }
+  const xlsxHistories =
+    facts.xlsx.kind === "none"
+      ? []
+      : facts.xlsx.kind === "selected"
+        ? [facts.xlsx.historyNumber]
+        : facts.xlsx.historyNumbers
+  let chosenXlsxHistory = facts.xlsx.kind === "selected" ? facts.xlsx.historyNumber : null
+  if (facts.xlsx.kind === "candidates") {
+    const selection = selectVerifiedHistoryCandidate(
+      xlsxHistories,
+      new Map(Object.entries(facts.slaughterPeriods)),
+      facts.xlsx.choice,
+    )
+    if (selection.kind === "unverified") return blocked(facts, "provider_unavailable")
+    if (selection.kind === "choice_required")
+      return {
+        baselineContentSha256: facts.baseline?.contentSha256 ?? null,
+        currentContentSha256: facts.current.contentSha256,
+        kind: "history_choice_required",
+        historyNumbers: selection.historyNumbers,
+        candidateHistoryNumbers: [...new Set(xlsxHistories)].sort(),
+        productMappingKey: facts.xlsx.productMappingKey,
+      }
+    chosenXlsxHistory = selection.historyNumber
+  }
   const candidates = [
     ...new Set(
       [
         facts.current.historyNumber,
-        facts.xlsx.kind === "selected" ? facts.xlsx.historyNumber : null,
         facts.activeAdoption?.adoptedHistoryNumber ?? null,
         facts.latestPublished?.historyNumber ?? null,
         facts.appCorrection?.historyNumber ?? null,
-      ].filter((history): history is string => history !== null),
+      ]
+        .filter(
+          (history): history is string => history !== null && !xlsxHistories.includes(history),
+        )
+        .concat(chosenXlsxHistory === null ? [] : [chosenXlsxHistory]),
     ),
   ]
   if (candidates.length === 0) return blocked(facts, "missing_history_number")
@@ -221,7 +269,7 @@ export function reconcileProvenance(input: ProvenanceReconciliationInput): Recon
       ? "app_recorded"
       : latest === facts.latestPublished?.historyNumber
         ? "active_adoption"
-        : facts.xlsx.kind === "selected" && latest === facts.xlsx.historyNumber
+        : latest === chosenXlsxHistory
           ? "xlsx"
           : facts.byteAudit === "editable_fields_only"
             ? "external_edit"

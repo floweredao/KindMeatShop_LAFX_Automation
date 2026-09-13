@@ -5,7 +5,12 @@ import type {
 import type { OutputPhaseObserver } from "../../../src/patched-label-output-contract.ts"
 import type { MappingRequired, ProductMappingBinding } from "../../../src/product-mapping.ts"
 import type { SourceSnapshotVerification } from "../../../src/source-integrity.ts"
-import type { EffectiveHistoryDecision, ValidationSelection } from "../../../src/validation-plan.ts"
+import type {
+  EffectiveHistoryDecision,
+  HistoryCandidateChoice,
+  HistoryChoiceRequired,
+  ValidationSelection,
+} from "../../../src/validation-plan.ts"
 import type { ProvenanceLedger } from "./provenance-ledger.ts"
 import type {
   ProvenanceBlockedReason,
@@ -29,6 +34,7 @@ export type ProvenanceSources = {
   readonly historyGateway: RoutedHistoryGateway
   readonly inventoryWorkbook: string
   readonly mappingBindings?: readonly ProductMappingBinding[]
+  readonly xlsxHistoryChoices?: ReadonlyMap<string, HistoryCandidateChoice>
 }
 
 export type ProvenanceValidationRequest = {
@@ -94,5 +100,6 @@ export type ProvenanceValidationSession =
       readonly reason: ProvenanceBlockedReason
     }
   | { readonly kind: "mapping_required"; readonly mappings: readonly MappingRequired[] }
+  | { readonly kind: "history_choice_required"; readonly items: readonly HistoryChoiceRequired[] }
   | ProvenanceReadySession
   | ProvenanceReviewSession

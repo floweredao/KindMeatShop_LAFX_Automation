@@ -1,5 +1,6 @@
 import type { LabelFile } from "../../../src/label-inventory.ts"
 import type { SlaughterPeriod } from "../../../src/meatwatch-gateway.ts"
+import type { InventoryHistoryChoice } from "../../../src/product-mapping.ts"
 import { reconcileProvenance } from "../../../src/provenance-reconciliation.ts"
 import type { EffectiveHistoryDecision } from "../../../src/validation-plan.ts"
 import type { LedgerAdoption, LedgerObservation } from "./provenance-ledger.ts"
@@ -28,6 +29,7 @@ export type LabelEntry = {
 }
 
 export type DecisionContext = {
+  readonly xlsxHistoryChoice?: InventoryHistoryChoice
   readonly ambiguous: boolean
   readonly baseline: LedgerObservation | null
   readonly correction: string | null
@@ -38,6 +40,12 @@ export type DecisionContext = {
 }
 
 export type LabelDecision =
+  | {
+      readonly kind: "history_choice_required"
+      readonly historyNumbers: readonly string[]
+      readonly candidateHistoryNumbers: readonly string[]
+      readonly productMappingKey: string
+    }
   | {
       readonly issue?: ProvenanceSafetyIssue
       readonly kind: "blocked"
@@ -175,16 +183,30 @@ export function decideLabel(context: DecisionContext): LabelDecision {
       workspaceId: context.workspace.workspaceId,
     },
     xlsx:
-      entry.xlsx.kind === "selected"
+      entry.xlsx.kind === "candidates"
         ? {
-            historyNumber: entry.xlsx.historyNumber,
-            kind: "selected",
-            productMappingKey: entry.xlsx.productMappingKey,
+            ...entry.xlsx,
+            historyNumbers: [...entry.xlsx.historyNumbers],
+            ...(context.xlsxHistoryChoice === undefined
+              ? {}
+              : {
+                  choice: {
+                    historyNumber: context.xlsxHistoryChoice.historyNumber,
+                    candidateHistoryNumbers: [...context.xlsxHistoryChoice.candidateHistoryNumbers],
+                  },
+                }),
           }
-        : { kind: "none" },
+        : entry.xlsx,
   })
 
   switch (outcome.kind) {
+    case "history_choice_required":
+      return {
+        kind: "history_choice_required",
+        historyNumbers: outcome.historyNumbers,
+        candidateHistoryNumbers: outcome.candidateHistoryNumbers,
+        productMappingKey: outcome.productMappingKey,
+      }
     case "blocked": {
       const runLevel = runLevelBlock(outcome.reason)
       return runLevel === null

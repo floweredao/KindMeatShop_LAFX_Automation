@@ -5,8 +5,23 @@ import { EXPIRY_REPLACEMENT_STATUS } from "./expiry-policy.ts"
 import type { HistoryProvider } from "./history-provider-routing.ts"
 import type { LabelFile } from "./label-inventory.ts"
 import type { PatchedLabelEditFailureReason } from "./patched-label-preparation.ts"
-
 import type { PrintedDurationFailureReason } from "./printed-duration.ts"
+import type { InventoryHistoryChoice } from "./product-mapping.ts"
+
+export type HistoryCandidateChoice = InventoryHistoryChoice & {
+  readonly productMappingKey: string
+}
+
+export type HistoryChoiceRequired = {
+  readonly relativePath: string
+  readonly productMappingKey: string
+  readonly candidateHistoryNumbers: readonly string[]
+  readonly options: readonly {
+    readonly historyNumber: string
+    readonly slaughterStartDate: string
+    readonly slaughterEndDate: string | null
+  }[]
+}
 
 export type ValidationSelection =
   | {

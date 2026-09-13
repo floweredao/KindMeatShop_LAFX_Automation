@@ -144,9 +144,10 @@ describe("latest slaughter history", { timeout: 60_000 }, () => {
     if (first.kind !== "ready") throw new Error(first.kind)
     await f.publish(first)
     const previous = f.adoption(first.workspaceId, secondaryPath)
-    await f.current(histories.correction)
+    const laterPorkHistory = "912016900164"
+    await f.current(laterPorkHistory)
     await f.xlsx(histories.current)
-    f.failures.set(histories.correction, { kind: "network_failure" })
+    f.failures.set(laterPorkHistory, { kind: "network_failure" })
     // When
     const next = await f.prepare()
     // Then

@@ -72,7 +72,7 @@ describe("parseLabelFileName", () => {
     })
   })
 
-  test("label_name_ignores_origin_after_processing", () => {
+  test("label_name_preserves_origin_after_processing", () => {
     // Given
     const fileName = "통삼겹살500g(에어프라이용)(오스트리아).lafx"
 
@@ -84,7 +84,7 @@ describe("parseLabelFileName", () => {
       ok: true,
       value: {
         fileName,
-        partName: "통삼겹살",
+        partName: "통삼겹살(오스트리아)",
         processing: "에어프라이용",
         weight: "500g",
       },

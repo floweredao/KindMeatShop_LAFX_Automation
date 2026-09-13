@@ -126,6 +126,8 @@ export function stagedValidationRequest(
 
 export function errorMessage(error: ValidationSessionError): string {
   switch (error.kind) {
+    case "history_choice_required":
+      return "도축일이 같거나 기간이 겹치는 이력번호 중 이번에 사용할 번호를 선택하세요."
     case "inventory_workbook_failed":
       return "이력번호 XLSX를 읽을 수 없습니다. 파일과 열 이름을 확인하세요."
     case "label_folder_failed":
