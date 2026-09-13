@@ -93,6 +93,17 @@ const provenanceMigrations = [
     ],
     version: 2,
   },
+  {
+    statements: [
+      `CREATE TABLE workspace_label_resets (
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+        label_key TEXT NOT NULL,
+        run_id TEXT NOT NULL REFERENCES runs(id),
+        PRIMARY KEY (workspace_id, label_key, run_id)
+      ) STRICT`,
+    ],
+    version: 3,
+  },
 ] as const
 
 const requiredTables = [
@@ -101,6 +112,7 @@ const requiredTables = [
   "previous_backup_recovery",
   "publication_journal",
   "runs",
+  "workspace_label_resets",
   "workspaces",
 ] as const
 

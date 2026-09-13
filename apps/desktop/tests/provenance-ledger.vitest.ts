@@ -377,6 +377,7 @@ describe("provenance ledger", () => {
     opened.ledger.close()
     const legacy = new DatabaseSync(path)
     legacy.exec("DROP TABLE previous_backup_recovery")
+    legacy.exec("DROP TABLE workspace_label_resets")
     legacy.exec("PRAGMA user_version = 1")
     legacy.close()
 

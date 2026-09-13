@@ -7,6 +7,7 @@ import type {
 } from "../../../src/label-source-overlay-contract.ts"
 import { locateLafxHistoryNumber } from "../../../src/lafx-editable-fields.ts"
 import type { OutputPhaseObserver } from "../../../src/patched-label-output-contract.ts"
+import { preparedDirectoryMatches } from "../../../src/patched-label-output-verification.ts"
 import type { SourceSnapshotVerification } from "../../../src/source-integrity.ts"
 import type { ProvenanceLedger } from "./provenance-ledger.ts"
 import type { LedgerAdoptionInput, LedgerObservationInput } from "./provenance-ledger-contracts.ts"
@@ -46,6 +47,11 @@ export type ProvenanceSessionContext = {
   readonly workspaceId: string
 }
 
+const workingPublications = new WeakMap<
+  ProvenanceSessionContext,
+  { readonly currentPath: string; readonly workingPath: string }
+>()
+
 /**
  * Journals a publication phase. A rejection here is deliberate back-pressure:
  * before the swap the output protocol blocks, after the swap it rolls back.
@@ -53,10 +59,22 @@ export type ProvenanceSessionContext = {
 export function createPublicationObserver(context: ProvenanceSessionContext): OutputPhaseObserver {
   return async (event) => {
     context.ledger.recordPublicationPhase({
-      detail: event.currentPath,
+      detail:
+        event.workingPath === undefined
+          ? event.currentPath
+          : JSON.stringify({
+              currentPath: event.currentPath,
+              workingPath: event.workingPath,
+              archivedPath: event.archivedPath,
+            }),
       phase: event.phase,
       runId: context.runId,
     })
+    if (event.workingPath !== undefined)
+      workingPublications.set(context, {
+        currentPath: event.currentPath,
+        workingPath: event.workingPath,
+      })
   }
 }
 
@@ -88,9 +106,11 @@ async function recordOutputActual(
   readonly outputObservations: number
 } | null> {
   const scan = await scanLabelFolder(currentPath)
-  if (!scan.ok) {
+  if (
+    !scan.ok &&
+    (scan.error.kind !== "no_label_files" || !(await preparedDirectoryMatches(currentPath, [])))
+  )
     return null
-  }
   const plannedFields = new Map(
     context.ledger
       .getRunObservations(context.runId)
@@ -105,7 +125,7 @@ async function recordOutputActual(
   )
   if ([...plannedFields.keys()].some((key) => !originals.has(key))) return null
   const actuals: LedgerObservationInput[] = []
-  for (const label of scan.labels) {
+  for (const label of scan.ok ? scan.labels : []) {
     const labelKey = labelKeyFor(label.relativePath)
     const planned = plannedFields.get(labelKey)
     const bytes = await readLabelBytes(label.absolutePath)
@@ -143,8 +163,39 @@ async function recordOutputActual(
       structuralFingerprint: factual.structuralFingerprint,
     })
   }
-  const outputObservations = context.ledger.recordObservations(context.runId, actuals)
+  const outputObservations =
+    actuals.length === 0 ? 0 : context.ledger.recordObservations(context.runId, actuals)
   return { fieldCurrentObservations, outputObservations }
+}
+
+/** A printable subset is never accepted as the persistent per-label working state. */
+async function workingStateMatches(
+  context: ProvenanceSessionContext,
+  workingPath: string,
+): Promise<boolean> {
+  const observations = context.ledger.getRunObservations(context.runId)
+  // Physical source preservation is distinct from semantic per-label history:
+  // an unselected editable external value is preserved, not silently adopted.
+  const expected = new Map(
+    context.overlay.manifest.files.map((item) => [
+      item.relativePath,
+      {
+        contentSha256: item.selectedSha256,
+        byteLength: item.selectedSize,
+      },
+    ]),
+  )
+  for (const item of observations.filter((item) => item.role === "output_actual"))
+    expected.set(item.relativePath, item)
+  const scan = await scanLabelFolder(workingPath)
+  return (
+    scan.ok &&
+    scan.labels.length === expected.size &&
+    scan.labels.every((label) => {
+      const observation = expected.get(label.relativePath)
+      return observation?.contentSha256 === label.sha256 && observation.byteLength === label.size
+    })
+  )
 }
 
 async function commitPublishedRun(
@@ -159,7 +210,14 @@ async function commitPublishedRun(
   if (output === null) {
     return { kind: "recovery_required", reason: "output_missing" }
   }
-  const published = await overlayRoot(currentPath)
+  const working = workingPublications.get(context)
+  if (
+    working !== undefined &&
+    (working.currentPath !== currentPath ||
+      !(await workingStateMatches(context, working.workingPath)))
+  )
+    return { kind: "recovery_required", reason: "output_missing" }
+  const published = await overlayRoot(working?.workingPath ?? currentPath)
   if (published === null) return { kind: "recovery_required", reason: "output_missing" }
   const actuals = new Map(
     context.ledger

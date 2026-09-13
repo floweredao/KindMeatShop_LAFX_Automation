@@ -23,6 +23,7 @@ import type {
 } from "./provenance-validation-session.ts"
 
 export type ProvenanceRoots = {
+  readonly workspaceId?: string
   readonly currentRoot: string | null
   readonly originalRoot: string
   readonly outputRoot: string

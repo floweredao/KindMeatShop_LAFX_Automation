@@ -14,6 +14,7 @@ import {
   publicationPhaseRanks,
   RunInputSchema,
   WorkspaceInputSchema,
+  WorkspaceMigrationCommitSchema,
 } from "./provenance-ledger-contracts.ts"
 import {
   readLatestAcceptedAdoption,
@@ -191,6 +192,51 @@ export function createProvenanceStore(database: DatabaseSync, now: () => string)
       })
       return requireRun(commit.runId)
     },
+    commitWorkspaceMigration: (input: unknown): LedgerRun => {
+      const migration = WorkspaceMigrationCommitSchema.parse(input)
+      const { expected, replacement, runId } = migration
+      if (expected.id !== replacement.id)
+        throw new LedgerError("Workspace migration cannot change identity")
+      inLedgerTransaction(database, () => {
+        const run = requireRun(runId)
+        const phase = readLatestPhase(database, runId)
+        if (run.workspaceId !== expected.id || (phase !== "published" && phase !== "archived"))
+          throw new LedgerError("Workspace migration publication is unverified")
+        const changed = database
+          .prepare(
+            `UPDATE workspaces SET original_root = ?, original_root_identity = ?, current_root = ?, current_root_identity = ?, output_root = ?, output_root_identity = ?, active_baseline_run_id = ? WHERE id = ? AND original_root = ? AND original_root_identity = ? AND current_root = ? AND current_root_identity = ?`,
+          )
+          .run(
+            replacement.originalRoot,
+            replacement.originalRootIdentity,
+            replacement.currentRoot,
+            replacement.currentRootIdentity,
+            replacement.outputRoot,
+            replacement.outputRootIdentity,
+            runId,
+            expected.id,
+            expected.originalRoot,
+            expected.originalRootIdentity,
+            expected.currentRoot,
+            expected.currentRootIdentity,
+          )
+        if (changed.changes !== 1) throw new LedgerError("Workspace changed during migration")
+        for (const labelKey of migration.resetLabelKeys) {
+          database
+            .prepare(
+              "INSERT INTO workspace_label_resets (workspace_id, label_key, run_id) VALUES (?, ?, ?)",
+            )
+            .run(expected.id, labelKey, runId)
+          database
+            .prepare(
+              "UPDATE history_adoptions SET status = 'invalidated' WHERE workspace_id = ? AND label_key = ? AND status IN ('active', 'absorbed')",
+            )
+            .run(expected.id, labelKey)
+        }
+        settleRun(runId, "committed")
+      })
+      return requireRun(runId)
+    },
     createWorkspace: (input: unknown): LedgerWorkspace => {
       const workspace = WorkspaceInputSchema.parse(input)
       database
@@ -238,11 +284,28 @@ export function createProvenanceStore(database: DatabaseSync, now: () => string)
       readLatestPublishedHistory(database, workspaceId, labelKey),
     getInterruptedRuns: (workspaceId: string) => readInterruptedRuns(database, workspaceId),
     getPublicationPhase: (runId: string) => readLatestPhase(database, runId),
+    getPublicationEntry: (runId: string) => {
+      const row = database
+        .prepare(
+          "SELECT phase, detail FROM publication_journal WHERE run_id = ? ORDER BY phase_rank DESC LIMIT 1",
+        )
+        .get(runId)
+      return row === undefined ? null : PublicationEntryInputSchema.parse({ ...row, runId })
+    },
     getPreviousBackupRecovery: (workspaceId: string) =>
       readPreviousBackupRecovery(database, workspaceId),
     getRun: (runId: string) => readRun(database, runId),
     getRunObservations: (runId: string) => readObservations(database, runId),
     getWorkspace: (workspaceId: string) => readWorkspace(database, workspaceId),
+    getWorkspaceForOriginalRoot: (originalRoot: string): LedgerWorkspace | null => {
+      const rows = database
+        .prepare("SELECT id FROM workspaces WHERE original_root = ?")
+        .all(originalRoot)
+      if (rows.length > 1) throw new LedgerError("Multiple workspaces claim one original root")
+      return rows[0] === undefined
+        ? null
+        : readWorkspace(database, WorkspaceInputSchema.pick({ id: true }).parse(rows[0]).id)
+    },
     interruptRun: (runId: string): LedgerRun => {
       settleRun(runId, "interrupted")
       return requireRun(runId)

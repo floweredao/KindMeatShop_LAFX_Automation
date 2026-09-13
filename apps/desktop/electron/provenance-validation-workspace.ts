@@ -1,5 +1,7 @@
+import { createHash } from "node:crypto"
 import { lstat, realpath } from "node:fs/promises"
 import { basename, dirname } from "node:path"
+import { readRegularFileWithinLimit } from "../../../src/bounded-file-read.ts"
 import type { OverlaySourceRoot } from "../../../src/label-source-overlay-contract.ts"
 import {
   INDIVIDUAL_PATCHED_LABEL_DIRECTORY_NAME,
@@ -33,12 +35,31 @@ export type WorkspaceResolution =
   | { readonly ok: true; readonly value: ResolvedWorkspace }
   | { readonly ok: false; readonly reason: ProvenanceBlockedReason }
 
+/** Immutable generation identity also authenticates ready membership metadata. */
+export async function resolveProvenanceRootIdentity(rootPath: string): Promise<string> {
+  const identity = await resolveRootIdentity(rootPath)
+  const parent = basename(dirname(rootPath))
+  if (parent !== ".working" && parent !== ".migrations") return identity
+  const manifestPath = `${rootPath}.json`
+  if (parent === ".migrations") {
+    try {
+      await lstat(manifestPath)
+    } catch (error) {
+      if (error instanceof Error && "code" in error && error.code === "ENOENT") return identity
+      throw error
+    }
+  }
+  const manifest = await readRegularFileWithinLimit(manifestPath, 2 * 1024 * 1024)
+  if (!manifest.ok) throw new Error("Working manifest is missing or unsafe")
+  return `${identity}|manifest:${createHash("sha256").update(manifest.bytes).digest("hex")}`
+}
+
 export async function overlayRoot(rootPath: string): Promise<OverlaySourceRoot | null> {
   try {
     const supplied = await lstat(rootPath)
     if (!supplied.isDirectory() || supplied.isSymbolicLink()) return null
     const canonical = await realpath(rootPath)
-    return { rootIdentity: await resolveRootIdentity(canonical), rootPath: canonical }
+    return { rootIdentity: await resolveProvenanceRootIdentity(canonical), rootPath: canonical }
   } catch {
     return null
   }
@@ -66,8 +87,12 @@ export async function resolveWorkspace(
   if (original === null) {
     return { ok: false, reason: "label_folder_failed" }
   }
-  const workspaceId = workspaceIdFor(original.rootPath)
+  const workspaceId =
+    roots.workspaceId ??
+    ledger.getWorkspaceForOriginalRoot(original.rootPath)?.id ??
+    workspaceIdFor(original.rootPath)
   const stored = ledger.getWorkspace(workspaceId)
+  if (roots.workspaceId !== undefined && stored === null) return { ok: false, reason: "wrong_root" }
   if (stored === null) {
     if (roots.currentRoot === null) {
       return {
@@ -95,7 +120,10 @@ export async function resolveWorkspace(
           },
         }
   }
-  if (stored.originalRootIdentity !== original.rootIdentity) {
+  if (
+    stored.originalRoot !== original.rootPath ||
+    stored.originalRootIdentity !== original.rootIdentity
+  ) {
     return { ok: false, reason: "wrong_root" }
   }
   if (stored.currentRoot === stored.originalRoot) {

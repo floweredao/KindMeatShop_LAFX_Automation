@@ -21,6 +21,12 @@ export function readLatestPublishedHistory(
     FROM observations JOIN runs ON runs.id = observations.run_id
     WHERE runs.workspace_id = ? AND runs.status = 'committed' AND observations.label_key = ?
       AND observations.role IN ('output_actual', 'field_current')
+      AND runs.rowid > COALESCE((
+        SELECT MAX(reset_run.rowid) FROM workspace_label_resets AS resets
+        JOIN runs AS reset_run ON reset_run.id = resets.run_id
+        WHERE resets.workspace_id = runs.workspace_id AND resets.label_key = observations.label_key
+          AND reset_run.status = 'committed'
+      ), 0)
     ORDER BY (observations.role = 'output_actual') DESC, runs.rowid DESC LIMIT 1
   `)
     .get(workspaceId, labelKey)

@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-export const provenanceSchemaVersion = 2
+export const provenanceSchemaVersion = 3
 export const publicationPhaseRanks = {
   prepared: 1,
   published: 2,
@@ -60,6 +60,12 @@ export const WorkspaceInputSchema = z.strictObject({
   originalRootIdentity: RootIdentitySchema,
   outputRoot: LedgerPathSchema,
   outputRootIdentity: RootIdentitySchema.nullable().default(null),
+})
+export const WorkspaceMigrationCommitSchema = z.strictObject({
+  expected: WorkspaceInputSchema,
+  replacement: WorkspaceInputSchema,
+  resetLabelKeys: z.array(IdentifierSchema).max(10_000).default([]),
+  runId: IdentifierSchema,
 })
 export const PreviousBackupRecoveryBindSchema = z.strictObject({
   candidateRoot: LedgerPathSchema,
@@ -123,9 +129,9 @@ export const PublishedRunCommitSchema = z.strictObject({
   adoptions: z.array(AdoptionInputSchema).max(10_000).default([]),
   currentRoot: LedgerPathSchema,
   currentRootIdentity: RootIdentitySchema,
-  fieldCurrentObservations: z
-    .array(ObservationInputSchema.extend({ role: z.literal("field_current") }))
-    .min(1),
+  fieldCurrentObservations: z.array(
+    ObservationInputSchema.extend({ role: z.literal("field_current") }),
+  ),
   outputRootIdentity: RootIdentitySchema,
   runId: IdentifierSchema,
   workspaceId: IdentifierSchema,
@@ -215,6 +221,7 @@ export type ProvenanceLedger = {
   readonly commitRun: (runId: string) => LedgerRun
   readonly commitRunWithAbsorptions: (runId: string, adoptionIds: readonly string[]) => LedgerRun
   readonly commitPublishedRun: (input: unknown) => LedgerRun
+  readonly commitWorkspaceMigration: (input: unknown) => LedgerRun
   readonly createVerifiedBackup: () => Promise<LedgerBackupReport>
   readonly createWorkspace: (input: unknown) => LedgerWorkspace
   readonly failRun: (runId: string) => LedgerRun
@@ -231,10 +238,14 @@ export type ProvenanceLedger = {
   readonly getAdoption: (adoptionId: string) => LedgerAdoption | null
   readonly getInterruptedRuns: (workspaceId: string) => readonly LedgerInterruptedRun[]
   readonly getPublicationPhase: (runId: string) => PublicationPhase | null
+  readonly getPublicationEntry: (
+    runId: string,
+  ) => z.infer<typeof PublicationEntryInputSchema> | null
   readonly getPreviousBackupRecovery: (workspaceId: string) => PreviousBackupRecovery | null
   readonly getRun: (runId: string) => LedgerRun | null
   readonly getRunObservations: (runId: string) => readonly LedgerObservation[]
   readonly getWorkspace: (workspaceId: string) => LedgerWorkspace | null
+  readonly getWorkspaceForOriginalRoot: (originalRoot: string) => LedgerWorkspace | null
   readonly interruptRun: (runId: string) => LedgerRun
   readonly recordObservations: (runId: string, observations: unknown) => number
   readonly recordPublicationPhase: (input: unknown) => void

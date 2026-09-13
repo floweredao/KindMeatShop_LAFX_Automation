@@ -21,13 +21,13 @@ import {
   overlayBlockReason,
   type ProvenanceBlockedReason,
   readLabelBytes,
-  resolveRootIdentity,
   xlsxSelectionFor,
 } from "./provenance-validation-observations.ts"
 import type { LabelEntry } from "./provenance-validation-reconcile.ts"
 import {
   enrollWorkspace,
   type ResolvedWorkspace,
+  resolveProvenanceRootIdentity as resolveRootIdentity,
   resolveWorkspace,
 } from "./provenance-validation-workspace.ts"
 
