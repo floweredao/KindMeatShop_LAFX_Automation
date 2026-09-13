@@ -76,6 +76,7 @@ function editableEntities(
   practicalExpiry: string,
   practicalHeading = "소비 기한",
   historyNumber = "951089200145",
+  printedDuration: string | null = "소비기한:제조일로부터 6개월",
 ): readonly FixtureTextEntity[] {
   return [
     {
@@ -103,11 +104,25 @@ function editableEntities(
       content: practicalHeading,
       name: "text11",
     },
+    ...(printedDuration === null
+      ? []
+      : [
+          {
+            bounds: { bottom: 200, left: 10, right: 160, top: 180 },
+            content: printedDuration,
+            name: "text13",
+          },
+        ]),
   ]
 }
 
-export function makeEditableLafxTestFixture(historyNumber = "951089200145"): Buffer {
-  return makeLafxDocument(editableEntities("2026.07.06", "소비 기한", historyNumber))
+export function makeEditableLafxTestFixture(
+  historyNumber = "951089200145",
+  printedDuration = "소비기한:제조일로부터 6개월",
+): Buffer {
+  return makeLafxDocument(
+    editableEntities("2026.07.06", "소비 기한", historyNumber, printedDuration),
+  )
 }
 
 /** A valid editable label carrying an extra product text outside the editable fields. */
@@ -116,7 +131,7 @@ export function makeEditableLafxWithProductTextFixture(
   historyNumber = "951089200145",
 ): Buffer {
   return makeLafxDocument([
-    ...editableEntities("2026.07.06", "소비 기한", historyNumber),
+    ...editableEntities("2026.07.06", "소비 기한", historyNumber, null),
     {
       bounds: { bottom: 120, left: 12, right: 150, top: 108 },
       content: productText,

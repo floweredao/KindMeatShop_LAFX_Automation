@@ -52,7 +52,11 @@ async function createRecords(root: string): Promise<readonly LabelWorkbookRecord
       String(match.inventory.productName) === "항정살" ? "2025-03-05" : "2025-03-16",
     )
     return {
-      expiry: classifyExpiry({ manufacturingDate, slaughterStartDate }),
+      expiry: classifyExpiry({
+        manufacturingDate,
+        printedDuration: { unit: "months", value: 6 },
+        slaughterStartDate,
+      }),
       manufacturingDate,
       match,
       slaughterStartDate,
@@ -316,7 +320,11 @@ describe("writeLabelDataWorkbook", () => {
     }
     const forbidden = {
       ...firstRecord,
-      expiry: classifyExpiry({ manufacturingDate, slaughterStartDate }),
+      expiry: classifyExpiry({
+        manufacturingDate,
+        printedDuration: { unit: "months", value: 6 },
+        slaughterStartDate,
+      }),
       manufacturingDate,
       slaughterStartDate,
     }

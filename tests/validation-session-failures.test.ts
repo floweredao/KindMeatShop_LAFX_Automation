@@ -169,7 +169,10 @@ test("embedded_history_session_excludes_an_output_edit_failure_from_success_labe
   const fixture = await createSessionFixture([], ["냉장/실패500g.lafx", "냉장/성공500g.lafx"])
   await writeFile(
     join(fixture.labelFolder, "냉장", "실패500g.lafx"),
-    makeHistoryOnlyLafxTestFixture(),
+    Buffer.concat([
+      makeHistoryOnlyLafxTestFixture(),
+      makeLafxTestFixture("소비기한:제조일로부터 6개월").subarray(320),
+    ]),
   )
   const { gateway } = createFixtureGateway({ "951089200145": "2025-05-01" })
 
@@ -278,7 +281,7 @@ test("session_reports_a_matched_label_with_no_unique_edit_targets_without_publis
   )
   await writeFile(
     join(fixture.labelFolder, "항정살500g.lafx"),
-    makeLafxTestFixture("수정 위치 없음"),
+    makeLafxTestFixture("소비기한:제조일로부터 6개월"),
   )
   const { gateway } = createFixtureGateway({ "912009700435": "2025-03-16" })
 

@@ -55,7 +55,7 @@ describe("editLafxCopy", () => {
         ["practicalExpiry", "2026.07.06", "2027.03.01"],
         ["historyNumber", "이력번호: 951089200145", "이력번호: 915047900063"],
       ])
-      expect(inspectLafx(result.bytes)).toEqual({ entityCount: 5, ok: true })
+      expect(inspectLafx(result.bytes)).toEqual({ entityCount: 6, ok: true })
       expect(bytesOutsideEdits(source, result.edits, "source")).toEqual(
         bytesOutsideEdits(result.bytes, result.edits, "output"),
       )
@@ -152,7 +152,7 @@ describe("editLafxCopy", () => {
     // Then
     expect(result.ok).toBe(true)
     if (result.ok) {
-      expect(inspectLafx(result.bytes)).toEqual({ entityCount: 7, ok: true })
+      expect(inspectLafx(result.bytes)).toEqual({ entityCount: 8, ok: true })
       expect(bytesOutsideEdits(source, result.edits, "source")).toEqual(
         bytesOutsideEdits(result.bytes, result.edits, "output"),
       )

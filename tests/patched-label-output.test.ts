@@ -73,6 +73,7 @@ async function createFixture(invalidFirstLabel = false): Promise<PatchedOutputFi
   const manufacturingDate = Temporal.PlainDate.from("2026-09-01")
   const expiry = classifyExpiry({
     manufacturingDate,
+    printedDuration: { unit: "months", value: 6 },
     slaughterStartDate: Temporal.PlainDate.from("2025-05-01"),
   })
   const patches: readonly LabelPatch[] = matching.matches

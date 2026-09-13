@@ -1,11 +1,12 @@
 import { Temporal } from "@js-temporal/polyfill"
 import { validateEmbeddedHistories } from "./embedded-history-validation.ts"
-import { classifyExpiry, type ExpiryPolicy } from "./expiry-policy.ts"
+import { classifyExpiry } from "./expiry-policy.ts"
 import type { RoutedHistoryGateway } from "./history-provider-routing.ts"
 import { type HistoryNumber, parseHistoryNumber } from "./inventory-table.ts"
 import type { LabelFile } from "./label-inventory.ts"
 import type { LabelPatch } from "./label-patch.ts"
 import { historyMatchesLabelSpecies } from "./label-species.ts"
+import { type PrintedDuration, readLabelPrintedDuration } from "./printed-duration.ts"
 import { lookupSlaughterPeriods, type StandardLabelMatches } from "./validation-data.ts"
 import type {
   EffectiveHistoryDecision,
@@ -24,7 +25,6 @@ type ResolvedLabelHistory = {
 }
 
 type ValidationPatchPlanInput = {
-  readonly coldLabels: readonly LabelFile[]
   readonly effectiveHistories?: ReadonlyMap<string, EffectiveHistoryDecision>
   readonly manufacturingDate: Temporal.PlainDate
   readonly matching: StandardLabelMatches
@@ -41,10 +41,6 @@ type ValidationPatchPlanResult =
       readonly replacementList: readonly ValidationNotice[]
     }
   | { readonly error: ValidationSessionError; readonly ok: false }
-
-function policyFor(label: LabelFile, coldPaths: ReadonlySet<string>): ExpiryPolicy {
-  return coldPaths.has(label.relativePath) ? "cold" : "standard"
-}
 
 export async function createValidationPatchPlan(
   input: ValidationPatchPlanInput,
@@ -114,8 +110,21 @@ export async function createValidationPatchPlan(
     }
   }
 
+  const eligible: (ResolvedLabelHistory & { readonly printedDuration: PrintedDuration })[] = []
+  for (const item of effective) {
+    const printed = await readLabelPrintedDuration(item.label)
+    if (!printed.ok) {
+      if (printed.reason === "source_changed") {
+        return { ok: false, error: { kind: "source_changed", source: "labels" } }
+      }
+      failedFiles.push({ reason: printed.reason, relativePath: item.label.relativePath })
+      continue
+    }
+    eligible.push({ ...item, printedDuration: printed.duration })
+  }
+
   const lookup = await lookupSlaughterPeriods(
-    effective.map((item) => item.historyNumber),
+    eligible.map((item) => item.historyNumber),
     input.historyGateway,
   )
   if (!lookup.ok) {
@@ -125,14 +134,13 @@ export async function createValidationPatchPlan(
     }
   }
 
-  const coldPaths = new Set(input.coldLabels.map((label) => label.relativePath))
   const historySources: LabelHistorySource[] = []
   const patches: LabelPatch[] = []
   const replacementList: ValidationNotice[] = []
   const countedHistories = new Set<string>()
   let normalCount = 0
 
-  for (const item of effective) {
+  for (const item of eligible) {
     const historyNumber = String(item.historyNumber)
     if (lookup.unknownHistoryNumbers.has(historyNumber)) {
       const provider = lookup.historyProviders.get(historyNumber)
@@ -165,7 +173,7 @@ export async function createValidationPatchPlan(
     }
     const decision = classifyExpiry({
       manufacturingDate: input.manufacturingDate,
-      policy: policyFor(item.label, coldPaths),
+      printedDuration: item.printedDuration,
       slaughterStartDate: slaughterPeriod.startDate,
     })
     if (

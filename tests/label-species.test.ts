@@ -23,7 +23,6 @@ test("a workbook cattle number cannot be written into a pig label", async () => 
   if (!matching.ok) throw new Error(JSON.stringify(matching.error))
   let calls = 0
   const result = await createValidationPatchPlan({
-    coldLabels: [],
     historyGateway: {
       checkConnections: async () => {
         calls += 1

@@ -171,7 +171,7 @@ describe("runDesktopValidation", () => {
     )
     await writeFile(
       join(fixture.labelFolder, "항정살500g.lafx"),
-      makeLafxTestFixture("수정 위치 없음"),
+      makeLafxTestFixture("수정 위치 없음\n소비기한: 제조일로부터 4개월"),
     )
     const meatWatch = createFixtureGateway({
       "915047900063": "2025-02-14",

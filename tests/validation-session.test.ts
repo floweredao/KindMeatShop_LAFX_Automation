@@ -30,7 +30,7 @@ async function editableValues(path: string) {
   }
 }
 
-test("bulk_session_edits_matched_blank_unmatched_and_cold_labels_by_policy", async () => {
+test("bulk_session_edits_matched_blank_unmatched_and_cold_labels_by_printed_duration", async () => {
   const fixture = await createSessionFixture(
     [
       ["수입 돼지고기", "수입삼겹살", "독일", "915047900063"],
@@ -97,7 +97,7 @@ test("bulk_session_edits_matched_blank_unmatched_and_cold_labels_by_policy", asy
       ).toEqual({
         historyNumber: "이력번호: 951089200145",
         manufacturingDate: "2026.09.01",
-        practicalExpiry: "2026.09.07",
+        practicalExpiry: "2027.03.01",
       })
     }
     expect(lookups).toEqual(["915047900063", "951089200145"])
@@ -289,7 +289,7 @@ test("cold_only_session_validates_embedded_history_without_xlsx", async () => {
         {
           historyNumber: `이력번호: ${embeddedHistoryNumber}`,
           manufacturingDate: "2026.09.01",
-          practicalExpiry: "2026.09.07",
+          practicalExpiry: "2027.03.01",
         },
       )
     }
@@ -360,7 +360,7 @@ test("cold_label_uses_xlsx_before_embedded_history_when_exact_pork_row_exists", 
     expect(await editableValues(join(result.output.currentPath, relativePath))).toEqual({
       historyNumber: `이력번호: ${workbookHistoryNumber}`,
       manufacturingDate: "2026.09.01",
-      practicalExpiry: "2026.09.07",
+      practicalExpiry: "2027.03.01",
     })
   } finally {
     await removeSessionFixture(fixture)
@@ -396,7 +396,7 @@ test("cold_forequarter_without_xlsx_uses_embedded_history", async () => {
     expect(await editableValues(join(result.output.currentPath, relativePath))).toEqual({
       historyNumber: `이력번호: ${embeddedHistoryNumber}`,
       manufacturingDate: "2026.09.01",
-      practicalExpiry: "2026.09.07",
+      practicalExpiry: "2027.03.01",
     })
   } finally {
     await removeSessionFixture(fixture)

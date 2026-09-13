@@ -1,32 +1,32 @@
 import { describe, expect, test } from "bun:test"
 import { Temporal } from "@js-temporal/polyfill"
 import { classifyExpiry, EXPIRY_REPLACEMENT_STATUS, EXPIRY_STATUS } from "../src/expiry-policy.ts"
+import type { PrintedDuration } from "../src/printed-duration.ts"
 
 function decisionFor(today: string, maximumExpiry: string) {
   return classifyExpiry({
     manufacturingDate: Temporal.PlainDate.from(today),
+    printedDuration: { unit: "months", value: 6 },
     slaughterStartDate: Temporal.PlainDate.from(maximumExpiry).subtract({ years: 2 }),
   })
 }
 
 function policyDecision(
-  policy: "cold" | "standard",
+  printedDuration: PrintedDuration,
   manufacturingDate: string,
   slaughterStartDate: string,
 ) {
-  return Reflect.apply(classifyExpiry, null, [
-    {
-      manufacturingDate: Temporal.PlainDate.from(manufacturingDate),
-      policy,
-      slaughterStartDate: Temporal.PlainDate.from(slaughterStartDate),
-    },
-  ]) as ReturnType<typeof classifyExpiry>
+  return classifyExpiry({
+    manufacturingDate: Temporal.PlainDate.from(manufacturingDate),
+    printedDuration,
+    slaughterStartDate: Temporal.PlainDate.from(slaughterStartDate),
+  })
 }
 
 describe("classifyExpiry", () => {
-  test("cold_selection_a_uses_the_earlier_six_day_or_slaughter_safety_cap", () => {
-    const farFromMaximum = policyDecision("cold", "2026-09-01", "2025-05-01")
-    const nearMaximum = policyDecision("cold", "2026-09-01", "2024-09-12")
+  test("printed_seven_days_uses_inclusive_packaging_day_and_slaughter_safety_cap", () => {
+    const farFromMaximum = policyDecision({ unit: "days", value: 7 }, "2026-09-01", "2025-05-01")
+    const nearMaximum = policyDecision({ unit: "days", value: 7 }, "2026-09-01", "2024-09-12")
 
     expect(farFromMaximum.practicalExpiry.toString()).toBe("2026-09-07")
     expect(nearMaximum.practicalExpiry.toString()).toBe("2026-09-05")
@@ -35,9 +35,9 @@ describe("classifyExpiry", () => {
   })
 
   test("manufacturing_before_slaughter_is_rejected", () => {
-    const decision = policyDecision("standard", "2026-09-01", "2026-09-02")
+    const decision = policyDecision({ unit: "months", value: 6 }, "2026-09-01", "2026-09-02")
 
-    expect(Reflect.get(decision, "rejectionReason")).toBe("manufacturing_before_slaughter")
+    expect(decision.rejectionReason).toBe("manufacturing_before_slaughter")
     expect(decision.writable).toBe(false)
   })
 
@@ -125,6 +125,7 @@ describe("classifyExpiry", () => {
   test("maximum_expiry_clamps_from_leap_day", () => {
     const decision = classifyExpiry({
       manufacturingDate: Temporal.PlainDate.from("2025-08-01"),
+      printedDuration: { unit: "months", value: 6 },
       slaughterStartDate: Temporal.PlainDate.from("2024-02-29"),
     })
 

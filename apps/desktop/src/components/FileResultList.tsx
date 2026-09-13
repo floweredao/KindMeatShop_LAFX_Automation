@@ -17,6 +17,9 @@ const failureReasonLabels: Readonly<Record<DesktopFileFailure["reason"], string>
   manufacturing_before_slaughter: "가공일이 도축일보다 빨라 이 파일을 수정하지 않았습니다",
   maximum_expiry_too_close: "최대 소비기한 7일 전의 미래 날짜를 만들 수 없습니다",
   post_edit_validation_failed: "수정 후 안전 검사를 통과하지 못했습니다",
+  printed_duration_missing: "라벨에 인쇄된 소비기한 기간이 없습니다",
+  printed_duration_malformed: "라벨에 인쇄된 소비기한 기간을 해석할 수 없습니다",
+  printed_duration_conflict: "라벨에 인쇄된 소비기한 기간이 서로 다릅니다",
   value_too_long: "기록할 값이 라벨 필드 길이를 넘습니다",
 }
 

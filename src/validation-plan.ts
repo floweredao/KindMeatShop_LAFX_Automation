@@ -6,6 +6,8 @@ import type { HistoryProvider } from "./history-provider-routing.ts"
 import type { LabelFile } from "./label-inventory.ts"
 import type { PatchedLabelEditFailureReason } from "./patched-label-preparation.ts"
 
+import type { PrintedDurationFailureReason } from "./printed-duration.ts"
+
 export type ValidationSelection =
   | {
       readonly excludedRelativePaths: readonly string[]
@@ -49,6 +51,7 @@ export type ValidationFileFailure = {
   readonly provider?: HistoryProvider
   readonly reason:
     | PatchedLabelEditFailureReason
+    | PrintedDurationFailureReason
     | "history_lookup_failed"
     | "history_number_not_registered"
     | "manufacturing_before_slaughter"

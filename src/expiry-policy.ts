@@ -1,8 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill"
+import type { PrintedDuration } from "./printed-duration.ts"
 
 const MAXIMUM_EXPIRY_YEARS = 2
-const COLD_PRACTICAL_EXPIRY_DAYS = 6
-const STANDARD_PRACTICAL_EXPIRY_MONTHS = 6
 const MAXIMUM_EXPIRY_SAFETY_DAYS = 7
 const REPLACEMENT_WINDOW_MONTHS = 3
 
@@ -22,12 +21,11 @@ export type ExpiryStatus = (typeof EXPIRY_STATUS)[keyof typeof EXPIRY_STATUS]
 export type ExpiryReplacementStatus =
   (typeof EXPIRY_REPLACEMENT_STATUS)[keyof typeof EXPIRY_REPLACEMENT_STATUS]
 
-export type ExpiryPolicy = "cold" | "standard"
 export type ExpiryRejectionReason = "manufacturing_before_slaughter" | null
 
 export type ExpiryWindow = {
   readonly manufacturingDate: Temporal.PlainDate
-  readonly policy?: ExpiryPolicy
+  readonly printedDuration: PrintedDuration
   readonly slaughterStartDate: Temporal.PlainDate
 }
 
@@ -43,10 +41,11 @@ export type ExpiryDecision = {
 
 export function classifyExpiry(window: ExpiryWindow): ExpiryDecision {
   const practicalCandidate =
-    window.policy === "cold"
-      ? window.manufacturingDate.add({ days: COLD_PRACTICAL_EXPIRY_DAYS })
+    window.printedDuration.unit === "days"
+      ? // Packaging is day one: the existing printed 7-day convention remains +6 days.
+        window.manufacturingDate.add({ days: window.printedDuration.value - 1 })
       : window.manufacturingDate.add(
-          { months: STANDARD_PRACTICAL_EXPIRY_MONTHS },
+          { months: window.printedDuration.value },
           { overflow: "constrain" },
         )
   const maximumExpiry = window.slaughterStartDate.add(

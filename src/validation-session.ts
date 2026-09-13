@@ -12,7 +12,6 @@ import {
   type MappingRequired,
   matchLabelsToInventory,
 } from "./label-matching.ts"
-import { isColdStorageLabelPath } from "./label-processing-policy.ts"
 import type { MeatWatchGateway, MeatWatchLookupError } from "./meatwatch-gateway.ts"
 import type { PatchedLabelOutputError, PatchedLabelOutputResult } from "./patched-label-output.ts"
 import { PATCHED_LABEL_OUTPUT_KIND, writePatchedLabelDirectory } from "./patched-label-output.ts"
@@ -141,9 +140,6 @@ export async function runValidationSession(
       error: { cause: { kind: "cross_volume_archive" }, kind: "output_failed" },
     }
   }
-  const coldLabels = selected.labels.filter((label) =>
-    isColdStorageLabelPath(initialScan.rootPath, label.relativePath),
-  )
   let inventoryHash: string | null = null
   const noInventoryMatching = matchLabelsToInventory(
     selected.labels,
@@ -169,7 +165,6 @@ export async function runValidationSession(
   }
 
   const plan = await createValidationPatchPlan({
-    coldLabels,
     ...(dependencies.effectiveHistories === undefined
       ? {}
       : { effectiveHistories: dependencies.effectiveHistories }),

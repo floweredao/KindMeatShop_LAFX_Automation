@@ -148,6 +148,9 @@ export type DesktopFileFailure = {
     | "manufacturing_before_slaughter"
     | "maximum_expiry_too_close"
     | "post_edit_validation_failed"
+    | "printed_duration_missing"
+    | "printed_duration_malformed"
+    | "printed_duration_conflict"
     | "value_too_long"
   readonly relativePath: string
 }
