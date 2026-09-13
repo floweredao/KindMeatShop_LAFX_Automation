@@ -1,6 +1,7 @@
 import type { Temporal } from "@js-temporal/polyfill"
 import type { LabelFile } from "./label-inventory.ts"
 import type { LabelPatch } from "./label-patch.ts"
+import type { DailyLabelPublication } from "./patched-label-daily.ts"
 import type {
   PatchedLabelFileFailure,
   PatchedLabelPreparationError,
@@ -28,6 +29,7 @@ export const OUTPUT_PHASE = {
 export type OutputPhase = (typeof OUTPUT_PHASE)[keyof typeof OUTPUT_PHASE]
 
 export type OutputPhaseEvent = {
+  readonly workingPath?: string
   readonly archivedPath: string | null
   readonly currentPath: string
   readonly modifiedFiles: readonly string[]
@@ -77,6 +79,10 @@ export async function notifyOutputPhase(
 }
 
 export type WritePatchedLabelDirectoryInput = {
+  readonly publication?: DailyLabelPublication
+  /** Internal immutable-copy publication; still hash-verified before swap. */
+  readonly unchangedRelativePaths?: readonly string[]
+  readonly publishEmpty?: boolean
   readonly afterPublicationSwap?: (currentPath: string) => Promise<void>
   readonly archiveDirectory?: string
   readonly beforeSourceVerification?: () => Promise<void>
@@ -105,6 +111,8 @@ export type PatchedLabelOutputError =
 
 export type PatchedLabelOutputResult =
   | {
+      readonly workingPath?: string
+      readonly readyFiles?: readonly string[]
       readonly archivedOutputs?: readonly {
         readonly fromPath: string
         readonly toPath: string

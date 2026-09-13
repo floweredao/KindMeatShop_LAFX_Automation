@@ -13,7 +13,15 @@ import {
   matchLabelsToInventory,
 } from "./label-matching.ts"
 import type { MeatWatchGateway, MeatWatchLookupError } from "./meatwatch-gateway.ts"
-import type { PatchedLabelOutputError, PatchedLabelOutputResult } from "./patched-label-output.ts"
+import {
+  type DailyLabelPublication,
+  writeDailyPatchedLabelDirectory,
+} from "./patched-label-daily.ts"
+import type {
+  PatchedLabelOutputError,
+  PatchedLabelOutputResult,
+  WritePatchedLabelDirectoryInput,
+} from "./patched-label-output.ts"
 import { PATCHED_LABEL_OUTPUT_KIND, writePatchedLabelDirectory } from "./patched-label-output.ts"
 import type { OutputPhaseObserver } from "./patched-label-output-contract.ts"
 import type { ProductMappingBinding } from "./product-mapping.ts"
@@ -56,6 +64,7 @@ type ValidationSessionDependencyBase = {
   readonly mappingBindings?: readonly ProductMappingBinding[]
   readonly matchingWorkspaceId?: string
   readonly workspaceId?: string
+  readonly publication?: DailyLabelPublication
   readonly historyChoices?: ReadonlyMap<string, HistoryCandidateChoice>
   readonly observeOutputPhase?: OutputPhaseObserver
   readonly verifyExternalSources?: () => Promise<SourceSnapshotVerification>
@@ -204,7 +213,7 @@ export async function runValidationSession(
     return { ok: false, error: { kind: "source_changed", source: "labels" } }
   }
 
-  if (patches.length === 0) {
+  if (patches.length === 0 && dependencies.publication === undefined) {
     return {
       historySources,
       failedFiles,
@@ -215,7 +224,7 @@ export async function runValidationSession(
       replacementList,
     }
   }
-  const output = await writePatchedLabelDirectory({
+  const outputInput: WritePatchedLabelDirectoryInput = {
     ...(input.archiveDirectory === undefined ? {} : { archiveDirectory: input.archiveDirectory }),
     ...(dependencies.beforePublicationSourceVerification === undefined
       ? {}
@@ -226,7 +235,7 @@ export async function runValidationSession(
     ...(dependencies.verifyExternalSources === undefined
       ? {}
       : { verifyExternalSources: dependencies.verifyExternalSources }),
-    labels: selected.labels,
+    labels: dependencies.publication === undefined ? selected.labels : initialScan.labels,
     outputDate: input.manufacturingDate,
     outputDirectory: input.outputDirectory,
     outputKind:
@@ -242,7 +251,17 @@ export async function runValidationSession(
       labels: initialScan.labels,
     },
     sourceRootPath: initialScan.rootPath,
-  })
+  }
+  const output =
+    dependencies.publication === undefined
+      ? await writePatchedLabelDirectory(outputInput)
+      : await writeDailyPatchedLabelDirectory(outputInput, {
+          ...dependencies.publication,
+          invalidatedRelativePaths: [
+            ...(dependencies.publication.invalidatedRelativePaths ?? []),
+            ...failedFiles.map((failure) => failure.relativePath),
+          ],
+        })
   if (!output.ok) {
     if (output.error.kind === "source_changed") {
       return {

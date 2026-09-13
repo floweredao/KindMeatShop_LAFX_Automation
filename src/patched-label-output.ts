@@ -2,6 +2,7 @@ import { lstat, mkdir, realpath, rm, writeFile } from "node:fs/promises"
 import { dirname, join, relative, resolve, sep } from "node:path"
 import { z } from "zod"
 import { publishManagedLabelDirectory } from "./patched-label-archive.ts"
+import { writeDailyPatchedLabelDirectory } from "./patched-label-daily.ts"
 import {
   INDIVIDUAL_PATCHED_LABEL_DIRECTORY_NAME,
   notifyOutputPhase,
@@ -15,6 +16,7 @@ import {
   patchedLabelDirectoryName,
   type WritePatchedLabelDirectoryInput,
 } from "./patched-label-output-contract.ts"
+import { readImmutableLabels } from "./patched-label-unchanged.ts"
 
 export { archivePathsShareVolume } from "./archive-volume-preflight.ts"
 
@@ -73,6 +75,11 @@ export async function writePatchedLabelDirectory(
   if (!sessionId.success) {
     return { ok: false, error: { kind: "invalid_session_id" } }
   }
+  if (input.publication !== undefined)
+    return await writeDailyPatchedLabelDirectory(
+      { ...input, outputDirectory: outputDirectory.data, sourceRootPath: sourceRootPath.data },
+      input.publication,
+    )
   const sourceRoot = resolve(sourceRootPath.data)
   const outputKind = input.outputKind ?? PATCHED_LABEL_OUTPUT_KIND.bulk
   const baseName = patchedLabelDirectoryBaseName(outputKind)
@@ -109,23 +116,40 @@ export async function writePatchedLabelDirectory(
   ) {
     return { ok: false, error: { kind: "invalid_output_path" } }
   }
-  const prepared = await preparePatchedLabels({
-    labels: input.labels,
-    patches: input.patches,
-    sourceRootPath: sourceRoot,
-  })
-  if (!prepared.ok) {
-    return prepared
+  const prepared =
+    input.labels.length === 0 && input.publishEmpty
+      ? { ok: true as const, labels: [], failedFiles: [] }
+      : await preparePatchedLabels({
+          labels: input.labels,
+          patches: input.patches,
+          sourceRootPath: sourceRoot,
+        })
+  if (!prepared.ok) return prepared
+  const unchangedPaths = new Set(input.unchangedRelativePaths ?? [])
+  let unchanged: Awaited<ReturnType<typeof readImmutableLabels>>
+  try {
+    unchanged = await readImmutableLabels(
+      sourceRoot,
+      input.labels.filter((label) => unchangedPaths.has(label.relativePath)),
+    )
+    if (
+      unchanged.length !== unchangedPaths.size ||
+      prepared.labels.some((label) => unchangedPaths.has(label.relativePath))
+    )
+      return { ok: false, error: { kind: "output_failed" } }
+  } catch {
+    return { ok: false, error: { kind: "source_changed", source: "labels" } }
   }
+  const publicationLabels = [...prepared.labels, ...unchanged]
   let preparedBytes = 0
-  for (const label of prepared.labels) {
+  for (const label of publicationLabels) {
     if (label.bytes.byteLength > maximumPreparedLabelBytes - preparedBytes) {
       return { ok: false, error: { kind: "prepared_size_exceeded" } }
     }
     preparedBytes += label.bytes.byteLength
   }
   const modifiedFiles = prepared.labels.map((label) => label.relativePath)
-  if (prepared.labels.length === 0) {
+  if (publicationLabels.length === 0 && !input.publishEmpty) {
     return {
       archivedOutputs: [],
       archivedPath: null,
@@ -159,7 +183,7 @@ export async function writePatchedLabelDirectory(
     }
     await mkdir(temporaryPath)
     temporaryCreated = true
-    for (const label of prepared.labels) {
+    for (const label of publicationLabels) {
       const destination = join(temporaryPath, ...label.relativePath.split("/"))
       await mkdir(dirname(destination), { recursive: true })
       await writeFile(destination, label.bytes, { flag: "wx" })
@@ -176,7 +200,7 @@ export async function writePatchedLabelDirectory(
     if (externalVerification !== undefined && !externalVerification.ok) {
       return { ok: false, error: { kind: "source_changed", source: externalVerification.source } }
     }
-    if (!(await preparedDirectoryMatches(temporaryPath, prepared.labels))) {
+    if (!(await preparedDirectoryMatches(temporaryPath, publicationLabels))) {
       return { ok: false, error: { kind: "output_failed" } }
     }
     const preparedJournaled = await notifyOutputPhase(input.observeOutputPhase, {
@@ -216,7 +240,7 @@ export async function writePatchedLabelDirectory(
       archived: reportedArchivedPath !== null,
       notify: (phase) => notifyOutputPhase(input.observeOutputPhase, phaseEvent(phase)),
       paths: { archivedPath: publication.archivedPath, currentPath, outputRoot },
-      swapVerified: await preparedDirectoryMatches(currentPath, prepared.labels),
+      swapVerified: await preparedDirectoryMatches(currentPath, publicationLabels),
     })
     if (!finalized.ok) {
       return { ok: false, error: finalized.error }
@@ -228,7 +252,7 @@ export async function writePatchedLabelDirectory(
         toPath: join(reportedArchivePath, name),
       })),
       archivedPath: reportedArchivedPath,
-      copiedCount: 0,
+      copiedCount: unchanged.length,
       currentPath: reportedCurrentPath,
       editedCount: prepared.labels.length,
       failedFiles: prepared.failedFiles,
