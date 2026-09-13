@@ -4,12 +4,36 @@ import path from "node:path"
 import { z } from "zod"
 import { readRegularFileWithinLimit } from "../../../src/bounded-file-read.ts"
 import { type ProductMappingBinding, productMappingLabelKey } from "../../../src/product-mapping.ts"
-import type { DesktopValidationResult } from "./contracts.ts"
+import type {
+  DesktopExclusionEntry,
+  DesktopKnownWorkspace,
+  DesktopProductLink,
+  DesktopProductLinkRequest,
+  DesktopValidationResult,
+} from "./contracts.ts"
 
 const maximumStateFileBytes = 64 * 1024 * 1024
 const maximumPathCharacters = 4096
+const maximumRelativeLabelPathCharacters = 1024
 const PathSchema = z.string().trim().min(1).max(maximumPathCharacters)
+const WorkspaceIdSchema = z.string().regex(/^[0-9a-f]{32}$/u)
 const SpeciesSchema = z.enum(["beef", "pork", "unknown"])
+/** Portable relative `.lafx` path: forward slashes only, no drive, root, or dot segments. */
+const RelativeLabelPathSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(maximumRelativeLabelPathCharacters)
+  .refine((value) => {
+    const segments = value.split("/")
+    return (
+      value.toLocaleLowerCase("en-US").endsWith(".lafx") &&
+      !value.includes("\\") &&
+      !value.startsWith("/") &&
+      !/^[A-Za-z]:/u.test(value) &&
+      segments.every((segment) => segment !== "" && segment !== "." && segment !== "..")
+    )
+  })
 const ProductIdentitySchema = z.strictObject({
   category: z.string().min(1).max(200),
   origin: z.string().min(1).max(200),
@@ -18,6 +42,27 @@ const ProductIdentitySchema = z.strictObject({
 const MappingSchema = z.strictObject({
   label: z.strictObject({ partName: z.string().min(1).max(200), species: SpeciesSchema }),
   target: ProductIdentitySchema,
+})
+const ExclusionSchema = z.strictObject({
+  registeredAt: z.iso.datetime(),
+  relativePath: RelativeLabelPathSchema,
+  workspaceId: WorkspaceIdSchema,
+})
+const ProductLinkLabelSchema = z.strictObject({
+  partName: z.string().min(1).max(200),
+  relativePath: RelativeLabelPathSchema,
+  species: SpeciesSchema,
+})
+const ProductLinkRequestSchema = z.strictObject({
+  label: ProductLinkLabelSchema,
+  target: ProductIdentitySchema,
+  workspaceId: WorkspaceIdSchema,
+})
+const ProductLinkSchema = ProductLinkRequestSchema.extend({ linkedAt: z.iso.datetime() })
+const KnownWorkspaceSchema = z.strictObject({
+  labelFolder: PathSchema,
+  lastSeenAt: z.iso.datetime(),
+  workspaceId: WorkspaceIdSchema,
 })
 const FailureSchema = z.strictObject({
   provider: z.enum(["meatwatch_import", "mtrace_domestic"]).optional(),
@@ -50,10 +95,20 @@ const NoticeSchema = z.strictObject({
   practicalExpiry: z.iso.date(),
   severity: z.enum(["expired", "warning"]),
 })
+const CorrectionOutcomeSchema = z.strictObject({
+  appliedHistoryNumber: z.string().min(1).max(100).nullable(),
+  relativePath: RelativeLabelPathSchema,
+  requestedHistoryNumber: z.string().min(1).max(100),
+  status: z.enum(["applied", "not_applied", "not_published"]),
+})
 const CompletedResultSchema = z.strictObject({
   archivedCount: z.number().int().safe().nonnegative(),
   archivedPath: PathSchema.nullable().optional(),
+  correction: CorrectionOutcomeSchema.optional(),
   editedCount: z.number().int().safe().nonnegative(),
+  readyFiles: z.array(RelativeLabelPathSchema).optional(),
+  splitFoldersAvailable: z.boolean().optional(),
+  excludedLabelPaths: z.array(RelativeLabelPathSchema).optional(),
   failedFiles: z.array(FailureSchema),
   historySources: z.array(HistorySourceSchema),
   kind: z.literal("completed").optional(),
@@ -67,12 +122,22 @@ const CompletionSchema = z.strictObject({
   id: z.uuid(),
   mode: z.enum(["bulk", "individual"]),
   result: CompletedResultSchema,
+  workspaceId: WorkspaceIdSchema.optional(),
 })
 const AppStateSchema = z.strictObject({
   completionHistory: z.array(CompletionSchema),
+  exclusions: z.array(ExclusionSchema).default([]),
   mappings: z.array(MappingSchema),
+  productLinks: z.array(ProductLinkSchema).default([]),
   version: z.literal(1),
+  workspaces: z.array(KnownWorkspaceSchema).default([]),
 })
+const RelativeLabelPathListSchema = z
+  .array(RelativeLabelPathSchema)
+  .max(512)
+  .refine((paths) => new Set(paths).size === paths.length, {
+    message: "Duplicate excluded label path",
+  })
 
 type CompletedResult = Extract<DesktopValidationResult, { readonly kind: "completed" }>
 export type PersistedCompletion = {
@@ -81,24 +146,54 @@ export type PersistedCompletion = {
   readonly id: string
   readonly mode: "bulk" | "individual"
   readonly result: Omit<CompletedResult, "kind">
+  readonly workspaceId?: string
 }
 export type PersistedAppState = {
   readonly completionHistory: readonly PersistedCompletion[]
+  readonly exclusions: readonly DesktopExclusionEntry[]
+  /** Legacy unscoped bindings; shown for review, never passed to matching without confirmation. */
   readonly mappings: readonly ProductMappingBinding[]
+  readonly productLinks: readonly DesktopProductLink[]
   readonly version: 1
+  readonly workspaces: readonly DesktopKnownWorkspace[]
 }
 export type AppStateStore = {
   readonly appendCompletion: (entry: unknown) => Promise<PersistedAppState>
   readonly clearCompletionHistory: () => Promise<PersistedAppState>
+  readonly listExclusions: (workspaceId: string) => Promise<readonly DesktopExclusionEntry[]>
+  readonly listProductLinks: (workspaceId: string) => Promise<readonly DesktopProductLink[]>
   readonly read: () => Promise<PersistedAppState>
+  readonly recordWorkspace: (workspace: {
+    readonly labelFolder: string
+    readonly workspaceId: string
+  }) => Promise<PersistedAppState>
   readonly relocateCompletionOutputs: (
     moves: readonly { readonly fromPath: string; readonly toPath: string }[],
   ) => Promise<PersistedAppState>
+  readonly removeLegacyMapping: (label: unknown) => Promise<PersistedAppState>
+  readonly removeProductLink: (
+    workspaceId: string,
+    relativePath: string,
+  ) => Promise<PersistedAppState>
+  readonly replaceExclusions: (
+    workspaceId: string,
+    relativePaths: readonly string[],
+  ) => Promise<PersistedAppState>
   readonly upsertMapping: (binding: unknown) => Promise<PersistedAppState>
+  readonly upsertProductLink: (
+    link: DesktopProductLinkRequest & { readonly workspaceId: string },
+  ) => Promise<PersistedAppState>
 }
 
 const stateTransactions = new Map<string, Promise<void>>()
-const emptyState: PersistedAppState = { completionHistory: [], mappings: [], version: 1 }
+const emptyState: PersistedAppState = {
+  completionHistory: [],
+  exclusions: [],
+  mappings: [],
+  productLinks: [],
+  version: 1,
+  workspaces: [],
+}
 
 export function createAppStateStore(statePath: string): AppStateStore {
   const read = () => withTransaction(statePath, () => readState(statePath))
@@ -109,7 +204,7 @@ export function createAppStateStore(statePath: string): AppStateStore {
       return next
     })
   return {
-    appendCompletion: (entry) => {
+    appendCompletion: async (entry) => {
       const parsed = CompletionSchema.parse(entry) as PersistedCompletion
       return update((state) => ({
         ...state,
@@ -117,7 +212,24 @@ export function createAppStateStore(statePath: string): AppStateStore {
       }))
     },
     clearCompletionHistory: () => update((state) => ({ ...state, completionHistory: [] })),
+    listExclusions: async (workspaceId) =>
+      (await read()).exclusions.filter((entry) => entry.workspaceId === workspaceId),
+    listProductLinks: async (workspaceId) =>
+      (await read()).productLinks.filter((link) => link.workspaceId === workspaceId),
     read,
+    recordWorkspace: async (workspace) => {
+      const parsed = KnownWorkspaceSchema.parse({
+        ...workspace,
+        lastSeenAt: new Date().toISOString(),
+      })
+      return update((state) => ({
+        ...state,
+        workspaces: [
+          parsed,
+          ...state.workspaces.filter((known) => known.workspaceId !== parsed.workspaceId),
+        ],
+      }))
+    },
     relocateCompletionOutputs: (moves) =>
       withTransaction(statePath, async () => {
         const state = await readState(statePath)
@@ -140,13 +252,78 @@ export function createAppStateStore(statePath: string): AppStateStore {
         await persistState(statePath, next)
         return next
       }),
-    upsertMapping: (binding) => {
+    removeLegacyMapping: async (label) => {
+      const parsed = MappingSchema.shape.label.parse(label)
+      return update((state) => ({
+        ...state,
+        mappings: state.mappings.filter(
+          (item) => productMappingLabelKey(item.label) !== productMappingLabelKey(parsed),
+        ),
+      }))
+    },
+    removeProductLink: async (workspaceId, relativePath) => {
+      const parsedWorkspaceId = WorkspaceIdSchema.parse(workspaceId)
+      const parsedPath = RelativeLabelPathSchema.parse(relativePath)
+      return update((state) => ({
+        ...state,
+        productLinks: state.productLinks.filter(
+          (link) =>
+            !(link.workspaceId === parsedWorkspaceId && link.label.relativePath === parsedPath),
+        ),
+      }))
+    },
+    replaceExclusions: async (workspaceId, relativePaths) => {
+      const parsedWorkspaceId = WorkspaceIdSchema.parse(workspaceId)
+      const parsedPaths = RelativeLabelPathListSchema.parse(relativePaths)
+      const registeredAt = new Date().toISOString()
+      return update((state) => {
+        const existing = new Map(
+          state.exclusions
+            .filter((entry) => entry.workspaceId === parsedWorkspaceId)
+            .map((entry) => [entry.relativePath, entry]),
+        )
+        return {
+          ...state,
+          exclusions: [
+            ...state.exclusions.filter((entry) => entry.workspaceId !== parsedWorkspaceId),
+            ...parsedPaths.map(
+              (relativePath): DesktopExclusionEntry =>
+                existing.get(relativePath) ?? {
+                  registeredAt,
+                  relativePath,
+                  workspaceId: parsedWorkspaceId,
+                },
+            ),
+          ],
+        }
+      })
+    },
+    upsertMapping: async (binding) => {
       const parsed = MappingSchema.parse(binding) as ProductMappingBinding
       return update((state) => ({
         ...state,
         mappings: [
           ...state.mappings.filter(
             (item) => productMappingLabelKey(item.label) !== productMappingLabelKey(parsed.label),
+          ),
+          parsed,
+        ],
+      }))
+    },
+    upsertProductLink: async (link) => {
+      const parsed = ProductLinkSchema.parse({
+        ...ProductLinkRequestSchema.parse(link),
+        linkedAt: new Date().toISOString(),
+      })
+      return update((state) => ({
+        ...state,
+        productLinks: [
+          ...state.productLinks.filter(
+            (item) =>
+              !(
+                item.workspaceId === parsed.workspaceId &&
+                item.label.relativePath === parsed.label.relativePath
+              ),
           ),
           parsed,
         ],

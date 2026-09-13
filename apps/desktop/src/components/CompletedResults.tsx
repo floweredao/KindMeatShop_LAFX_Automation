@@ -22,7 +22,8 @@ export function CompletedResults({ result }: CompletedResultsProps) {
   const embeddedCount = result.historySources.filter(
     (item) => modifiedPaths.has(item.relativePath) && item.source === "embedded",
   ).length
-  const allExcluded = result.editedCount === 0 && result.outputPath === null
+  const allExcluded =
+    result.editedCount === 0 && (result.readyFiles?.length === 0 || result.outputPath === null)
   const highlightedFailures = result.failedFiles.slice(0, 3)
   const highlightedNotices = result.replacementList.slice(0, 3)
   const [detailsOpen, setDetailsOpen] = useState(false)

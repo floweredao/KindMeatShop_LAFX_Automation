@@ -49,13 +49,16 @@ describe("app state store", () => {
 
     expect(await store.read()).toEqual({
       completionHistory: [],
+      exclusions: [],
       mappings: [
         {
           label: { partName: "수입 스지", species: "unknown" },
           target: { category: "수입 소고기", origin: "미국산", productName: "스지" },
         },
       ],
+      productLinks: [],
       version: 1,
+      workspaces: [],
     })
     expect(await readFile(path, "utf8")).not.toContain("historyNumber")
   })
@@ -118,8 +121,11 @@ describe("app state store", () => {
     await store.clearCompletionHistory()
     expect(await store.read()).toEqual({
       completionHistory: [],
+      exclusions: [],
       mappings: [mapping],
+      productLinks: [],
       version: 1,
+      workspaces: [],
     })
   })
 

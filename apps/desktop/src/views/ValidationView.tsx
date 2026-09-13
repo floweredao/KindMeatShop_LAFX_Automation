@@ -73,7 +73,9 @@ export function ValidationView({
       ? (correctionPaths.find((path) => normalizedIndividualPath.endsWith(`/${path}`)) ?? "")
       : ""
   const allExcluded =
-    completed !== null && completed.editedCount === 0 && completed.outputPath === null
+    completed !== null &&
+    completed.editedCount === 0 &&
+    (completed.readyFiles?.length === 0 || completed.outputPath === null)
   const replacementWarning =
     completed !== null && !allExcluded && completed.replacementList.length > 0
   const actionDisabled = completed !== null || !coreReady || !individualReady || !listReady

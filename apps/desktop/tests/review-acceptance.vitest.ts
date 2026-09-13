@@ -1,4 +1,7 @@
-import { beforeEach, describe, expect, test, vi } from "vitest"
+import { mkdtemp, realpath, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import * as reviewDesktopModule from "../electron/provenance-validation-desktop.ts"
 
 const acceptProvenanceReview = vi.hoisted(() => vi.fn())
@@ -30,7 +33,13 @@ const gateway = {
   checkConnections: vi.fn(),
   lookupSlaughterPeriod: vi.fn(),
 }
-const ledger = { identity: "ledger" }
+const ledger = {
+  identity: "ledger",
+  getWorkspaceForOriginalRoot: vi.fn(() => ({
+    id: "b".repeat(32),
+    currentRoot: "C:\\KindMeat\\Current",
+  })),
+}
 const settings = {
   archiveDirectory: "C:\\KindMeat\\Archive",
   inventoryWorkbook: "C:\\KindMeat\\inventory.xlsx",
@@ -47,10 +56,18 @@ const input = {
   settings,
   stagingParentPath: "C:\\KindMeat\\AppData",
 }
+let temporaryRoot = ""
 
 describe("desktop provenance review batch", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     acceptProvenanceReview.mockReset()
+    temporaryRoot = await mkdtemp(join(tmpdir(), "kindmeat-review-batch-"))
+    settings.labelFolder = await realpath(temporaryRoot)
+    settings.outputDirectory = join(settings.labelFolder, "output")
+    settings.archiveDirectory = join(settings.labelFolder, "archive")
+  })
+  afterEach(async () => {
+    await rm(temporaryRoot, { recursive: true, force: true })
   })
 
   test("accepts_every_visible_decision_in_input_order", async () => {
@@ -84,7 +101,7 @@ describe("desktop provenance review batch", () => {
       roots: {
         currentRoot: input.currentRoot,
         originalRoot: settings.labelFolder,
-        outputRoot: settings.outputDirectory,
+        outputRoot: join(settings.outputDirectory, `workspace-${firstToken.workspaceId}`),
         stagingParentPath: input.stagingParentPath,
       },
       sources: {

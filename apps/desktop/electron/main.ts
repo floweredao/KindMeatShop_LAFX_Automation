@@ -1,18 +1,15 @@
-import { randomUUID } from "node:crypto"
 import path from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
-import { app, BrowserWindow, dialog, ipcMain } from "electron"
+import { app, BrowserWindow, dialog, ipcMain, shell } from "electron"
 import { createAppStateStore } from "./app-state-store.ts"
-import type {
-  DesktopCompletionHistoryEntry,
-  DesktopSettings,
-  DesktopSnapshot,
-  DesktopSourceConnection,
-} from "./contracts.ts"
+import type { DesktopSettings, DesktopSourceConnection } from "./contracts.ts"
+import {
+  createDesktopHandlers,
+  explicitBindings,
+  provenanceWorkspaceMigration,
+} from "./desktop-handlers.ts"
 import {
   createTrustedIpcHandler,
-  parseCompletionEntryId,
-  parseDesktopValidationRequest,
   parseMeatWatchSystemId,
   parseProductMappingBinding,
   parseSourceConnectionRequest,
@@ -37,13 +34,10 @@ import {
   readDesktopSettings,
   writeDesktopSettings,
 } from "./settings-store.ts"
-import { openSplitLabelFolders, runWindowsPowerShell } from "./split-label-folders.ts"
+import { runWindowsPowerShell } from "./split-label-folders.ts"
 import { applyWindowsStartupRegistration } from "./startup-registration.ts"
-import {
-  createDesktopHistoryGateway,
-  createDesktopValidationDependencies,
-  runDesktopValidation,
-} from "./validation-adapter.ts"
+import { createDesktopHistoryGateway } from "./validation-adapter.ts"
+import { resolveWorkspaceIdentity } from "./workspace-identity.ts"
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url))
 const appStateFileName = "app-state.json"
@@ -80,21 +74,22 @@ async function openDesktopProvenanceLedger(): Promise<void> {
   provenanceRecoveryReason = opened.reason
 }
 
-async function snapshot(): Promise<DesktopSnapshot> {
-  const settings = await readDesktopSettings(settingsPath())
-  const state = await createAppStateStore(appStatePath()).read()
-  return {
-    completionHistory: state.completionHistory.map(
-      (entry): DesktopCompletionHistoryEntry => ({
-        ...entry,
-        result: { ...entry.result, kind: "completed" },
-      }),
-    ),
-    connection: { kind: "checking" },
-    mappings: state.mappings,
-    settings,
-  }
+function desktopHandlers() {
+  return createDesktopHandlers({
+    appStatePath: appStatePath(),
+    gate: desktopOperationGate,
+    ledger: () => provenanceLedger,
+    ledgerRecoveryReason: () => provenanceRecoveryReason,
+    openPath: (target) => shell.openPath(target),
+    platform: process.platform,
+    runPowerShell: runWindowsPowerShell,
+    settingsPath: settingsPath(),
+    stagingParentPath: app.getPath("userData"),
+    workspaceMigration: provenanceWorkspaceMigration,
+  })
 }
+
+const snapshot = () => desktopHandlers().snapshot()
 
 async function connection(rawMeatWatchSystemId: unknown) {
   const meatWatchSystemId = parseMeatWatchSystemId(rawMeatWatchSystemId)
@@ -169,30 +164,15 @@ function registerHandlers() {
     const settings = await readDesktopSettings(settingsPath())
     return listDesktopLabelFiles(settings.labelFolder)
   })
-  handle("kindmeat:open-split-label-folders", async (rawEntryId: unknown) => {
-    const entryId = parseCompletionEntryId(rawEntryId)
-    if (rawEntryId !== undefined && entryId === null) {
-      return {
-        kind: "unavailable",
-        message: "완료 내역 번호를 확인할 수 없습니다. 목록을 다시 불러오세요.",
-      }
-    }
-    const state = await createAppStateStore(appStatePath()).read()
-    const entry =
-      entryId === null
-        ? state.completionHistory[0]
-        : state.completionHistory.find((candidate) => candidate.id === entryId)
-    if (entry === undefined) {
-      return {
-        kind: "unavailable",
-        message: "선택한 완료 내역을 찾을 수 없습니다. 목록을 다시 확인하세요.",
-      }
-    }
-    return openSplitLabelFolders(entry.result.outputPath ?? "", {
-      platform: process.platform,
-      runPowerShell: runWindowsPowerShell,
-    })
-  })
+  const workflows = desktopHandlers()
+  handle("kindmeat:open-split-label-folders", workflows.openSplitLabelFolders)
+  handle("kindmeat:open-output-folder", workflows.openOutputFolder)
+  handle("kindmeat:save-excluded-labels", workflows.saveExcludedLabels)
+  handle("kindmeat:save-product-link", workflows.saveProductLink)
+  handle("kindmeat:get-product-link-candidates", workflows.getProductLinkCandidates)
+  handle("kindmeat:remove-product-link", workflows.removeProductLink)
+  handle("kindmeat:remove-legacy-mapping", workflows.removeLegacyMapping)
+  handle("kindmeat:migrate-workspace", workflows.migrateWorkspace)
   handle("kindmeat:save-product-mapping", async (rawBinding: unknown) => {
     const binding = parseProductMappingBinding(rawBinding)
     if (binding === null) throw new TypeError("Invalid product mapping binding")
@@ -285,79 +265,19 @@ function registerHandlers() {
       if (provenanceLedger === null) return null
       const settings = await readDesktopSettings(settingsPath())
       const state = await createAppStateStore(appStatePath()).read()
+      const workspace = await resolveWorkspaceIdentity(settings.labelFolder, provenanceLedger)
+      if (workspace === null) return null
       return {
-        currentRoot: state.completionHistory[0]?.result.outputPath ?? null,
+        currentRoot: null,
         historyGateway: createDesktopHistoryGateway(settings),
         ledger: provenanceLedger,
-        mappingBindings: state.mappings,
+        mappingBindings: explicitBindings(state, workspace.workspaceId),
         settings,
         stagingParentPath: app.getPath("userData"),
       }
     }),
   )
-  handle("kindmeat:run-validation", async (rawRequest: unknown) => {
-    const request = parseDesktopValidationRequest(rawRequest)
-    if (request === null) {
-      return {
-        kind: "blocked",
-        message: "검증 범위나 예외 파일 목록을 확인할 수 없습니다. 다시 선택하세요.",
-        reason: "invalid_request",
-      }
-    }
-    if (desktopOperationGate.running) {
-      return {
-        kind: "blocked",
-        message: "다른 라벨 검증이 진행 중입니다. 완료된 뒤 다시 시도하세요.",
-        reason: "validation_in_progress",
-      }
-    }
-    if (provenanceLedger === null) {
-      return {
-        kind: "blocked",
-        message: "이력 원장을 복구해야 합니다. 앱 데이터 폴더의 원장 백업을 확인하세요.",
-        reason: provenanceRecoveryReason ?? "provenance_recovery_required",
-      }
-    }
-    desktopOperationGate.running = true
-    try {
-      const settings = await readDesktopSettings(settingsPath())
-      const store = createAppStateStore(appStatePath())
-      const state = await store.read()
-      const result = await runDesktopValidation(settings, request, {
-        ...createDesktopValidationDependencies(settings),
-        mappingBindings: state.mappings,
-        provenance: {
-          currentRoot: state.completionHistory[0]?.result.outputPath ?? null,
-          ledger: provenanceLedger,
-          stagingParentPath: app.getPath("userData"),
-        },
-      })
-      if (result.kind !== "completed") return result
-      const { archivedOutputs = [], ...persistedResult } = result
-      try {
-        if (archivedOutputs.length > 0) {
-          await store.relocateCompletionOutputs(archivedOutputs)
-        }
-        const completionEntryId = randomUUID()
-        await store.appendCompletion({
-          archivedPath: persistedResult.archivedPath ?? null,
-          completedAt: new Date().toISOString(),
-          id: completionEntryId,
-          mode: request.mode,
-          result: persistedResult,
-        })
-        return { ...persistedResult, completionEntryId }
-      } catch {
-        return {
-          ...persistedResult,
-          historyPersistenceWarning:
-            "라벨 수정은 완료했지만 완료 내역을 저장하지 못했습니다. 생성된 파일은 그대로 유지됩니다.",
-        }
-      }
-    } finally {
-      desktopOperationGate.running = false
-    }
-  })
+  handle("kindmeat:run-validation", workflows.runValidation)
 }
 
 async function loadDevelopmentQaBridge(): Promise<void> {

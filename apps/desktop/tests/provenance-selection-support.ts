@@ -3,11 +3,16 @@ import { mkdir, realpath, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { Temporal } from "@js-temporal/polyfill"
 import ExcelJS from "exceljs"
-import { vi } from "vitest"
+import { expect, vi } from "vitest"
 import type { RoutedHistoryGateway } from "../../../src/history-provider-routing.ts"
+import { scanLabelFolder } from "../../../src/label-inventory.ts"
 import { makeEditableLafxTestFixture } from "../../../tests/lafx-test-fixture.ts"
 import { createSessionFixture, removeSessionFixture } from "../../../tests/session-test-support.ts"
-import type { DesktopSettings, DesktopValidationRequest } from "../electron/contracts.ts"
+import type {
+  DesktopSettings,
+  DesktopValidationRequest,
+  DesktopValidationResult,
+} from "../electron/contracts.ts"
 import { openProvenanceLedger } from "../electron/provenance-ledger.ts"
 import { labelKeyFor, workspaceIdFor } from "../electron/provenance-validation-observations.ts"
 import { runDesktopValidation } from "../electron/validation-adapter.ts"
@@ -23,6 +28,16 @@ export const inventoryRows = [
   ["소고기", "한우등심", "국내산", domesticHistory],
   ["수입 돼지고기", "수입삼겹살", "독일", importedHistory],
 ] as const
+
+export async function expectEmptyReady(result: DesktopValidationResult): Promise<void> {
+  expect(result).toMatchObject({ kind: "completed", modifiedFiles: [] })
+  if (result.kind !== "completed" || result.outputPath === null)
+    throw new Error(JSON.stringify(result))
+  expect(await scanLabelFolder(result.outputPath)).toMatchObject({
+    ok: false,
+    error: { kind: "no_label_files" },
+  })
+}
 
 export async function selectionFixture() {
   const fixture = await createSessionFixture(inventoryRows, allPaths, importedHistory)
@@ -106,7 +121,8 @@ export async function selectionFixture() {
         provenance: { currentRoot, ledger, stagingParentPath },
         sessionId: randomUUID(),
       })
-      if (result.kind === "completed" && result.outputPath !== null) currentRoot = result.outputPath
+      if (result.kind === "completed")
+        currentRoot = ledger.getWorkspace(workspaceId)?.currentRoot ?? null
       return result
     },
     current: async (relativePath: string, bytes: Buffer) => {

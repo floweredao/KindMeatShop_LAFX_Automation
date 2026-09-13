@@ -4,8 +4,10 @@ import { parseHistoryNumber } from "../../../src/inventory-table.ts"
 import type { ProductMappingBinding } from "../../../src/product-mapping.ts"
 import type {
   DesktopHistoryReviewDecision,
+  DesktopProductLinkRequest,
   DesktopSourceConnectionRequest,
   DesktopValidationRequest,
+  DesktopWorkspaceMigrationRequest,
 } from "./contracts.ts"
 import { isAllowedRendererNavigation } from "./security-policy.ts"
 
@@ -124,14 +126,27 @@ const BulkValidationRequestSchema = z
     }
   })
 
-const DesktopValidationRequestSchema = z.discriminatedUnion("mode", [
-  BulkValidationRequestSchema,
-  z.strictObject({
+const IndividualValidationRequestSchema = z
+  .strictObject({
+    exclusionOverride: z.literal(true).optional(),
     historyChoices: HistoryChoicesSchema.optional(),
     historyCorrection: HistoryCorrectionSchema.optional(),
     labelPath: AbsolutePathSchema,
     mode: z.literal("individual"),
-  }),
+  })
+  .check((context) => {
+    if (context.value.exclusionOverride === true && context.value.historyCorrection === undefined) {
+      context.issues.push({
+        code: "custom",
+        input: context.value,
+        message: "Exclusion override requires an explicit history correction",
+      })
+    }
+  })
+
+const DesktopValidationRequestSchema = z.discriminatedUnion("mode", [
+  BulkValidationRequestSchema,
+  IndividualValidationRequestSchema,
 ])
 
 const ProvenanceReviewTokenSchema = z.strictObject({
@@ -190,6 +205,19 @@ const ProductMappingBindingSchema = z.strictObject({
   }),
 })
 const CompletionEntryIdSchema = z.uuid()
+const WorkspaceIdSchema = z.string().regex(/^[0-9a-f]{32}$/u)
+const ProductLinkRequestSchema = z.strictObject({
+  label: z.strictObject({
+    partName: z.string().trim().min(1).max(200),
+    relativePath: RelativeLabelPathSchema,
+    species: z.enum(["beef", "pork", "unknown"]),
+  }),
+  target: ProductMappingBindingSchema.shape.target,
+})
+const WorkspaceMigrationRequestSchema = z.strictObject({
+  fromWorkspaceId: WorkspaceIdSchema,
+  mode: z.enum(["relocation", "template_revision"]),
+})
 
 export function parseDesktopValidationRequest(value: unknown): DesktopValidationRequest | null {
   const parsed = DesktopValidationRequestSchema.safeParse(value)
@@ -210,9 +238,39 @@ export function parseDesktopValidationRequest(value: unknown): DesktopValidation
       : { ...bulk, historyCorrection: request.historyCorrection }
   }
   const individual = { labelPath: request.labelPath, mode: request.mode, ...choices }
-  return request.historyCorrection === undefined
-    ? individual
-    : { ...individual, historyCorrection: request.historyCorrection }
+  if (request.historyCorrection === undefined) return individual
+  return {
+    ...individual,
+    ...(request.exclusionOverride === true ? { exclusionOverride: true } : {}),
+    historyCorrection: request.historyCorrection,
+  }
+}
+
+export function parseExcludedLabelPaths(value: unknown): readonly string[] | null {
+  const parsed = RelativeLabelPathsSchema.safeParse(value)
+  return parsed.success ? parsed.data : null
+}
+
+export function parseRelativeLabelPath(value: unknown): string | null {
+  const parsed = RelativeLabelPathSchema.safeParse(value)
+  return parsed.success ? parsed.data : null
+}
+
+export function parseProductLinkRequest(value: unknown): DesktopProductLinkRequest | null {
+  const parsed = ProductLinkRequestSchema.safeParse(value)
+  return parsed.success ? parsed.data : null
+}
+
+export function parseLegacyMappingLabel(value: unknown): ProductMappingBinding["label"] | null {
+  const parsed = ProductMappingBindingSchema.shape.label.safeParse(value)
+  return parsed.success ? parsed.data : null
+}
+
+export function parseWorkspaceMigrationRequest(
+  value: unknown,
+): DesktopWorkspaceMigrationRequest | null {
+  const parsed = WorkspaceMigrationRequestSchema.safeParse(value)
+  return parsed.success ? parsed.data : null
 }
 
 export function parseHistoryReviewDecisions(

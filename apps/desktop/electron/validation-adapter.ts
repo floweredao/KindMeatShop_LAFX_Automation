@@ -7,6 +7,7 @@ import {
 import type { MeatWatchGateway } from "../../../src/meatwatch-gateway.ts"
 import { createMeatWatchRestGateway, type MeatWatchFetch } from "../../../src/meatwatch-gateway.ts"
 import { createMtraceOpenApiGateway } from "../../../src/mtrace-gateway.ts"
+import type { DailyLabelPublication } from "../../../src/patched-label-daily.ts"
 import type { ProductMappingBinding } from "../../../src/product-mapping.ts"
 import type { HistoryCandidateChoice } from "../../../src/validation-plan.ts"
 import { runValidationSession } from "../../../src/validation-session.ts"
@@ -17,10 +18,13 @@ import type {
   DesktopValidationResult,
 } from "./contracts.ts"
 import type { ProvenanceLedger } from "./provenance-ledger.ts"
+import { provenancePublicationContext } from "./provenance-publication-workspace.ts"
 import type { ProvenanceReadySession } from "./provenance-validation-contract.ts"
 import { stagedValidationRequest, withProvenanceRun } from "./provenance-validation-desktop.ts"
 
 export type DesktopValidationDependencies = {
+  readonly excludedRelativePaths?: readonly string[]
+  readonly publication?: DailyLabelPublication
   readonly mappingBindings?: readonly ProductMappingBinding[]
   readonly manufacturingDate: Temporal.PlainDate
   readonly provenance?: {
@@ -122,6 +126,12 @@ export async function runDesktopValidation(
           request.historyChoices.map(({ relativePath, ...choice }) => [relativePath, choice]),
         )
   if (dependencies.provenance !== undefined) {
+    const publication = await provenancePublicationContext(
+      dependencies.provenance.ledger,
+      settings.labelFolder,
+      dependencies.excludedRelativePaths ??
+        (request.mode === "bulk" ? request.excludedLabelPaths : []),
+    )
     const gateway = dependencies.historyGateway ?? createDesktopHistoryGateway(settings)
     const wrapped = await withProvenanceRun(
       {
@@ -132,7 +142,7 @@ export async function runDesktopValidation(
                 [request.historyCorrection.relativePath, request.historyCorrection.historyNumber],
               ]),
             }),
-        currentRoot: dependencies.provenance.currentRoot,
+        currentRoot: dependencies.provenance.currentRoot ?? publication.currentRoot,
         ...(historyChoices === undefined ? {} : { xlsxHistoryChoices: historyChoices }),
         historyGateway: gateway,
         ledger: dependencies.provenance.ledger,
@@ -162,6 +172,7 @@ export async function runDesktopValidation(
             ? {}
             : { mappingBindings: dependencies.mappingBindings }),
           provenanceSession: session,
+          publication: { ...publication, workspaceId: session.workspaceId },
           sessionId: dependencies.sessionId,
         })
         return {
@@ -218,6 +229,7 @@ export async function runDesktopValidation(
       ...(dependencies.mappingBindings === undefined
         ? {}
         : { mappingBindings: dependencies.mappingBindings }),
+      ...(dependencies.publication === undefined ? {} : { publication: dependencies.publication }),
       ...(historyChoices === undefined ? {} : { historyChoices }),
     },
   )
@@ -246,6 +258,7 @@ export async function runDesktopValidation(
     archivedOutputs: result.output?.archivedOutputs ?? [],
     archivedPath: result.output?.archivedPath ?? null,
     editedCount: result.output?.editedCount ?? 0,
+    ...(result.output?.readyFiles === undefined ? {} : { readyFiles: result.output.readyFiles }),
     failedFiles: result.failedFiles,
     historySources: result.historySources,
     kind: "completed",

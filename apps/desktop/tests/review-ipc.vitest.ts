@@ -93,6 +93,9 @@ vi.mock("../electron/app-state-store.ts", () => ({
     read: async () => ({
       completionHistory: [{ result: { outputPath: "/remembered/current" } }],
       mappings: harness.mappings,
+      productLinks: [],
+      exclusions: [],
+      workspaces: [],
       version: 1,
     }),
   }),
@@ -102,6 +105,13 @@ vi.mock("../electron/provenance-ledger.ts", () => ({
   createLedgerCloser: () => vi.fn(),
   openProvenanceLedger: async () => ({ kind: "ready", ledger: harness.ledger }),
   provenanceLedgerFileName: "label-provenance.sqlite3",
+}))
+
+vi.mock("../electron/workspace-identity.ts", () => ({
+  resolveWorkspaceIdentity: async () => ({
+    canonicalRoot: harness.settings.labelFolder,
+    workspaceId: "a".repeat(32),
+  }),
 }))
 
 vi.mock("../electron/provenance-validation-desktop.ts", () => ({
@@ -158,7 +168,7 @@ describe("history review IPC", () => {
     harness.acceptReviews.mockReset()
   })
 
-  test("submits_current_and_xlsx_decisions_with_remembered_state", async () => {
+  test("submits_reviews_without_global_completion_roots_or_legacy_mappings", async () => {
     // Given
     const decisions = [
       { choice: "current", token: reviewToken },
@@ -188,10 +198,10 @@ describe("history review IPC", () => {
     })
     expect(harness.acceptReviews).toHaveBeenCalledWith(
       {
-        currentRoot: "/remembered/current",
+        currentRoot: null,
         historyGateway: harness.gateway,
         ledger: harness.ledger,
-        mappingBindings: harness.mappings,
+        mappingBindings: [],
         settings: harness.settings,
         stagingParentPath: "/test/user-data",
       },

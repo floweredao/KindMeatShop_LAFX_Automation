@@ -9,6 +9,7 @@ import {
   allPaths,
   domesticHistory,
   domesticPath,
+  expectEmptyReady,
   importedHistory,
   importedPath,
   inventoryRows,
@@ -75,10 +76,8 @@ test.each(["publication", "no_output", "all_excluded"] as const)(
     const result = await s.run(kind === "all_excluded" ? s.bulk(allPaths) : s.individual())
     await s.reopen()
     // Then
-    expect(result).toMatchObject({
-      kind: "completed",
-      ...(kind === "publication" ? {} : { outputPath: null }),
-    })
+    expect(result).toMatchObject({ kind: "completed" })
+    if (kind !== "publication") await expectEmptyReady(result)
     expect(s.knowledge(importedPath)).toEqual(prior)
     expect(
       s.gateway.lookupSlaughterPeriod.mock.calls.every(
@@ -119,7 +118,7 @@ test("a first empty run preserves complete originals without inventing future la
   setup = await selectionFixture()
   const s = setup
   s.allowImport()
-  expect(await s.run(s.bulk(allPaths))).toMatchObject({ kind: "completed", outputPath: null })
+  await expectEmptyReady(await s.run(s.bulk(allPaths)))
   const originals = s
     .ledger()
     .getActiveBaseline(s.workspaceId)
@@ -143,7 +142,7 @@ test("unselected legacy field-only history survives a later publication", {
   s.allowImport()
   s.periods.clear()
   await s.current(importedPath, makeEditableLafxTestFixture(importedHistory))
-  expect(await s.run(s.bulk([]))).toMatchObject({ kind: "completed", outputPath: null })
+  await expectEmptyReady(await s.run(s.bulk([])))
   const prior = s.knowledge(importedPath)
   expect(prior.latest?.historyNumber).toBe(importedHistory)
   expect(prior.adoption).toBeNull()

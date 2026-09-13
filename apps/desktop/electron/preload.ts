@@ -13,10 +13,19 @@ const desktopApi: KindMeatDesktopApi = {
   chooseInventoryWorkbook: () => ipcRenderer.invoke("kindmeat:choose-inventory-workbook"),
   chooseLabelFolder: () => ipcRenderer.invoke("kindmeat:choose-label-folder"),
   chooseOutputDirectory: () => ipcRenderer.invoke("kindmeat:choose-output-directory"),
+  getProductLinkCandidates: (relativePath) =>
+    ipcRenderer.invoke("kindmeat:get-product-link-candidates", relativePath),
   getSnapshot: () => ipcRenderer.invoke("kindmeat:get-snapshot"),
   getConnection: (meatWatchSystemId) =>
     ipcRenderer.invoke("kindmeat:get-connection", meatWatchSystemId),
   listLabelFiles: () => ipcRenderer.invoke("kindmeat:list-label-files"),
+  migrateWorkspace: (request) => ipcRenderer.invoke("kindmeat:migrate-workspace", request),
+  openOutputFolder: (entryId) => ipcRenderer.invoke("kindmeat:open-output-folder", entryId),
+  saveExcludedLabels: (paths) => ipcRenderer.invoke("kindmeat:save-excluded-labels", paths),
+  saveProductLink: (link) => ipcRenderer.invoke("kindmeat:save-product-link", link),
+  removeProductLink: (relativePath) =>
+    ipcRenderer.invoke("kindmeat:remove-product-link", relativePath),
+  removeLegacyMapping: (label) => ipcRenderer.invoke("kindmeat:remove-legacy-mapping", label),
   openSplitLabelFolders: (entryId) =>
     ipcRenderer.invoke("kindmeat:open-split-label-folders", entryId),
   runValidation: (request) => ipcRenderer.invoke("kindmeat:run-validation", request),

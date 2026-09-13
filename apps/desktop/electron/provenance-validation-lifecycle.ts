@@ -3,6 +3,7 @@ import type {
   HistoryProviderFailure,
   RoutedHistoryGateway,
 } from "../../../src/history-provider-routing.ts"
+import { workspacePublicationPaths } from "../../../src/patched-label-daily.ts"
 import type { MappingRequired, ProductMappingBinding } from "../../../src/product-mapping.ts"
 import type {
   HistoryCandidateChoice,
@@ -12,6 +13,7 @@ import type {
 import type { DesktopSettings } from "./contracts.ts"
 import { historyProviderFailureMessage } from "./history-provider-error.ts"
 import type { ProvenanceLedger } from "./provenance-ledger.ts"
+import { provenancePublicationContext } from "./provenance-publication-workspace.ts"
 import { prepareProvenanceValidation } from "./provenance-validation.ts"
 import type {
   ProvenanceReadySession,
@@ -138,12 +140,24 @@ export async function openProvenanceRun(
   input: DesktopProvenanceInput,
 ): Promise<DesktopProvenanceRun> {
   const runId = randomUUID()
+  let workspaceId: string
+  try {
+    workspaceId = (await provenancePublicationContext(input.ledger, input.settings.labelFolder))
+      .workspaceId
+  } catch {
+    return {
+      kind: "blocked",
+      reason: "label_folder_failed",
+      message: provenanceBlockedMessage("label_folder_failed"),
+    }
+  }
+  const paths = workspacePublicationPaths({ ...input.settings, workspaceId })
   const prepared = await prepareProvenanceValidation({
     ledger: input.ledger,
     roots: {
       currentRoot: input.currentRoot,
       originalRoot: input.settings.labelFolder,
-      outputRoot: input.settings.outputDirectory,
+      outputRoot: paths.outputDirectory,
       stagingParentPath: input.stagingParentPath,
     },
     runId,

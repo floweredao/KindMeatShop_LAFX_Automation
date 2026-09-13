@@ -9,6 +9,7 @@ import {
   allPaths,
   domesticHistory,
   domesticPath,
+  expectEmptyReady,
   importedPath,
   inventoryRows,
   novelImportedHistory,
@@ -49,7 +50,7 @@ test("all excluded skips even unreadable XLSX and creates no history knowledge",
   // When
   const result = await s.run(s.bulk(allPaths))
   // Then
-  expect(result).toMatchObject({ kind: "completed", outputPath: null, modifiedFiles: [] })
+  await expectEmptyReady(result)
   expect(s.gateway.checkConnections).not.toHaveBeenCalled()
   expect(s.gateway.lookupSlaughterPeriod).not.toHaveBeenCalled()
   expect(s.knowledge(importedPath)).toEqual({ adoption: null, latest: null, field: null })
@@ -182,9 +183,12 @@ test("a lookup-time mutation of an unselected source prevents publication", asyn
 })
 
 test("legacy review acceptance rechecks only the token label's providers", async () => {
-  // Given: v2 no longer accepts a legacy choice, but must not query unrelated providers to reject it.
+  // Given: a review token belongs to an enrolled workspace, never an unregistered root.
   setup = await selectionFixture()
   const s = setup
+  expect(await s.run(s.individual())).toMatchObject({ kind: "completed" })
+  s.gateway.checkConnections.mockClear()
+  s.gateway.lookupSlaughterPeriod.mockClear()
   // When
   const result = await acceptDesktopHistoryReviews(s.input(), [
     {
@@ -221,6 +225,6 @@ test("a lookup-time mutation of an unselected source prevents a no-output commit
   // When
   const result = await s.run(s.individual())
   // Then
-  expect(result).toMatchObject({ kind: "blocked", reason: "no_output_recovery_required" })
+  expect(result).toMatchObject({ kind: "blocked", reason: "source_changed" })
   expect(s.ledger().getActiveBaseline(s.workspaceId)).toBeNull()
 })

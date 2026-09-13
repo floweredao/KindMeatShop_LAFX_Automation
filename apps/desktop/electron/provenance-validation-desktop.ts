@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto"
+import { mkdir, realpath } from "node:fs/promises"
 import path from "node:path"
 import {
   maximumLabelFiles,
   maximumLabelFolderBytes,
   maximumLabelFolderEntries,
 } from "../../../src/label-inventory.ts"
+import { workspacePublicationPaths } from "../../../src/patched-label-daily.ts"
 import type { ValidationSessionError } from "../../../src/validation-session.ts"
 import type {
   DesktopHistoryReviewDecision,
@@ -65,13 +67,39 @@ export async function acceptDesktopHistoryReviews(
 ): Promise<DesktopHistoryReviewResult> {
   const acceptedRelativePaths: string[] = []
   for (const decision of decisions) {
+    let originalRoot: string
+    try {
+      originalRoot = await realpath(input.settings.labelFolder)
+    } catch {
+      return {
+        acceptedRelativePaths,
+        failedRelativePath: decision.token.relativePath,
+        kind: "rejected",
+        reason: "source_changed",
+      }
+    }
+    const workspace = input.ledger.getWorkspaceForOriginalRoot(originalRoot)
+    if (workspace === null || workspace.id !== decision.token.workspaceId) {
+      return {
+        acceptedRelativePaths,
+        failedRelativePath: decision.token.relativePath,
+        kind: "rejected",
+        reason: "source_changed",
+      }
+    }
+    const paths = workspacePublicationPaths({
+      workspaceId: workspace.id,
+      outputDirectory: input.settings.outputDirectory,
+      archiveDirectory: input.settings.archiveDirectory,
+    })
+    await mkdir(paths.outputDirectory, { recursive: true })
     const acceptance = await acceptProvenanceReview(
       {
         ledger: input.ledger,
         roots: {
-          currentRoot: input.currentRoot,
-          originalRoot: input.settings.labelFolder,
-          outputRoot: input.settings.outputDirectory,
+          currentRoot: workspace.currentRoot,
+          originalRoot,
+          outputRoot: paths.outputDirectory,
           stagingParentPath: input.stagingParentPath,
         },
         runId: randomUUID(),

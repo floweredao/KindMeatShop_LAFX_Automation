@@ -117,6 +117,14 @@ async function resolveRealChildDirectory(
   }
 }
 
+export async function hasSplitLabelFolders(outputFolder: string): Promise<boolean> {
+  const folders = await Promise.all([
+    resolveRealChildDirectory(outputFolder, beefLabelFolderName),
+    resolveRealChildDirectory(outputFolder, porkLabelFolderName),
+  ])
+  return folders.every((folder) => folder !== null)
+}
+
 export async function openSplitLabelFolders(
   outputFolder: string,
   dependencies: SplitLabelFolderDependencies,

@@ -59,12 +59,101 @@ export type DesktopTraceReadiness = {
   readonly mtraceDomestic: DesktopSourceReadinessState
 }
 
+export type DesktopLabelSpecies = "beef" | "pork" | "unknown"
+
+/** One persisted automatic-bulk exclusion, scoped to the workspace that registered it. */
+export type DesktopExclusionEntry = {
+  readonly registeredAt: string
+  readonly relativePath: string
+  readonly workspaceId: string
+}
+
+export type DesktopProductLinkLabel = {
+  readonly partName: string
+  readonly relativePath: string
+  readonly species: DesktopLabelSpecies
+}
+
+/** An explicit operator-confirmed label → XLSX product identity link (never a row or number). */
+export type DesktopProductLink = {
+  readonly label: DesktopProductLinkLabel
+  readonly linkedAt: string
+  readonly target: DesktopProductIdentity
+  readonly workspaceId: string
+}
+
+export type DesktopProductLinkRequest = {
+  readonly label: DesktopProductLinkLabel
+  readonly target: DesktopProductIdentity
+}
+
+export type DesktopProductIdentity = {
+  readonly category: string
+  readonly origin: string
+  readonly productName: string
+}
+
+export type DesktopKnownWorkspace = {
+  readonly labelFolder: string
+  readonly lastSeenAt: string
+  readonly workspaceId: string
+}
+
+export type DesktopWorkspaceSnapshot =
+  | { readonly kind: "unavailable"; readonly message: string }
+  | {
+      readonly enrolled: boolean
+      readonly exclusions: readonly DesktopExclusionEntry[]
+      readonly kind: "ready"
+      readonly labelFolder: string
+      readonly legacyMappings: readonly DesktopProductMappingBinding[]
+      readonly migration: {
+        readonly available: boolean
+        readonly previousWorkspace: DesktopKnownWorkspace | null
+      }
+      readonly productLinks: readonly DesktopProductLink[]
+      readonly workspaceId: string
+    }
+
+export type DesktopWorkspaceMigrationRequest = {
+  readonly fromWorkspaceId: string
+  /** Same files at a new path, or a revised template set that keeps compatible labels. */
+  readonly mode: "relocation" | "template_revision"
+}
+
+export type DesktopWorkspaceMigrationResult =
+  | {
+      readonly kind: "migrated"
+      readonly message: string
+      readonly preservedRelativePaths: readonly string[]
+      readonly workspaceId: string
+    }
+  | {
+      readonly kind: "blocked"
+      readonly message: string
+      readonly reason: string
+      readonly relativePaths?: readonly string[]
+    }
+
+export type DesktopOpenFolderResult =
+  | { readonly kind: "opened"; readonly path: string }
+  | { readonly kind: "unavailable"; readonly message: string }
+
+/** Verified outcome of one explicit history correction, read back from the published output. */
+export type DesktopCorrectionOutcome = {
+  readonly appliedHistoryNumber: string | null
+  readonly relativePath: string
+  readonly requestedHistoryNumber: string
+  readonly status: "applied" | "not_applied" | "not_published"
+}
+
 export type DesktopSnapshot = {
   readonly completionHistory?: readonly DesktopCompletionHistoryEntry[]
   readonly connection: DesktopConnection
   readonly mappings?: readonly DesktopProductMappingBinding[]
   readonly settings: DesktopSettings
   readonly traceReadiness?: DesktopTraceReadiness
+  readonly workspace?: DesktopWorkspaceSnapshot
 }
 
 export type DesktopLabelListResult =
@@ -106,18 +195,23 @@ export type DesktopHistoryChoicePrompt = {
   readonly relativePath: string
 }
 
-export type DesktopValidationRequest = {
-  readonly historyChoices?: readonly DesktopHistoryChoice[]
-  readonly historyCorrection?: DesktopHistoryCorrection
-} & (
+export type DesktopValidationRequest =
   | {
       readonly excludedLabelPaths: readonly string[]
+      readonly historyChoices?: readonly DesktopHistoryChoice[]
+      readonly historyCorrection?: DesktopHistoryCorrection
       readonly listedLabelFolder: string
       readonly listedLabelPaths: readonly string[]
       readonly mode: "bulk"
     }
-  | { readonly labelPath: string; readonly mode: "individual" }
-)
+  | {
+      /** Explicit one-run confirmation for a label that is persisted as excluded. */
+      readonly exclusionOverride?: boolean
+      readonly historyChoices?: readonly DesktopHistoryChoice[]
+      readonly historyCorrection?: DesktopHistoryCorrection
+      readonly labelPath: string
+      readonly mode: "individual"
+    }
 
 export type DesktopHistoryReviewDecision = {
   readonly choice: ReviewChoice
@@ -160,6 +254,26 @@ export type DesktopProductMappingBinding = {
   }
 }
 
+export type DesktopProductLinkCandidate = DesktopProductIdentity & {
+  /** Current XLSX history for the product when core supplies it; never invented by the desktop. */
+  readonly historyNumber?: string | null
+}
+
+/** A label that needs an explicit operator link before validation may continue. */
+export type DesktopProductLinkPrompt = {
+  readonly candidates: readonly DesktopProductLinkCandidate[]
+  readonly normalizedName?: string
+  readonly reason?: "no_exact_match" | "multiple_products" | "binding_unavailable"
+  readonly candidateDetails?: readonly {
+    readonly identity: DesktopProductIdentity
+    readonly historyNumbers: readonly string[]
+    readonly sourceRows?: readonly number[]
+  }[]
+  readonly partName: string
+  readonly relativePath: string
+  readonly species: DesktopLabelSpecies
+}
+
 export type DesktopFileFailure = {
   readonly provider?: "meatwatch_import" | "mtrace_domestic"
   readonly reason:
@@ -196,7 +310,12 @@ export type DesktopCompletedValidationResult = {
   readonly archivedCount: number
   readonly archivedPath?: string | null
   readonly completionEntryId?: string
+  readonly correction?: DesktopCorrectionOutcome
   readonly editedCount: number
+  readonly readyFiles?: readonly string[]
+  readonly splitFoldersAvailable?: boolean
+  /** Labels the operator excluded for this run; absent on entries recorded before this field. */
+  readonly excludedLabelPaths?: readonly string[]
   readonly failedFiles: readonly DesktopFileFailure[]
   readonly historySources: readonly DesktopHistorySource[]
   readonly historyPersistenceWarning?: string
@@ -212,6 +331,7 @@ export type DesktopCompletionHistoryEntry = {
   readonly id: string
   readonly mode: "bulk" | "individual"
   readonly result: DesktopCompletedValidationResult
+  readonly workspaceId?: string
 }
 
 export type DesktopHistoryReviewItem = {
@@ -240,16 +360,7 @@ export type DesktopValidationResult =
     }
   | {
       readonly kind: "mapping_required"
-      readonly mappings: readonly {
-        readonly candidates: readonly {
-          readonly category: string
-          readonly origin: string
-          readonly productName: string
-        }[]
-        readonly partName: string
-        readonly relativePath: string
-        readonly species: "beef" | "pork" | "unknown"
-      }[]
+      readonly mappings: readonly DesktopProductLinkPrompt[]
     }
   | {
       readonly evidencePath?: string | null
@@ -274,11 +385,22 @@ export type KindMeatDesktopApi = {
   readonly chooseInventoryWorkbook: () => Promise<string | null>
   readonly chooseLabelFolder: () => Promise<string | null>
   readonly chooseOutputDirectory: () => Promise<string | null>
+  readonly getProductLinkCandidates?: (relativePath: string) => Promise<DesktopProductLinkPrompt>
   readonly getSnapshot: () => Promise<DesktopSnapshot>
   readonly getConnection: (meatWatchSystemId: string) => Promise<DesktopConnection>
   readonly listLabelFiles: () => Promise<DesktopLabelListResult>
+  readonly migrateWorkspace?: (
+    request: DesktopWorkspaceMigrationRequest,
+  ) => Promise<DesktopWorkspaceMigrationResult>
+  readonly openOutputFolder?: (entryId: string) => Promise<DesktopOpenFolderResult>
   readonly openSplitLabelFolders: (entryId?: string) => Promise<DesktopSplitLabelFolderResult>
+  readonly removeLegacyMapping?: (
+    label: DesktopProductMappingBinding["label"],
+  ) => Promise<DesktopSnapshot>
+  readonly removeProductLink?: (relativePath: string) => Promise<DesktopSnapshot>
   readonly runValidation: (request: DesktopValidationRequest) => Promise<DesktopValidationResult>
+  readonly saveExcludedLabels?: (relativePaths: readonly string[]) => Promise<DesktopSnapshot>
+  readonly saveProductLink?: (link: DesktopProductLinkRequest) => Promise<DesktopSnapshot>
   readonly saveProductMapping?: (binding: DesktopProductMappingBinding) => Promise<DesktopSnapshot>
   readonly saveSettings: (settings: DesktopSettings) => Promise<DesktopSnapshot>
 }
