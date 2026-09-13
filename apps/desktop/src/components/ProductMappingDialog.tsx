@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 import type { DesktopValidationResult } from "../../electron/contracts.ts"
 import { InlineAlert } from "./Feedback.tsx"
 
@@ -22,6 +22,13 @@ export function ProductMappingDialog({
   saving,
 }: ProductMappingDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const [query, setQuery] = useState("")
+  const candidates = mapping.candidates.filter((candidate) =>
+    `${candidate.category} ${candidate.productName} ${candidate.origin}`
+      .normalize("NFKC")
+      .toLocaleLowerCase()
+      .includes(query.normalize("NFKC").toLocaleLowerCase().trim()),
+  )
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -39,6 +46,12 @@ export function ProductMappingDialog({
         event.preventDefault()
         if (!saving) onCancel()
       }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !saving) {
+          event.preventDefault()
+          onCancel()
+        }
+      }}
       ref={dialogRef}
     >
       <header className="result-details-header">
@@ -51,8 +64,22 @@ export function ProductMappingDialog({
       </header>
       <div className="result-details-content">
         {error === null ? null : <InlineAlert tone="error">{error}</InlineAlert>}
+        <p>정규화한 라벨명: {mapping.normalizedName ?? "확인 안 됨"}</p>
+        <label className="history-field" htmlFor="product-link-search">
+          <span>XLSX 상품 검색</span>
+          <input
+            id="product-link-search"
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            disabled={saving}
+          />
+        </label>
+        {candidates.length === 0 ? (
+          <p>연결 가능한 상품이 없습니다. XLSX 품목·축종·원산지를 확인하세요.</p>
+        ) : null}
         <ul className="mapping-candidate-list">
-          {mapping.candidates.map((candidate) => (
+          {candidates.map((candidate) => (
             <li
               key={`${candidate.category}\u0000${candidate.productName}\u0000${candidate.origin}`}
             >
@@ -68,6 +95,19 @@ export function ProductMappingDialog({
                 <div>
                   <dt>원산지</dt>
                   <dd>{candidate.origin}</dd>
+                </div>
+                <div>
+                  <dt>현재 XLSX 이력번호</dt>
+                  <dd>
+                    {mapping.candidateDetails
+                      ?.find(
+                        (detail) =>
+                          detail.identity.category === candidate.category &&
+                          detail.identity.productName === candidate.productName &&
+                          detail.identity.origin === candidate.origin,
+                      )
+                      ?.historyNumbers.join(", ") || "등록 없음"}
+                  </dd>
                 </div>
               </dl>
               <button

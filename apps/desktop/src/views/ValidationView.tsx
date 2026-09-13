@@ -24,6 +24,7 @@ type ValidationViewProps = {
   readonly completionHistory: readonly DesktopCompletionHistoryEntry[]
   readonly completionHistoryError: string | null
   readonly excludedLabelCount: number
+  readonly excludedLabelPaths?: readonly string[]
   readonly individualLabelPath: string
   readonly labelList: ExclusionLabelListState
   readonly mode: ValidationMode
@@ -33,6 +34,7 @@ type ValidationViewProps = {
   readonly onOpenHistoryOutput: (entryId: string) => void
   readonly onRun: (
     historyCorrection?: DesktopHistoryCorrection,
+    exclusionOverride?: boolean,
   ) => Promise<DesktopValidationResult | null>
   readonly onStartNewRun: () => void
   readonly result: DesktopValidationResult | null
@@ -45,6 +47,7 @@ export function ValidationView({
   completionHistory,
   completionHistoryError,
   excludedLabelCount,
+  excludedLabelPaths,
   individualLabelPath,
   labelList,
   mode,
@@ -144,6 +147,9 @@ export function ValidationView({
               correctionPaths.length === 0 ||
               (mode === "individual" && correctionInitialPath === "")
             }
+            {...(excludedLabelPaths === undefined
+              ? {}
+              : { excludedRelativePaths: excludedLabelPaths })}
             initialRelativePath={correctionInitialPath}
             onSubmit={onRun}
             relativePaths={correctionPaths}

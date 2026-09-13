@@ -8,7 +8,8 @@ type HistoryCorrectionDialogProps = {
   readonly initialRelativePath: string
   readonly onCancel: () => void
   readonly onEdit: () => void
-  readonly onSubmit: (correction: DesktopHistoryCorrection) => void
+  readonly onSubmit: (correction: DesktopHistoryCorrection, exclusionOverride?: boolean) => void
+  readonly excludedRelativePaths?: readonly string[]
   readonly pending: boolean
   readonly relativePaths: readonly string[]
 }
@@ -21,9 +22,12 @@ export function HistoryCorrectionDialog({
   onSubmit,
   pending,
   relativePaths,
+  excludedRelativePaths = [],
 }: HistoryCorrectionDialogProps) {
   const [historyNumber, setHistoryNumber] = useState("")
   const [relativePath, setRelativePath] = useState(initialRelativePath)
+  const [exclusionOverride, setExclusionOverride] = useState(false)
+  const excluded = excludedRelativePaths.includes(relativePath)
   const [fieldError, setFieldError] = useState<string | null>(null)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const historyInputRef = useRef<HTMLInputElement>(null)
@@ -51,7 +55,11 @@ export function HistoryCorrectionDialog({
       historyInputRef.current?.focus()
       return
     }
-    onSubmit({ historyNumber: nextHistoryNumber, relativePath })
+    if (excluded && !exclusionOverride) {
+      setFieldError("저장된 예외를 유지하고 이번 한 번만 정정할지 확인하세요.")
+      return
+    }
+    onSubmit({ historyNumber: nextHistoryNumber, relativePath }, excluded && exclusionOverride)
   }
 
   const edit = () => {
@@ -99,6 +107,7 @@ export function HistoryCorrectionDialog({
               id="history-correction-label"
               onChange={(event) => {
                 setRelativePath(event.target.value)
+                setExclusionOverride(false)
                 edit()
               }}
               ref={labelSelectRef}
@@ -112,6 +121,20 @@ export function HistoryCorrectionDialog({
               ))}
             </select>
           </label>
+          {excluded ? (
+            <label className="history-field">
+              <input
+                type="checkbox"
+                checked={exclusionOverride}
+                disabled={pending}
+                onChange={(event) => {
+                  setExclusionOverride(event.target.checked)
+                  edit()
+                }}
+              />
+              <span>저장된 예외를 유지하고 이번 한 번만 이 라벨 정정</span>
+            </label>
+          ) : null}
           <label className="history-field" htmlFor="history-correction-number">
             <span>새 이력번호</span>
             <span className="history-input-shell">
@@ -155,7 +178,9 @@ type HistoryCorrectionHeaderProps = {
   readonly initialRelativePath: string
   readonly onSubmit: (
     correction: DesktopHistoryCorrection,
+    exclusionOverride?: boolean,
   ) => Promise<DesktopValidationResult | null>
+  readonly excludedRelativePaths?: readonly string[]
   readonly relativePaths: readonly string[]
 }
 
@@ -164,6 +189,7 @@ export function HistoryCorrectionHeader({
   initialRelativePath,
   onSubmit,
   relativePaths,
+  excludedRelativePaths,
 }: HistoryCorrectionHeaderProps) {
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
@@ -176,11 +202,11 @@ export function HistoryCorrectionHeader({
     queueMicrotask(() => triggerRef.current?.focus())
   }
 
-  async function submit(correction: DesktopHistoryCorrection) {
+  async function submit(correction: DesktopHistoryCorrection, exclusionOverride = false) {
     if (pending) return
     setPending(true)
     setError(null)
-    const nextResult = await onSubmit(correction)
+    const nextResult = await onSubmit(correction, exclusionOverride)
     if (nextResult === null || nextResult.kind === "blocked") {
       setError(nextResult?.message ?? "검증 결과를 확인하지 못했습니다. 다시 시도하세요.")
       setPending(false)
@@ -208,7 +234,8 @@ export function HistoryCorrectionHeader({
           initialRelativePath={initialRelativePath}
           onCancel={cancel}
           onEdit={() => setError(null)}
-          onSubmit={(correction) => void submit(correction)}
+          onSubmit={(correction, override) => void submit(correction, override)}
+          {...(excludedRelativePaths === undefined ? {} : { excludedRelativePaths })}
           pending={pending}
           relativePaths={relativePaths}
         />

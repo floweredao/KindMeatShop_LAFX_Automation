@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import type {
+  DesktopHistoryChoice,
   DesktopHistoryCorrection,
   DesktopLabelListResult,
   DesktopSnapshot,
+  DesktopValidationRequest,
   DesktopValidationResult,
   KindMeatDesktopApi,
 } from "../electron/contracts.ts"
@@ -27,12 +29,27 @@ export function useValidationWorkflow({ api, initialResult, snapshot }: Validati
   const [actionState, setActionState] = useState<ActionState>("idle")
   const [result, setResult] = useState<DesktopValidationResult | null>(initialResult)
   const [scope, setScope] = useState<ValidationScopeState>({
-    excludedLabelPaths: [],
+    excludedLabelPaths:
+      snapshot.workspace?.kind === "ready"
+        ? snapshot.workspace.exclusions.map((entry) => entry.relativePath)
+        : [],
     individualLabelPath: "",
     labelList: { kind: "idle" },
     mode: "bulk",
   })
+  const lastRequest = useRef<DesktopValidationRequest | null>(null)
+  const running = useRef(false)
   const labelListRequestId = useRef(0)
+  useEffect(() => {
+    if (snapshot.workspace === undefined) return
+    setScope((current) => ({
+      ...current,
+      excludedLabelPaths:
+        snapshot.workspace?.kind === "ready"
+          ? snapshot.workspace.exclusions.map((entry) => entry.relativePath)
+          : [],
+    }))
+  }, [snapshot.workspace])
   const validationRunning = actionState === "loading"
 
   const loadLabelFiles = useCallback(async () => {
@@ -48,7 +65,6 @@ export function useValidationWorkflow({ api, initialResult, snapshot }: Validati
     }
     setScope((current) => ({
       ...current,
-      excludedLabelPaths: [],
       labelList: { kind: "loading" },
     }))
     try {
@@ -93,28 +109,15 @@ export function useValidationWorkflow({ api, initialResult, snapshot }: Validati
   }
 
   async function executeValidation(
-    historyCorrection: DesktopHistoryCorrection | undefined,
-    preserveResult: boolean,
+    request: DesktopValidationRequest,
+    preserveResult = false,
   ): Promise<DesktopValidationResult | null> {
-    if (validationRunning) return null
+    if (running.current) return null
+    running.current = true
+    lastRequest.current = request
     setActionState("loading")
     if (!preserveResult) setResult(null)
     try {
-      const scopeRequest =
-        scope.mode === "bulk"
-          ? {
-              excludedLabelPaths: scope.excludedLabelPaths,
-              listedLabelFolder:
-                scope.labelList.kind === "loaded"
-                  ? scope.labelList.labelFolder
-                  : snapshot.settings.labelFolder,
-              listedLabelPaths:
-                scope.labelList.kind === "loaded" ? scope.labelList.relativePaths : [],
-              mode: "bulk" as const,
-            }
-          : { labelPath: scope.individualLabelPath, mode: "individual" as const }
-      const request =
-        historyCorrection === undefined ? scopeRequest : { ...scopeRequest, historyCorrection }
       const nextResult = await api.runValidation(request)
       setResult(nextResult)
       if (nextResult.kind === "blocked" && nextResult.reason === "label_inventory_changed") {
@@ -137,19 +140,56 @@ export function useValidationWorkflow({ api, initialResult, snapshot }: Validati
       setResult(failure)
       setActionState("error")
       return failure
+    } finally {
+      running.current = false
     }
+  }
+
+  async function resumeValidation(historyChoices?: readonly DesktopHistoryChoice[]) {
+    if (lastRequest.current === null) return null
+    return executeValidation(
+      { ...lastRequest.current, ...(historyChoices === undefined ? {} : { historyChoices }) },
+      true,
+    )
   }
 
   async function runValidation(
     historyCorrection?: DesktopHistoryCorrection,
+    exclusionOverride = false,
   ): Promise<DesktopValidationResult | null> {
-    return await executeValidation(
-      historyCorrection,
-      historyCorrection === undefined && result?.kind === "history_review_required",
+    if (historyCorrection === undefined && result?.kind === "history_review_required")
+      return resumeValidation()
+    if (historyCorrection !== undefined) {
+      const separator = snapshot.settings.labelFolder.includes("\\") ? "\\" : "/"
+      const root = snapshot.settings.labelFolder.replace(/[\\/]+$/u, "")
+      return executeValidation({
+        mode: "individual",
+        labelPath: `${root}${separator}${historyCorrection.relativePath.replaceAll("/", separator)}`,
+        historyCorrection,
+        ...(exclusionOverride ? { exclusionOverride: true } : {}),
+      })
+    }
+    return executeValidation(
+      scope.mode === "bulk"
+        ? {
+            mode: "bulk",
+            excludedLabelPaths: scope.excludedLabelPaths.filter(
+              (path) =>
+                scope.labelList.kind === "loaded" && scope.labelList.relativePaths.includes(path),
+            ),
+            listedLabelFolder:
+              scope.labelList.kind === "loaded"
+                ? scope.labelList.labelFolder
+                : snapshot.settings.labelFolder,
+            listedLabelPaths:
+              scope.labelList.kind === "loaded" ? scope.labelList.relativePaths : [],
+          }
+        : { mode: "individual", labelPath: scope.individualLabelPath },
     )
   }
 
   function resetValidation() {
+    lastRequest.current = null
     setResult(null)
     setActionState("idle")
   }
@@ -176,6 +216,7 @@ export function useValidationWorkflow({ api, initialResult, snapshot }: Validati
     resetValidation,
     result,
     runValidation,
+    resumeValidation,
     selectExcludedLabels: (relativePaths: readonly string[]) => {
       if (validationRunning || scope.labelList.kind !== "loaded") return
       const availablePaths = new Set(scope.labelList.relativePaths)

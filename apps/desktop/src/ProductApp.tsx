@@ -2,12 +2,15 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import type {
   DesktopConnection,
+  DesktopProductLinkPrompt,
   DesktopSettings,
   DesktopSnapshot,
   DesktopSourceConnection,
 } from "../electron/contracts.ts"
 import { AppShell, type AppView } from "./components/AppShell.tsx"
+import { HistoryChoiceDialog } from "./components/HistoryChoiceDialog.tsx"
 import { ProductMappingDialog } from "./components/ProductMappingDialog.tsx"
+import { WorkspaceSettings } from "./components/WorkspaceSettings.tsx"
 import {
   browserDesktopApi,
   browserSnapshot,
@@ -41,6 +44,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
     readonly message: string
     readonly tone: "error" | "success"
   } | null>(null)
+  const [editingLink, setEditingLink] = useState<DesktopProductLinkPrompt | null>(null)
   const [mappingSaving, setMappingSaving] = useState(false)
   const [mappingSaveError, setMappingSaveError] = useState<string | null>(null)
   const [completionHistoryError, setCompletionHistoryError] = useState<string | null>(null)
@@ -65,6 +69,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
     resetValidation,
     result,
     runValidation,
+    resumeValidation,
     selectExcludedLabels,
     setValidationFailure,
     removeExcludedLabel,
@@ -332,13 +337,44 @@ export function ProductApp({ scenario }: ProductAppProps) {
 
   async function chooseExcludedLabels() {
     try {
-      selectExcludedLabels(await api.chooseExcludedLabels())
-      setSettingsUi((current) => ({ ...current, settingsFeedback: null }))
+      const selected = await api.chooseExcludedLabels()
+      if (api.saveExcludedLabels === undefined) selectExcludedLabels(selected)
+      else {
+        const next = await api.saveExcludedLabels([
+          ...new Set([...excludedLabelPaths, ...selected]),
+        ])
+        setSettingsUi((current) => ({
+          ...current,
+          snapshot: next,
+          settingsFeedback: { message: "예외 파일을 이 작업공간에 저장했습니다.", tone: "success" },
+        }))
+      }
     } catch {
       setSettingsUi((current) => ({
         ...current,
         settingsFeedback: {
           message: "예외 파일 선택 창을 열지 못했습니다. 다시 시도하세요.",
+          tone: "error",
+        },
+      }))
+    }
+  }
+
+  async function removeSavedExclusion(relativePath: string) {
+    if (api.saveExcludedLabels === undefined) {
+      removeExcludedLabel(relativePath)
+      return
+    }
+    try {
+      const next = await api.saveExcludedLabels(
+        excludedLabelPaths.filter((path) => path !== relativePath),
+      )
+      setSettingsUi((current) => ({ ...current, snapshot: next, settingsFeedback: null }))
+    } catch {
+      setSettingsUi((current) => ({
+        ...current,
+        settingsFeedback: {
+          message: "예외 파일 저장에 실패했습니다. 다시 시도하세요.",
           tone: "error",
         },
       }))
@@ -398,16 +434,25 @@ export function ProductApp({ scenario }: ProductAppProps) {
     >["mappings"][number],
     target: (typeof mapping)["candidates"][number],
   ) {
-    if (api.saveProductMapping === undefined || mappingSaving) return
+    if (api.saveProductLink === undefined || mappingSaving) return
     setMappingSaving(true)
     setMappingSaveError(null)
     try {
-      const nextSnapshot = await api.saveProductMapping({
-        label: { partName: mapping.partName, species: mapping.species },
-        target,
+      const nextSnapshot = await api.saveProductLink({
+        label: {
+          partName: mapping.partName,
+          relativePath: mapping.relativePath,
+          species: mapping.species,
+        },
+        target: {
+          category: target.category,
+          productName: target.productName,
+          origin: target.origin,
+        },
       })
       setSettingsUi((current) => ({ ...current, snapshot: nextSnapshot }))
-      await runValidation()
+      if (editingLink !== null) setEditingLink(null)
+      else await resumeValidation()
     } catch {
       setMappingSaveError("상품 연결 규칙을 저장하지 못했습니다. 다시 선택하세요.")
     } finally {
@@ -436,6 +481,8 @@ export function ProductApp({ scenario }: ProductAppProps) {
     }
   }
 
+  const activeMapping =
+    editingLink ?? (result?.kind === "mapping_required" ? result.mappings[0] : undefined)
   return (
     <AppShell
       activeView={view}
@@ -470,6 +517,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
           completionHistoryError={completionHistoryError}
           connection={snapshot.connection}
           excludedLabelCount={excludedLabelPaths.length}
+          excludedLabelPaths={excludedLabelPaths}
           individualLabelPath={individualLabelPath}
           labelList={labelList}
           mode={view}
@@ -484,6 +532,18 @@ export function ProductApp({ scenario }: ProductAppProps) {
         />
       ) : (
         <SettingsView
+          workspacePanel={
+            <WorkspaceSettings
+              workspace={snapshot.workspace}
+              api={api}
+              disabled={saving || draftSettings.labelFolder !== snapshot.settings.labelFolder}
+              onSnapshot={(next) => setSettingsUi((current) => ({ ...current, snapshot: next }))}
+              onEditLink={(mapping) => {
+                setMappingSaveError(null)
+                setEditingLink(mapping)
+              }}
+            />
+          }
           connection={snapshot.connection}
           excludedLabelPaths={excludedLabelPaths}
           feedback={settingsFeedback}
@@ -498,7 +558,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
           }}
           onChoose={choosePath}
           onChooseExcludedLabels={chooseExcludedLabels}
-          onExcludedLabelRemove={removeExcludedLabel}
+          onExcludedLabelRemove={(path) => void removeSavedExclusion(path)}
           onRefreshConnection={refreshConnection}
           onSave={saveSettings}
           onOpenAtLoginChange={(openAtLogin) => {
@@ -513,16 +573,27 @@ export function ProductApp({ scenario }: ProductAppProps) {
           settings={draftSettings}
         />
       )}
-      {result?.kind === "mapping_required" && result.mappings[0] !== undefined ? (
+      {result?.kind === "history_choice_required" ? (
+        <HistoryChoiceDialog
+          key={JSON.stringify(result.items)}
+          items={result.items}
+          pending={validationRunning}
+          onCancel={resetValidation}
+          onSubmit={(choices) => void resumeValidation(choices)}
+        />
+      ) : null}
+      {activeMapping !== undefined ? (
         <ProductMappingDialog
           error={mappingSaveError}
-          mapping={result.mappings[0]}
+          mapping={activeMapping}
           onCancel={() => {
             setMappingSaveError(null)
-            resetValidation()
+            if (editingLink !== null) setEditingLink(null)
+            else resetValidation()
           }}
           onSelect={(candidate) => {
-            const mapping = result.mappings[0]
+            const mapping =
+              editingLink ?? (result?.kind === "mapping_required" ? result.mappings[0] : undefined)
             if (mapping !== undefined) void saveMappingAndRerun(mapping, candidate)
           }}
           saving={mappingSaving}

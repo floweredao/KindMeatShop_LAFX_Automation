@@ -426,7 +426,7 @@ describe("ProductApp", () => {
       },
     }
     let runCount = 0
-    const saveProductMapping = vi.fn(async () => snapshot)
+    const saveProductLink = vi.fn(async () => snapshot)
     const api: KindMeatDesktopApi = {
       ...createDesktopApi(snapshot),
       runValidation: vi.fn(async () => {
@@ -448,7 +448,7 @@ describe("ProductApp", () => {
             }
           : completedResult
       }),
-      saveProductMapping,
+      saveProductLink,
     }
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
@@ -459,8 +459,8 @@ describe("ProductApp", () => {
 
     await user.click(screen.getByRole("button", { name: "미국산 스지 선택" }))
 
-    expect(saveProductMapping).toHaveBeenCalledWith({
-      label: { partName: "수입 스지", species: "unknown" },
+    expect(saveProductLink).toHaveBeenCalledWith({
+      label: { partName: "수입 스지", relativePath: "수입 스지500g.lafx", species: "unknown" },
       target: { category: "수입 소고기", origin: "미국산", productName: "스지" },
     })
     expect(api.runValidation).toHaveBeenCalledTimes(2)
@@ -494,7 +494,7 @@ describe("ProductApp", () => {
     const api: KindMeatDesktopApi = {
       ...createDesktopApi(snapshot),
       runValidation: vi.fn(async () => mappingRequired),
-      saveProductMapping: vi.fn(async () => {
+      saveProductLink: vi.fn(async () => {
         throw new Error("disk full")
       }),
     }

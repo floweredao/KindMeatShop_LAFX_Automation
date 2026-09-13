@@ -57,13 +57,17 @@ export function ExclusionLabelList({
       {state.kind === "loaded" && excludedRelativePaths.length === 0 ? (
         <p className="exclusion-list-message">선택한 예외 파일이 없습니다.</p>
       ) : null}
-      {state.kind === "loaded" && excludedRelativePaths.length > 0 ? (
+      {excludedRelativePaths.length > 0 ? (
         <ul aria-label="예외 파일 목록" data-scroll-owner="bounded-exception-list">
           {excludedRelativePaths.map((relativePath) => (
             <li key={relativePath}>
               <span>
                 <strong>{relativePath}</strong>
-                <small>이번 작업에서 제외됨</small>
+                <small>
+                  {state.kind === "loaded" && !state.relativePaths.includes(relativePath)
+                    ? "원본에서 찾을 수 없음 · 저장된 예외"
+                    : "작업공간에 저장된 자동 제외"}
+                </small>
               </span>
               <button
                 aria-label={`${relativePath} 선택 해제`}

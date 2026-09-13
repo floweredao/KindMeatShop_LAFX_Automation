@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import type {
   DesktopConnection,
   DesktopSettings,
@@ -14,6 +15,7 @@ import { ConnectionBanner, type ConnectionBannerMode } from "../components/Statu
 type PathSettingKey = "archiveDirectory" | "inventoryWorkbook" | "labelFolder" | "outputDirectory"
 
 type SettingsViewProps = {
+  readonly workspacePanel?: ReactNode
   readonly connection: DesktopConnection
   readonly excludedLabelPaths: readonly string[]
   readonly feedback: { readonly message: string; readonly tone: "error" | "success" } | null
@@ -57,6 +59,7 @@ function mtraceConnectionMode(connection: DesktopSourceReadinessState): Connecti
 
 export function SettingsView({
   connection,
+  workspacePanel,
   excludedLabelPaths,
   feedback,
   labelList,
@@ -230,8 +233,9 @@ export function SettingsView({
         </section>
       </div>
 
+      {workspacePanel}
       <ExclusionLabelList
-        disabled={saving}
+        disabled={saving || settings.labelFolder !== savedSettings.labelFolder}
         excludedRelativePaths={excludedLabelPaths}
         onChoose={onChooseExcludedLabels}
         onRemove={onExcludedLabelRemove}
