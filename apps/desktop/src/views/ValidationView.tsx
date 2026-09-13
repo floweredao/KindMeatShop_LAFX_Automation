@@ -125,7 +125,18 @@ export function ValidationView({
           />
           <div className="validation-results">
             {completed ? (
-              <CompletedResults result={completed} />
+              <>
+                <CompletedResults result={completed} />
+                {completed.outputPath !== null && completed.completionEntryId !== undefined ? (
+                  <button
+                    className="secondary-button"
+                    type="button"
+                    onClick={() => onOpenHistoryOutput(completed.completionEntryId ?? "")}
+                  >
+                    이번 출력 폴더 열기
+                  </button>
+                ) : null}
+              </>
             ) : (
               <section aria-label="이번 작업 결과" className="completed-results" data-empty="true">
                 <section className="work-summary" aria-labelledby="work-summary-title">

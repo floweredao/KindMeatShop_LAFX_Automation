@@ -1,4 +1,5 @@
 import { BadgeCheck, CircleX } from "lucide-react"
+import { useId } from "react"
 import type { DesktopFileFailure, DesktopHistorySource } from "../../electron/contracts.ts"
 
 const historySourceLabels: Readonly<Record<DesktopHistorySource["source"], string>> = {
@@ -63,12 +64,13 @@ export function FileResultList({
   historySources,
   modifiedFiles,
 }: FileResultListProps) {
+  const titleId = useId()
   const sourceByPath = new Map(historySources.map((item) => [item.relativePath, item.source]))
 
   return (
-    <section className="file-result-ledger" aria-labelledby="file-result-title">
+    <section className="file-result-ledger" aria-labelledby={titleId}>
       <header>
-        <h2 id="file-result-title">이번 작업 파일 내역</h2>
+        <h2 id={titleId}>이번 작업 파일 내역</h2>
         <p>
           API 검증과 도축일 계산을 통과한 파일은 출력 폴더에 만들었고,{" "}
           <span className="semantic-nowrap">수정 제외</span> 파일은 만들지 않았습니다.

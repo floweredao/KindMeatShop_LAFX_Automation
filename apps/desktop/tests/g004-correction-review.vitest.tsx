@@ -401,7 +401,7 @@ describe("G004 correction and review workflow", () => {
       "DB 기준·정정 반영": "1",
       "외부 수정 자동 반영": "1",
       "라벨 번호 검증 사용": "1",
-      "수정 제외": "1",
+      "검증 실패": "1",
     }
     for (const [label, count] of Object.entries(expectedCounts)) {
       expect(

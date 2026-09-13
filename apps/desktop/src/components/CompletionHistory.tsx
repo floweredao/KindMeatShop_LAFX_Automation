@@ -3,6 +3,7 @@ import { useState } from "react"
 import type { DesktopCompletionHistoryEntry } from "../../electron/contracts.ts"
 import { formatDisplayPath } from "../display-path.ts"
 import { ClearHistoryDialog } from "./ClearHistoryDialog.tsx"
+import { CompletedResults } from "./CompletedResults.tsx"
 import { InlineAlert } from "./Feedback.tsx"
 
 type CompletionHistoryProps = {
@@ -22,6 +23,7 @@ export function CompletionHistory({
 }: CompletionHistoryProps) {
   const [confirming, setConfirming] = useState(false)
   const [pending, setPending] = useState(false)
+  const [details, setDetails] = useState<DesktopCompletionHistoryEntry | null>(null)
 
   return (
     <section aria-labelledby="completion-history-title" className="completion-history">
@@ -78,13 +80,21 @@ export function CompletionHistory({
                   </time>
                 </header>
                 <p>
-                  수정 {entry.result.editedCount} · 제외 {entry.result.failedFiles.length}
+                  수정 {entry.result.editedCount} · 검증 실패 {entry.result.failedFiles.length} ·
+                  수동 제외 {entry.result.excludedLabelPaths?.length ?? "기록 없음"}
                 </p>
                 <p>
                   {entry.result.outputPath === null
                     ? "생성된 출력 폴더 없음"
                     : formatDisplayPath(entry.result.outputPath)}
                 </p>
+                <button
+                  className="secondary-button"
+                  type="button"
+                  onClick={() => setDetails(entry)}
+                >
+                  작업 상세 보기
+                </button>
                 {entry.result.outputPath === null ? null : (
                   <button
                     className="secondary-button"
@@ -98,6 +108,14 @@ export function CompletionHistory({
             </li>
           ))}
         </ol>
+      )}
+      {details === null ? null : (
+        <CompletedResults
+          key={details.id}
+          result={details.result}
+          detailsOnly
+          onClose={() => setDetails(null)}
+        />
       )}
       {confirming ? (
         <ClearHistoryDialog

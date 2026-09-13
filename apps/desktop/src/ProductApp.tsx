@@ -8,6 +8,7 @@ import type {
   DesktopSourceConnection,
 } from "../electron/contracts.ts"
 import { AppShell, type AppView } from "./components/AppShell.tsx"
+import { InlineAlert } from "./components/Feedback.tsx"
 import { HistoryChoiceDialog } from "./components/HistoryChoiceDialog.tsx"
 import { ProductMappingDialog } from "./components/ProductMappingDialog.tsx"
 import { WorkspaceSettings } from "./components/WorkspaceSettings.tsx"
@@ -87,12 +88,6 @@ export function ProductApp({ scenario }: ProductAppProps) {
         ? "connected"
         : "api_required"
       : "settings_required"
-
-  useEffect(() => {
-    if (result === null) {
-      setSplitFolderFeedback(null)
-    }
-  }, [result])
 
   useEffect(() => {
     if (result?.kind !== "completed") return
@@ -381,6 +376,26 @@ export function ProductApp({ scenario }: ProductAppProps) {
     }
   }
 
+  async function openOutputFolder(entryId: string) {
+    if (api.openOutputFolder === undefined) {
+      await openSplitLabelFolders(entryId)
+      return
+    }
+    try {
+      const response = await api.openOutputFolder(entryId)
+      setSplitFolderFeedback(
+        response.kind === "opened"
+          ? { message: "출력 폴더를 열었습니다.", tone: "success" }
+          : { message: response.message, tone: "error" },
+      )
+    } catch {
+      setSplitFolderFeedback({
+        message: "출력 폴더를 열지 못했습니다. 경로를 확인하세요.",
+        tone: "error",
+      })
+    }
+  }
+
   async function refreshConnection() {
     if (connectionCheckingRef.current || saving) return
     setSettingsUi((current) => ({ ...current, settingsFeedback: null }))
@@ -499,10 +514,11 @@ export function ProductApp({ scenario }: ProductAppProps) {
       splitFolderAction={
         result?.kind === "completed" &&
         result.completionEntryId !== undefined &&
+        result.splitFoldersAvailable === true &&
         (result.outputPath?.trim().length ?? 0) > 0
           ? {
               disabled: splitFoldersOpening,
-              feedback: splitFolderFeedback,
+              feedback: null,
               onOpen: () => openSplitLabelFolders(result.completionEntryId),
               opening: splitFoldersOpening,
             }
@@ -510,6 +526,9 @@ export function ProductApp({ scenario }: ProductAppProps) {
       }
       status={shellStatus}
     >
+      {splitFolderFeedback === null ? null : (
+        <InlineAlert tone={splitFolderFeedback.tone}>{splitFolderFeedback.message}</InlineAlert>
+      )}
       {view === "bulk" || view === "individual" ? (
         <ValidationView
           actionState={actionState}
@@ -524,7 +543,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
           onAcceptHistoryReviews={api.acceptHistoryReviews}
           onChooseIndividualLabel={chooseIndividualLabel}
           onClearHistory={clearCompletionHistory}
-          onOpenHistoryOutput={(entryId) => void openSplitLabelFolders(entryId)}
+          onOpenHistoryOutput={(entryId) => void openOutputFolder(entryId)}
           onRun={runValidation}
           onStartNewRun={resetValidation}
           result={result}

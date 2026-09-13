@@ -232,3 +232,35 @@ test("saved exclusions are restored and removal persists without clearing other 
     screen.queryByRole("button", { name: `${relativePath} 선택 해제` }),
   ).not.toBeInTheDocument()
 })
+
+test("historical output opens ordinary folder and its error remains visible without a current run", async () => {
+  const user = userEvent.setup()
+  const entryId = "11111111-1111-4111-8111-111111111111"
+  const openOutputFolder = vi.fn(async () => ({
+    kind: "unavailable" as const,
+    message: "folder unavailable sentinel",
+  }))
+  const api = {
+    ...apiFor(async () => completed),
+    openOutputFolder,
+    getSnapshot: async () => ({
+      ...snapshot,
+      completionHistory: [
+        {
+          id: entryId,
+          completedAt: "2026-09-13T00:00:00.000Z",
+          mode: "individual" as const,
+          archivedPath: null,
+          result: completed,
+        },
+      ],
+    }),
+  }
+  Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+  render(<ProductApp />)
+  await user.click(await screen.findByRole("button", { name: "출력 폴더 열기" }))
+  expect(openOutputFolder).toHaveBeenCalledWith(entryId)
+  expect(await screen.findByText("folder unavailable sentinel")).toBeInTheDocument()
+  await user.click(screen.getByRole("button", { name: "작업 상세 보기" }))
+  expect(screen.getByRole("dialog")).toBeInTheDocument()
+})

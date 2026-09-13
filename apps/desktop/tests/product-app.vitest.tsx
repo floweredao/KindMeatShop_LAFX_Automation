@@ -23,6 +23,7 @@ const emptySettings: DesktopSettings = {
 
 const completedResult: DesktopValidationResult = {
   completionEntryId: "11111111-1111-4111-8111-111111111111",
+  splitFoldersAvailable: true,
   editedCount: 3,
   failedFiles: [],
   historySources: [
@@ -309,7 +310,7 @@ describe("ProductApp", () => {
       within(summary).getByText("검증 완료", { selector: "dt" }).nextElementSibling,
     ).toHaveTextContent("3")
     expect(
-      within(summary).getByText("수정 제외", { selector: "dt" }).nextElementSibling,
+      within(summary).getByText("검증 실패", { selector: "dt" }).nextElementSibling,
     ).toHaveTextContent("1")
     expect(within(summary).queryByText(/아카이브/)).toBeNull()
     const ledger = screen.getByRole("heading", { name: "이번 작업 파일 내역" }).closest("section")
@@ -1106,8 +1107,6 @@ describe("ProductApp", () => {
     await user.click(screen.getByRole("button", { name: "개별 라벨 수정" }))
     expect(screen.getByText("소고기와 돼지고기 폴더를 모두 찾을 수 없습니다.")).toBeVisible()
     await user.click(screen.getByRole("button", { name: "새 라벨 수정 시작" }))
-    expect(
-      screen.queryByText("소고기와 돼지고기 폴더를 모두 찾을 수 없습니다."),
-    ).not.toBeInTheDocument()
+    expect(screen.getByText("소고기와 돼지고기 폴더를 모두 찾을 수 없습니다.")).toBeVisible()
   })
 })

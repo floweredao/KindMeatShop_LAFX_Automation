@@ -36,6 +36,7 @@ export const noticeScenarioSnapshot: DesktopSnapshot = {
 export const noticeScenarioResult: DesktopValidationResult = {
   archivedCount: 1,
   completionEntryId: "11111111-1111-4111-8111-111111111111",
+  splitFoldersAvailable: true,
   historySources: [
     { relativePath: "돼지고기/수입삼겹살500g(구이용).lafx", source: "xlsx" },
     { relativePath: "돼지고기/가브리살500g(구이용).lafx", source: "embedded" },
