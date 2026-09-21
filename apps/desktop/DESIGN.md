@@ -4,7 +4,8 @@
 
 ### Product and users
 
-- Primary job: a shop employee chooses either the whole known label folder or one label inside it, then runs one safe validation session that leaves the originals untouched.
+- Primary job: a shop employee chooses the whole active label folder or one label inside it,
+  then validates and updates the same files after a verified internal backup.
 - Primary persona: a busy employee with low confidence in file tools who needs one obvious action and plain Korean recovery guidance.
 - Stress persona: an experienced operator working quickly with keyboard-only input, 200% zoom, or reduced motion.
 - Safety rule: forbidden and warning meaning must never rely on color alone. Every state uses an icon, label, and explanatory sentence.
@@ -95,6 +96,22 @@ Anti-references:
 The product is light-only. Runtime query parameters and operating-system theme do not switch tokens.
 Components consume semantic variables only; raw colors stay in the token layer.
 
+### Approved single-folder workflow
+
+- Employees configure one active label folder and an optional XLSX. Separate output/archive
+  pickers, workspace IDs and workspace management are not employee tasks.
+- The active folder and filenames stay unchanged across bulk and individual runs. Excluded,
+  unselected and failed labels remain unchanged; their presence is not proof of verification.
+- Internal templates, pre-change snapshots and recovery journals are application-managed data,
+  separate from the executable installation and the employee's working folder.
+- Backups are listed by time and affected labels. Restore requires an explicit confirmation,
+  describes its scope, preserves a pre-restore backup and does not mark old results freshly verified.
+- Product linking is optional when no exact XLSX product exists. Settings must still offer a
+  deliberate way to register a link; ambiguous or unavailable saved links require resolution.
+- Ordinary snapshot refreshes preserve API readiness. Each provider settles independently.
+- Use the existing settings panels, native dialogs, alerts and button hierarchy; no new visual
+  theme or decorative motion. Restoring files must not receive initial dialog focus.
+
 ## 3. Typography
 
 - Interface: `"Segoe UI Variable", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif`.
@@ -150,6 +167,7 @@ Build and verify these in `/showcase` before product composition:
 | `FileResultList` | modified, failed, empty, long nested paths |
 | `WorkSummary` | completed, long output path |
 | `StartupSetting` | unchecked, checked, keyboard focus |
+| `LabelBackupSettings` | loading, empty, available, confirm, restoring, restored, blocked, stale list |
 | `InlineAlert` | info, warning, error, success |
 | `ProgressSteps` | pending, current, complete, failed |
 | `Dialog` | confirm, destructive warning, escape/close |
@@ -173,11 +191,11 @@ treatment. Replacement warnings remain visible in the work summary with the affe
 exact remaining days instead of requiring the details dialog.
 An unsafe-label block uses the error `InlineAlert` and names the first affected relative path. It
 states whether the protected content, layout/style, image, or file structure differs from the
-immutable original, then presents two adjacent recovery steps: restore an accidental edit from the
-matching original file and retry, or move an intentional approved design change into a newly
-selected original-label folder. The alert must never imply that the program changed the original.
-Only `완료 내역 초기화` removes history metadata after an explicit warning; generated labels,
-archives, mappings, credentials, and settings are never deleted. `현장 이력번호 정정` is a
+internal template, then presents recovery guidance for restoring a matching backup or explicitly
+registering an intended replacement template. It must distinguish employee working files from
+immutable internal evidence.
+Only `완료 내역 초기화` removes completion metadata after an explicit warning; working labels,
+backups, mappings, credentials, and settings are not deleted by this action. `현장 이력번호 정정` is a
 secondary workbench action: choosing a loaded label and scanning or entering a number submits intent
 immediately into one validation request without a second confirmation. The entered number is a
 candidate, not an unconditional override: the routed API's slaughter period must be strictly later
@@ -211,7 +229,7 @@ The scope controls are locked for the full validation request. If the privileged
 matches the list shown to the operator, publication is blocked and the renderer reloads the list
 for explicit review. Settings navigation is also locked while settings are being saved, and the
 bulk request binds the displayed list to the canonical source-folder path that produced it.
-Bulk exclusions are configured only on the settings screen and remain session-only renderer state.
+Bulk exclusions are configured only on the settings screen and persist for the active label set.
 The validation screen reports the exclusion count but does not repeat the checklist.
 
 ## 6. Motion

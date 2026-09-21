@@ -7,7 +7,7 @@
 ## OVERVIEW
 
 Windows desktop safety tool for reconciling livestock-history XLSX data with BIXOLON
-Label Artist-II `.lafx` labels. A strict TypeScript core edits verified copies only; an
+Label Artist-II `.lafx` labels. A strict TypeScript core prepares verified replacements; an
 Electron/React shell drives the workflow through a narrow preload API.
 
 ## STRUCTURE
@@ -74,7 +74,9 @@ components (20 named component exports).
 
 ## ANTI-PATTERNS (THIS PROJECT)
 
-- Never overwrite, move, or delete source `.lafx` files. Edit only validated copies.
+- Never mutate the real development `sources/` or private immutable template baselines.
+  Production updates the explicitly selected active label folder only through the managed
+  pre-change backup, verified replacement and recovery protocol authorized by the user.
 - Never choose among ambiguous XLSX/label matches; ambiguity blocks the operation.
 - Never publish after source mutation, unsafe path overlap, failed recovery, or untrusted MeatWatch data.
 - Never delete interrupted-run temporary/recovery artifacts to force progress; report the path and stop.
@@ -85,14 +87,18 @@ components (20 named component exports).
 ## UNIQUE STYLES
 
 - LAFX writes are span-limited and followed by a byte-preservation audit outside approved fields.
-- Output publication uses temporary directories, source revalidation, atomic swap, archive, and rollback.
-- An exact `냉장` path segment selects the six-day expiry policy; history still resolves XLSX-first
-  and must pass its routed MeatWatch or Mtrace lookup.
+- Production keeps one active folder and filenames; application-managed templates, backups and
+  file/ledger recovery evidence stay outside it. Never truncate live labels or discard interrupted
+  evidence to force progress. Legacy separate-output publication remains an internal compatibility path.
+- Expiry follows the explicit duration printed in the label, capped by verified slaughter dates.
+  Missing XLSX products use verified label/DB candidates, not a forced product link or unverified
+  date-only output.
 - Mtrace domestic lookup uses the fixed official HTTP `traceNoSearch` OpenAPI with the general
   authentication key issued by 공공데이터포털 for dataset `15058923`; option 3 reads slaughter
   data, option 9 expands lots, and every constituent is validated before choosing the earliest
   slaughter date.
-- Legacy label headings and safe product aliases are explicit allowlists; fuzzy fallback stays blocked.
+- Legacy label headings and removable weight/usage annotations are explicit allowlists.
+  Product names remain exact unless an operator registers a compatible link; fuzzy matching stays blocked.
 - UI safety states use icon, text, and explanation together; color is never the sole signal.
 
 ## COMMANDS

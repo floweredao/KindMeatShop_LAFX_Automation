@@ -11,6 +11,7 @@ import type {
 import { AppShell, type AppView } from "./components/AppShell.tsx"
 import { InlineAlert } from "./components/Feedback.tsx"
 import { HistoryChoiceDialog } from "./components/HistoryChoiceDialog.tsx"
+import { LabelBackupSettings } from "./components/LabelBackupSettings.tsx"
 import { ProductMappingDialog } from "./components/ProductMappingDialog.tsx"
 import { WorkspaceSettings } from "./components/WorkspaceSettings.tsx"
 import {
@@ -94,9 +95,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
     snapshot,
   })
   const shellStatus =
-    snapshot.settings.archiveDirectory.trim() !== "" &&
-    snapshot.settings.labelFolder.trim() !== "" &&
-    snapshot.settings.outputDirectory.trim() !== ""
+    snapshot.settings.labelFolder.trim() !== ""
       ? snapshot.connection.kind === "connected"
         ? "connected"
         : "api_required"
@@ -361,7 +360,10 @@ export function ProductApp({ scenario }: ProductAppProps) {
         setSettingsUi((current) => ({
           ...current,
           snapshot: next,
-          settingsFeedback: { message: "예외 파일을 이 작업공간에 저장했습니다.", tone: "success" },
+          settingsFeedback: {
+            message: "자동 수정에서 제외할 라벨을 저장했습니다.",
+            tone: "success",
+          },
         }))
       }
     } catch {
@@ -571,10 +573,24 @@ export function ProductApp({ scenario }: ProductAppProps) {
         />
       ) : (
         <SettingsView
+          backupPanel={
+            <LabelBackupSettings
+              api={api}
+              disabled={saving || draftSettings.labelFolder !== snapshot.settings.labelFolder}
+              labelFolder={snapshot.settings.labelFolder}
+              onBusyChange={(busy) => setSettingsUi((current) => ({ ...current, saving: busy }))}
+              onRestored={async () => {
+                const next = await api.getSnapshot()
+                setSettingsUi((current) => ({ ...current, snapshot: next }))
+                resetValidation()
+              }}
+            />
+          }
           workspacePanel={
             <WorkspaceSettings
               workspace={snapshot.workspace}
               api={api}
+              labelPaths={labelList.kind === "loaded" ? labelList.relativePaths : []}
               disabled={saving || draftSettings.labelFolder !== snapshot.settings.labelFolder}
               onSnapshot={(next) => setSettingsUi((current) => ({ ...current, snapshot: next }))}
               onEditLink={(mapping) => {

@@ -139,6 +139,37 @@ export type DesktopOpenFolderResult =
   | { readonly kind: "opened"; readonly path: string }
   | { readonly kind: "unavailable"; readonly message: string }
 
+export type DesktopLabelBackup = {
+  readonly backupId: string
+  readonly createdAt: string
+  readonly reason: "validation" | "restore" | "migration"
+  readonly relativePaths: readonly string[]
+}
+
+export type DesktopLabelBackupList =
+  | {
+      readonly authorityRevision: string
+      readonly backups: readonly DesktopLabelBackup[]
+      readonly kind: "ready"
+    }
+  | { readonly kind: "unavailable"; readonly message: string }
+
+export type DesktopLabelRestoreRequest = {
+  readonly backupId: string
+  readonly expectedAuthorityRevision: string
+  readonly scope:
+    | { readonly kind: "folder" }
+    | { readonly kind: "label"; readonly relativePath: string }
+}
+
+export type DesktopLabelRestoreResult =
+  | {
+      readonly kind: "restored"
+      readonly message: string
+      readonly restoredRelativePaths: readonly string[]
+    }
+  | { readonly kind: "blocked"; readonly message: string; readonly reason: string }
+
 /** Verified outcome of one explicit history correction, read back from the published output. */
 export type DesktopCorrectionOutcome = {
   readonly appliedHistoryNumber: string | null
@@ -389,6 +420,10 @@ export type KindMeatDesktopApi = {
   readonly getSnapshot: () => Promise<DesktopSnapshot>
   readonly getConnection: (meatWatchSystemId: string) => Promise<DesktopConnection>
   readonly listLabelFiles: () => Promise<DesktopLabelListResult>
+  readonly listLabelBackups?: () => Promise<DesktopLabelBackupList>
+  readonly restoreLabelBackup?: (
+    request: DesktopLabelRestoreRequest,
+  ) => Promise<DesktopLabelRestoreResult>
   readonly migrateWorkspace?: (
     request: DesktopWorkspaceMigrationRequest,
   ) => Promise<DesktopWorkspaceMigrationResult>

@@ -80,6 +80,7 @@ function desktopHandlers() {
     gate: desktopOperationGate,
     ledger: () => provenanceLedger,
     ledgerRecoveryReason: () => provenanceRecoveryReason,
+    managedDataDirectory: path.join(app.getPath("userData"), "label-data"),
     openPath: (target) => shell.openPath(target),
     platform: process.platform,
     runPowerShell: runWindowsPowerShell,
@@ -150,6 +151,24 @@ function registerHandlers() {
   ) {
     const selectedPath = await choosePath(properties)
     if (selectedPath !== null) {
+      if (key === "labelFolder") {
+        const current = await readDesktopSettings(settingsPath())
+        if (
+          current.labelFolder.trim() !== "" &&
+          path.resolve(current.labelFolder) !== path.resolve(selectedPath)
+        ) {
+          const choice = await dialog.showMessageBox({
+            type: "question",
+            title: "라벨 폴더 변경",
+            message: "매장에서 사용할 라벨 폴더를 변경할까요?",
+            detail: `현재: ${current.labelFolder}\n변경: ${selectedPath}\n현재 폴더의 파일은 이동하거나 삭제하지 않습니다. 앞으로 선택한 폴더의 라벨을 수정합니다.`,
+            buttons: ["취소", "라벨 폴더 변경"],
+            defaultId: 0,
+            cancelId: 0,
+          })
+          if (choice.response !== 1) return null
+        }
+      }
       approvedSettingsPaths.set(key, selectedPath)
     }
     return selectedPath
@@ -165,6 +184,8 @@ function registerHandlers() {
     return listDesktopLabelFiles(settings.labelFolder)
   })
   const workflows = desktopHandlers()
+  handle("kindmeat:list-label-backups", workflows.listLabelBackups)
+  handle("kindmeat:restore-label-backup", workflows.restoreLabelBackup)
   handle("kindmeat:open-split-label-folders", workflows.openSplitLabelFolders)
   handle("kindmeat:open-output-folder", workflows.openOutputFolder)
   handle("kindmeat:save-excluded-labels", workflows.saveExcludedLabels)
@@ -245,20 +266,28 @@ function registerHandlers() {
     ]
   })
   handle("kindmeat:save-settings", async (settings: DesktopSettings) => {
-    const currentSettings = await readDesktopSettings(settingsPath()).catch(
-      () => emptyDesktopSettings,
-    )
-    if (!settingsPathsAreApproved(currentSettings, settings, approvedSettingsPaths)) {
-      throw new Error("Rejected settings paths that were not selected by the main process")
+    if (desktopOperationGate.running) {
+      throw new Error("라벨 작업이 진행 중입니다. 완료된 뒤 설정을 저장하세요.")
     }
-    const savedSettings = await writeDesktopSettings(settingsPath(), settings)
-    approvedSettingsPaths.clear()
-    applyWindowsStartupRegistration(
-      process.platform,
-      savedSettings.openAtLogin,
-      app.setLoginItemSettings.bind(app),
-    )
-    return snapshot()
+    desktopOperationGate.running = true
+    try {
+      const currentSettings = await readDesktopSettings(settingsPath()).catch(
+        () => emptyDesktopSettings,
+      )
+      if (!settingsPathsAreApproved(currentSettings, settings, approvedSettingsPaths)) {
+        throw new Error("Rejected settings paths that were not selected by the main process")
+      }
+      const savedSettings = await writeDesktopSettings(settingsPath(), settings)
+      approvedSettingsPaths.clear()
+      applyWindowsStartupRegistration(
+        process.platform,
+        savedSettings.openAtLogin,
+        app.setLoginItemSettings.bind(app),
+      )
+      return await snapshot()
+    } finally {
+      desktopOperationGate.running = false
+    }
   })
   handle("kindmeat:accept-history-reviews", (rawDecisions: unknown) =>
     resolveDesktopHistoryReviews(desktopOperationGate, rawDecisions, async () => {

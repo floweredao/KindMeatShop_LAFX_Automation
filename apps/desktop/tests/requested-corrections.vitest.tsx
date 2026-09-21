@@ -106,7 +106,7 @@ describe("requested 0.5.0 corrections", () => {
     expect(screen.getByRole("heading", { level: 1, name: "개별 라벨 수정" })).toHaveFocus()
   })
 
-  test("shows_only_three_balanced_readiness_items_without_redundant_copy", async () => {
+  test("shows_the_active_folder_and_optional_workbook_without_separate_output_readiness", async () => {
     const api = createApi()
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp />)
@@ -115,7 +115,8 @@ describe("requested 0.5.0 corrections", () => {
     const readiness = heading.closest<HTMLElement>(".readiness-group")
     if (readiness === null) throw new Error("Expected readiness group")
 
-    expect(readiness.querySelectorAll(".readiness-step")).toHaveLength(3)
+    expect(readiness.querySelectorAll(".readiness-step")).toHaveLength(2)
+    expect(within(readiness).queryByText("출력 폴더")).not.toBeInTheDocument()
     expect(within(readiness).queryByText("아카이브 폴더")).not.toBeInTheDocument()
     expect(within(readiness).queryByText("MeatWatch API")).not.toBeInTheDocument()
     expect(

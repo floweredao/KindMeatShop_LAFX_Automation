@@ -72,8 +72,9 @@ export function FileResultList({
       <header>
         <h2 id={titleId}>이번 작업 파일 내역</h2>
         <p>
-          API 검증과 도축일 계산을 통과한 파일은 출력 폴더에 만들었고,{" "}
-          <span className="semantic-nowrap">수정 제외</span> 파일은 만들지 않았습니다.
+          검증을 통과한 라벨만 같은 파일에 반영했습니다.{" "}
+          <span className="semantic-nowrap">수정 제외</span> 파일은 이전 내용 그대로이며, 이번
+          작업의 검증 완료 파일이 아닙니다.
         </p>
       </header>
       <div className="file-result-columns">

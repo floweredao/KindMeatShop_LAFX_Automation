@@ -15,7 +15,11 @@ import { labelKeyFor, readLabelBytes } from "./provenance-validation-observation
 import { overlayRoot } from "./provenance-validation-workspace.ts"
 
 export type ProvenanceRunOutcome =
-  | { readonly currentPath: string; readonly kind: "published" }
+  | {
+      readonly currentPath: string
+      readonly kind: "published"
+      readonly relativePaths?: readonly string[]
+    }
   | { readonly kind: "failed" }
   | { readonly kind: "interrupted" }
   | { readonly kind: "no_output" }
@@ -101,6 +105,7 @@ export function createExternalSourceVerifier(
 async function recordOutputActual(
   context: ProvenanceSessionContext,
   currentPath: string,
+  relativePaths?: readonly string[],
 ): Promise<{
   readonly fieldCurrentObservations: readonly LedgerObservationInput[]
   readonly outputObservations: number
@@ -126,6 +131,7 @@ async function recordOutputActual(
   if ([...plannedFields.keys()].some((key) => !originals.has(key))) return null
   const actuals: LedgerObservationInput[] = []
   for (const label of scan.ok ? scan.labels : []) {
+    if (relativePaths !== undefined && !relativePaths.includes(label.relativePath)) continue
     const labelKey = labelKeyFor(label.relativePath)
     const planned = plannedFields.get(labelKey)
     const bytes = await readLabelBytes(label.absolutePath)
@@ -201,12 +207,13 @@ async function workingStateMatches(
 async function commitPublishedRun(
   context: ProvenanceSessionContext,
   currentPath: string,
+  relativePaths?: readonly string[],
 ): Promise<ProvenanceSettlement> {
   const phase = context.ledger.getPublicationPhase(context.runId)
   if (phase !== "published" && phase !== "archived") {
     return { kind: "recovery_required", reason: "publication_unverified" }
   }
-  const output = await recordOutputActual(context, currentPath)
+  const output = await recordOutputActual(context, currentPath, relativePaths)
   if (output === null) {
     return { kind: "recovery_required", reason: "output_missing" }
   }
@@ -291,7 +298,7 @@ export function createSettlement(
       case "no_output":
         return await commitNoOutputRun(context)
       case "published":
-        return await commitPublishedRun(context, outcome.currentPath)
+        return await commitPublishedRun(context, outcome.currentPath, outcome.relativePaths)
       default: {
         const unreachable: never = outcome
         return unreachable

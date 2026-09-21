@@ -189,11 +189,10 @@ describe("UI and accessibility regressions", () => {
     )
   })
 
-  test("shows the generated output folder after validation completes", async () => {
+  test("shows the completed label location after validation", async () => {
     render(<ProductApp scenario="notices" />)
 
-    expect(await screen.findByText("생성 폴더")).toBeVisible()
-    expect(screen.getByText("KindMeat › Output › 이력번호(라벨지)_26.08.17")).toBeVisible()
+    expect(await screen.findByText("KindMeat › Output › 이력번호(라벨지)_26.08.17")).toBeVisible()
   })
 
   test("renders completed state as status instead of an inert action", async () => {
@@ -308,13 +307,8 @@ describe("UI and accessibility regressions", () => {
     expect(screen.getByText("DB 기준·정정 번호")).toBeVisible()
     expect(screen.getByText("라벨 번호 검증")).toBeVisible()
     expect(screen.getByText("검증 출처 확인 필요")).toBeVisible()
-    const resultHeading = screen.getByRole("heading", { name: "이번 작업 파일 내역" })
-    expect(resultHeading.closest("header")).toHaveTextContent(
-      "API 검증과 도축일 계산을 통과한 파일은 출력 폴더에 만들었고, 수정 제외 파일은 만들지 않았습니다.",
-    )
-    expect(
-      screen.queryByText("원본은 그대로 두고 아래 파일만 출력 폴더에 만들었습니다."),
-    ).toBeNull()
+    expect(screen.getByRole("heading", { name: "수정 제외 1" })).toBeVisible()
+    expect(screen.getByText("돼지고기/수정제외.lafx")).toBeVisible()
   })
 
   test("locks every settings input while a save is pending", async () => {
@@ -346,8 +340,10 @@ describe("UI and accessibility regressions", () => {
 
     expect(screen.getByRole("button", { name: "이력번호 XLSX 다시 선택" })).toBeDisabled()
     expect(screen.getByRole("button", { name: "라벨 폴더 다시 선택" })).toBeDisabled()
-    expect(screen.getByRole("button", { name: "출력 폴더 다시 선택" })).toBeDisabled()
-    expect(screen.getByRole("button", { name: "아카이브 폴더 다시 선택" })).toBeDisabled()
+    expect(screen.queryByRole("button", { name: "출력 폴더 다시 선택" })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: "아카이브 폴더 다시 선택" }),
+    ).not.toBeInTheDocument()
     expect(systemId).toBeDisabled()
     expect(mtraceKey).toBeDisabled()
     expect(screen.getByRole("checkbox", { name: "Windows 시작 시 자동 실행" })).toBeDisabled()
@@ -400,7 +396,7 @@ describe("UI and accessibility regressions", () => {
     )
     expect(document.querySelector('[data-source="mtrace_domestic"]')).toHaveAttribute(
       "data-mode",
-      "checking",
+      "unchecked",
     )
     const checkingButton = screen.getByRole("button", { name: "이력 조회 확인 중" })
     expect(checkingButton).toBeDisabled()

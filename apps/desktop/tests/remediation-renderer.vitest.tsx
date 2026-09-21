@@ -258,7 +258,7 @@ test("historical output opens ordinary folder and its error remains visible with
   }
   Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
   render(<ProductApp />)
-  await user.click(await screen.findByRole("button", { name: "출력 폴더 열기" }))
+  await user.click(await screen.findByRole("button", { name: "라벨 폴더 열기" }))
   expect(openOutputFolder).toHaveBeenCalledWith(entryId)
   expect(await screen.findByText("folder unavailable sentinel")).toBeInTheDocument()
   await user.click(screen.getByRole("button", { name: "작업 상세 보기" }))

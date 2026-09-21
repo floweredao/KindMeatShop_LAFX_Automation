@@ -1,0 +1,211 @@
+import { randomUUID } from "node:crypto"
+import { realpath } from "node:fs/promises"
+import { join } from "node:path"
+import { managedReadImage } from "../../../src/managed-label-journal.ts"
+import { canonicalizePotentialPath, pathsOverlap } from "../../../src/patched-label-path-safety.ts"
+import {
+  copyManagedLabels,
+  createManagedDirectory,
+  finishManagedOperation,
+  ManagedLabelError,
+  type ManagedLabelStore,
+  managedScan,
+  prepareManagedBackup,
+  recoverManagedOperations,
+} from "./managed-label-backups.ts"
+import type { ProvenanceLedger } from "./provenance-ledger.ts"
+import { labelKeyFor, workspaceIdFor } from "./provenance-validation-observations.ts"
+import { overlayRoot } from "./provenance-validation-workspace.ts"
+
+export type ManagedLabelStoreInput = {
+  readonly activeRoot: string
+  readonly appStatePath: string
+  readonly dataRoot: string
+  readonly ledger: ProvenanceLedger
+}
+
+/** Read-only lookup for the backup panel; never enrolls, migrates, recovers, or creates directories. */
+export async function findManagedLabelStore(
+  input: ManagedLabelStoreInput,
+): Promise<ManagedLabelStore | null> {
+  if (input.activeRoot.trim() === "") return null
+  const active = await overlayRoot(input.activeRoot)
+  const activeRoot = active?.rootPath ?? (await canonicalizePotentialPath(input.activeRoot))
+  const stored = input.ledger.getWorkspaceForOriginalRoot(activeRoot)
+  if (stored === null) return null
+  const storeRoot = join(await canonicalizePotentialPath(input.dataRoot), stored.id)
+  if (!pathsOverlap(storeRoot, stored.originalRoot)) return null
+  return {
+    activeRoot,
+    activeUnavailable: active === null || active.rootIdentity !== stored.currentRootIdentity,
+    appStatePath: input.appStatePath,
+    ledger: input.ledger,
+    storeRoot,
+    templateRoot: stored.originalRoot,
+    workspaceId: stored.id,
+  }
+}
+
+/** Main supplies dataRoot. No renderer-selected output or archive path participates. */
+export async function openManagedLabelStore(
+  input: ManagedLabelStoreInput,
+): Promise<ManagedLabelStore> {
+  const active = await overlayRoot(input.activeRoot)
+  if (active === null) throw new ManagedLabelError("active_root_unavailable", input.activeRoot)
+  const activeRoot = active.rootPath
+  await createManagedDirectory(input.dataRoot)
+  const dataRoot = await realpath(input.dataRoot)
+  if (pathsOverlap(activeRoot, dataRoot))
+    throw new ManagedLabelError("managed_root_overlaps_labels", dataRoot)
+  const stored = input.ledger.getWorkspaceForOriginalRoot(activeRoot)
+  const workspaceId = stored?.id ?? workspaceIdFor(activeRoot)
+  const storeRoot = join(dataRoot, workspaceId)
+  await createManagedDirectory(storeRoot)
+  const context: ManagedLabelStore = {
+    activeRoot,
+    appStatePath: input.appStatePath,
+    ledger: input.ledger,
+    storeRoot,
+    templateRoot: stored?.originalRoot ?? activeRoot,
+    workspaceId,
+  }
+  await recoverManagedOperations(context)
+  if (stored !== null && pathsOverlap(storeRoot, stored.originalRoot)) {
+    if (
+      stored.currentRoot !== active.rootPath ||
+      stored.currentRootIdentity !== active.rootIdentity
+    )
+      throw new ManagedLabelError("managed_root_identity_changed", active.rootPath)
+    return context
+  }
+  const original = stored === null ? active : await overlayRoot(stored.originalRoot)
+  const latest = stored === null ? active : await overlayRoot(stored.currentRoot)
+  if (
+    original === null ||
+    latest === null ||
+    (stored !== null &&
+      (original.rootIdentity !== stored.originalRootIdentity ||
+        latest.rootIdentity !== stored.currentRootIdentity))
+  )
+    throw new ManagedLabelError(
+      "legacy_current_unavailable",
+      stored?.currentRoot ?? active.rootPath,
+    )
+  const originals = await managedScan(original.rootPath)
+  const current = await managedScan(latest.rootPath)
+  const labels = await managedScan(active.rootPath)
+  const membership = labels
+    .map((label) => label.relativePath)
+    .sort()
+    .join("\n")
+  if (
+    current
+      .map((label) => label.relativePath)
+      .sort()
+      .join("\n") !== membership ||
+    originals
+      .map((label) => label.relativePath)
+      .sort()
+      .join("\n") !== membership
+  )
+    throw new ManagedLabelError("legacy_membership_changed", active.rootPath)
+  if (stored !== null) {
+    const baseline = input.ledger.getActiveBaseline(workspaceId)
+    if (baseline === null && stored.currentRoot !== stored.originalRoot)
+      throw new ManagedLabelError("legacy_baseline_missing", latest.rootPath)
+    if (baseline !== null) {
+      const originalEvidence = new Map(
+        baseline.observations
+          .filter((item) => item.role === "original")
+          .map((item) => [item.relativePath, item]),
+      )
+      const currentEvidence = new Map(
+        baseline.observations
+          .filter((item) => item.role === "field_current")
+          .map((item) => [item.relativePath, item]),
+      )
+      if (
+        originalEvidence.size !== originals.length ||
+        originals.some(
+          (label) => originalEvidence.get(label.relativePath)?.contentSha256 !== label.sha256,
+        )
+      )
+        throw new ManagedLabelError("legacy_original_changed", original.rootPath)
+      if (
+        current.some(
+          (label) =>
+            (currentEvidence.get(label.relativePath) ?? originalEvidence.get(label.relativePath))
+              ?.contentSha256 !== label.sha256,
+        )
+      )
+        throw new ManagedLabelError("legacy_current_changed", latest.rootPath)
+    }
+  }
+  const operationId = randomUUID()
+  const templateRoot = join(storeRoot, "templates", operationId)
+  await copyManagedLabels(originals, templateRoot)
+  const template = await overlayRoot(templateRoot)
+  if (template === null) throw new ManagedLabelError("template_copy_failed", templateRoot)
+  const workspace = {
+    id: workspaceId,
+    originalRoot: template.rootPath,
+    originalRootIdentity: template.rootIdentity,
+    currentRoot: active.rootPath,
+    currentRootIdentity: active.rootIdentity,
+    outputRoot: storeRoot,
+    outputRootIdentity: active.rootIdentity,
+  }
+  if (stored === null) {
+    input.ledger.createWorkspace({
+      ...workspace,
+      originalRoot: active.rootPath,
+      originalRootIdentity: active.rootIdentity,
+    })
+  }
+  input.ledger.beginRun({ id: operationId, workspaceId })
+  if (input.ledger.getActiveBaseline(workspaceId) === null) {
+    input.ledger.recordObservations(
+      operationId,
+      originals.map((label) => ({
+        byteLength: label.size,
+        contentSha256: label.sha256,
+        labelKey: labelKeyFor(label.relativePath),
+        relativePath: label.relativePath,
+        role: "original",
+      })),
+    )
+  }
+  const activeHashes = new Map(labels.map((label) => [label.relativePath, label.sha256]))
+  const replacements = await Promise.all(
+    current
+      .filter((label) => activeHashes.get(label.relativePath) !== label.sha256)
+      .map(async (label) => ({
+        relativePath: label.relativePath,
+        bytes: await managedReadImage(label.absolutePath, {
+          sha256: label.sha256,
+          size: label.size,
+        }),
+      })),
+  )
+  const transaction = await prepareManagedBackup(context, {
+    operationId,
+    reason: "migration",
+    labels,
+    replacements,
+  })
+  try {
+    const applied = await transaction.apply()
+    if (!applied.ok) throw new ManagedLabelError(applied.error.reason, applied.error.operationPath)
+    input.ledger.enrollManagedWorkspace({
+      runId: operationId,
+      workspace,
+      activeRoot: active.rootPath,
+    })
+    await finishManagedOperation(context, transaction)
+  } catch (error) {
+    await finishManagedOperation(context, transaction)
+    if (input.ledger.getRun(operationId)?.status === "pending") input.ledger.failRun(operationId)
+    throw error
+  }
+  return { ...context, templateRoot }
+}

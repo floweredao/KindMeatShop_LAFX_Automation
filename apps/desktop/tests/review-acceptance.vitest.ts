@@ -38,6 +38,8 @@ const ledger = {
   getWorkspaceForOriginalRoot: vi.fn(() => ({
     id: "b".repeat(32),
     currentRoot: "C:\\KindMeat\\Current",
+    originalRoot: settings.labelFolder,
+    outputRoot: settings.outputDirectory,
   })),
 }
 const settings = {

@@ -66,7 +66,7 @@ export function ExclusionLabelList({
                 <small>
                   {state.kind === "loaded" && !state.relativePaths.includes(relativePath)
                     ? "원본에서 찾을 수 없음 · 저장된 예외"
-                    : "작업공간에 저장된 자동 제외"}
+                    : "저장된 자동 수정 제외"}
                 </small>
               </span>
               <button

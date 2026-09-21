@@ -1,10 +1,12 @@
-import { randomUUID } from "node:crypto"
-import { join, resolve } from "node:path"
+import { createHash, randomUUID } from "node:crypto"
+import { join, relative, resolve, sep } from "node:path"
 import type { ProductMappingBinding } from "../../../src/product-mapping.ts"
 import { createAppStateStore, type PersistedAppState } from "./app-state-store.ts"
 import type {
   DesktopCompletedValidationResult,
   DesktopCompletionHistoryEntry,
+  DesktopLabelBackupList,
+  DesktopLabelRestoreResult,
   DesktopOpenFolderResult,
   DesktopSettings,
   DesktopSnapshot,
@@ -24,6 +26,13 @@ import {
   parseRelativeLabelPath,
   parseWorkspaceMigrationRequest,
 } from "./ipc-contract.ts"
+import { parseDesktopLabelRestoreRequest } from "./label-backup-ipc.ts"
+import {
+  listManagedBackups,
+  managedBlocked,
+  restoreManagedBackup,
+} from "./managed-label-backups.ts"
+import { findManagedLabelStore, openManagedLabelStore } from "./managed-label-store.ts"
 import { openOutputFolder } from "./output-folder.ts"
 import { readProductLinkCandidates } from "./product-link-candidates.ts"
 import type { ProvenanceLedger } from "./provenance-ledger.ts"
@@ -56,6 +65,7 @@ export type WorkspaceMigrationHelper = (input: {
 
 export type DesktopHandlerDependencies = {
   readonly appStatePath: string
+  readonly managedDataDirectory?: string
   readonly gate: DesktopOperationGate
   readonly ledger: () => ProvenanceLedger | null
   readonly ledgerRecoveryReason: () => string | null
@@ -160,6 +170,29 @@ export function createDesktopHandlers(dependencies: DesktopHandlerDependencies) 
   const validationDependencies =
     dependencies.validationDependencies ?? createDesktopValidationDependencies
 
+  async function withConfigurationMutation<T>(action: () => Promise<T>): Promise<T> {
+    if (dependencies.gate.running) throw new Error("A label operation is in progress")
+    dependencies.gate.running = true
+    try {
+      return await action()
+    } finally {
+      dependencies.gate.running = false
+    }
+  }
+
+  async function managedStore() {
+    const ledger = dependencies.ledger()
+    if (ledger === null || dependencies.managedDataDirectory === undefined)
+      throw new Error("Managed label storage is unavailable")
+    const current = await settings()
+    return openManagedLabelStore({
+      activeRoot: current.labelFolder,
+      appStatePath: dependencies.appStatePath,
+      dataRoot: dependencies.managedDataDirectory,
+      ledger,
+    })
+  }
+
   async function identity(current: DesktopSettings): Promise<WorkspaceIdentity | null> {
     return resolveWorkspaceIdentity(current.labelFolder, dependencies.ledger())
   }
@@ -187,7 +220,10 @@ export function createDesktopHandlers(dependencies: DesktopHandlerDependencies) 
       labelFolder: current.labelFolder,
       legacyMappings: state.mappings,
       migration: {
-        available: dependencies.workspaceMigration !== null && ledger !== null,
+        available:
+          dependencies.managedDataDirectory === undefined &&
+          dependencies.workspaceMigration !== null &&
+          ledger !== null,
         previousWorkspace:
           state.workspaces.find(
             (known) => known.workspaceId !== resolved.workspaceId && hasHistory(known.workspaceId),
@@ -228,11 +264,58 @@ export function createDesktopHandlers(dependencies: DesktopHandlerDependencies) 
   }
 
   return {
-    clearCompletionHistory: async (): Promise<DesktopSnapshot> => {
-      if (dependencies.gate.running) throw new Error("Validation is in progress")
-      await store().clearCompletionHistory()
-      return snapshot()
+    listLabelBackups: async (): Promise<DesktopLabelBackupList> => {
+      try {
+        const ledger = dependencies.ledger()
+        if (ledger === null || dependencies.managedDataDirectory === undefined)
+          return { kind: "unavailable", message: "라벨 백업 저장소를 사용할 수 없습니다." }
+        const current = await readDesktopSettings(dependencies.settingsPath, "readonly")
+        const existing = await findManagedLabelStore({
+          activeRoot: current.labelFolder,
+          appStatePath: dependencies.appStatePath,
+          dataRoot: dependencies.managedDataDirectory,
+          ledger,
+        })
+        return existing === null
+          ? {
+              kind: "ready",
+              backups: [],
+              authorityRevision: createHash("sha256")
+                .update(resolve(current.labelFolder))
+                .digest("hex"),
+            }
+          : await listManagedBackups(existing)
+      } catch (error) {
+        return { kind: "unavailable", message: managedBlocked(error).message }
+      }
     },
+    restoreLabelBackup: async (rawRequest: unknown): Promise<DesktopLabelRestoreResult> => {
+      const request = parseDesktopLabelRestoreRequest(rawRequest)
+      if (request === null)
+        return {
+          kind: "blocked",
+          reason: "invalid_request",
+          message: "백업 복원 요청을 확인할 수 없습니다.",
+        }
+      if (dependencies.gate.running)
+        return {
+          kind: "blocked",
+          reason: "validation_in_progress",
+          message: "다른 라벨 작업이 진행 중입니다.",
+        }
+      return withConfigurationMutation(async () => {
+        try {
+          return await restoreManagedBackup(await managedStore(), request)
+        } catch (error) {
+          return managedBlocked(error)
+        }
+      })
+    },
+    clearCompletionHistory: (): Promise<DesktopSnapshot> =>
+      withConfigurationMutation(async () => {
+        await store().clearCompletionHistory()
+        return snapshot()
+      }),
     migrateWorkspace: async (rawRequest: unknown): Promise<DesktopWorkspaceMigrationResult> => {
       const request = parseWorkspaceMigrationRequest(rawRequest)
       if (request === null) {
@@ -243,7 +326,11 @@ export function createDesktopHandlers(dependencies: DesktopHandlerDependencies) 
         }
       }
       const ledger = dependencies.ledger()
-      if (dependencies.workspaceMigration === null || ledger === null) {
+      if (
+        dependencies.managedDataDirectory !== undefined ||
+        dependencies.workspaceMigration === null ||
+        ledger === null
+      ) {
         return {
           kind: "blocked",
           message: "작업공간 이전 기능을 지금 사용할 수 없습니다. 이력 원장 상태를 확인하세요.",
@@ -319,19 +406,21 @@ export function createDesktopHandlers(dependencies: DesktopHandlerDependencies) 
         runPowerShell: dependencies.runPowerShell,
       })
     },
-    removeLegacyMapping: async (rawLabel: unknown): Promise<DesktopSnapshot> => {
-      const label = parseLegacyMappingLabel(rawLabel)
-      if (label === null) throw new TypeError("Invalid legacy mapping label")
-      await store().removeLegacyMapping(label)
-      return snapshot()
-    },
-    removeProductLink: async (rawRelativePath: unknown): Promise<DesktopSnapshot> => {
-      const relativePath = parseRelativeLabelPath(rawRelativePath)
-      if (relativePath === null) throw new TypeError("Invalid product link path")
-      const { resolved } = await requireWorkspace()
-      await store().removeProductLink(resolved.workspaceId, relativePath)
-      return snapshot()
-    },
+    removeLegacyMapping: (rawLabel: unknown): Promise<DesktopSnapshot> =>
+      withConfigurationMutation(async () => {
+        const label = parseLegacyMappingLabel(rawLabel)
+        if (label === null) throw new TypeError("Invalid legacy mapping label")
+        await store().removeLegacyMapping(label)
+        return snapshot()
+      }),
+    removeProductLink: (rawRelativePath: unknown): Promise<DesktopSnapshot> =>
+      withConfigurationMutation(async () => {
+        const relativePath = parseRelativeLabelPath(rawRelativePath)
+        if (relativePath === null) throw new TypeError("Invalid product link path")
+        const { resolved } = await requireWorkspace()
+        await store().removeProductLink(resolved.workspaceId, relativePath)
+        return snapshot()
+      }),
     runValidation: async (rawRequest: unknown): Promise<DesktopValidationResult> => {
       let request = parseDesktopValidationRequest(rawRequest)
       if (request === null) {
@@ -405,8 +494,13 @@ export function createDesktopHandlers(dependencies: DesktopHandlerDependencies) 
           effectiveRequest = { ...request, excludedLabelPaths: merged }
           publicationExclusions = [...new Set([...merged, ...persistedExclusions])]
           recordedExclusions = merged
-        } else if (request.historyCorrection !== undefined) {
-          const target = request.historyCorrection.relativePath
+        } else if (
+          request.historyCorrection !== undefined ||
+          dependencies.managedDataDirectory !== undefined
+        ) {
+          const target =
+            request.historyCorrection?.relativePath ??
+            relative(resolve(current.labelFolder), resolve(request.labelPath)).split(sep).join("/")
           if (persistedExclusions.includes(target)) {
             if (request.exclusionOverride !== true) {
               return {
@@ -421,6 +515,14 @@ export function createDesktopHandlers(dependencies: DesktopHandlerDependencies) 
         }
         const result = await runValidation(current, effectiveRequest, {
           ...validationDependencies(current),
+          ...(dependencies.managedDataDirectory === undefined
+            ? {}
+            : {
+                managed: {
+                  dataRoot: dependencies.managedDataDirectory,
+                  appStatePath: dependencies.appStatePath,
+                },
+              }),
           excludedRelativePaths: publicationExclusions,
           mappingBindings: explicitBindings(state, resolved.workspaceId),
           provenance: {
@@ -472,53 +574,55 @@ export function createDesktopHandlers(dependencies: DesktopHandlerDependencies) 
         dependencies.gate.running = false
       }
     },
-    saveExcludedLabels: async (rawRelativePaths: unknown): Promise<DesktopSnapshot> => {
-      const relativePaths = parseExcludedLabelPaths(rawRelativePaths)
-      if (relativePaths === null) throw new TypeError("Invalid excluded label paths")
-      const { current, resolved } = await requireWorkspace()
-      const appState = store()
-      await appState.replaceExclusions(resolved.workspaceId, relativePaths)
-      await appState.recordWorkspace({
-        labelFolder: current.labelFolder,
-        workspaceId: resolved.workspaceId,
-      })
-      return snapshot()
-    },
+    saveExcludedLabels: (rawRelativePaths: unknown): Promise<DesktopSnapshot> =>
+      withConfigurationMutation(async () => {
+        const relativePaths = parseExcludedLabelPaths(rawRelativePaths)
+        if (relativePaths === null) throw new TypeError("Invalid excluded label paths")
+        const { current, resolved } = await requireWorkspace()
+        const appState = store()
+        await appState.replaceExclusions(resolved.workspaceId, relativePaths)
+        await appState.recordWorkspace({
+          labelFolder: current.labelFolder,
+          workspaceId: resolved.workspaceId,
+        })
+        return snapshot()
+      }),
     getProductLinkCandidates: async (rawRelativePath: unknown) => {
       const relativePath = parseRelativeLabelPath(rawRelativePath)
       if (relativePath === null) throw new TypeError("Invalid product link path")
       const { current, resolved } = await requireWorkspace()
       return readProductLinkCandidates(current, relativePath, resolved.workspaceId)
     },
-    saveProductLink: async (rawLink: unknown): Promise<DesktopSnapshot> => {
-      const link = parseProductLinkRequest(rawLink)
-      if (link === null) throw new TypeError("Invalid product link")
-      const { current, resolved } = await requireWorkspace()
-      const candidates = await readProductLinkCandidates(
-        current,
-        link.label.relativePath,
-        resolved.workspaceId,
-      )
-      if (
-        candidates.partName !== link.label.partName ||
-        candidates.species !== link.label.species ||
-        !candidates.candidates.some(
-          (target) =>
-            target.category === link.target.category &&
-            target.productName === link.target.productName &&
-            target.origin === link.target.origin,
+    saveProductLink: (rawLink: unknown): Promise<DesktopSnapshot> =>
+      withConfigurationMutation(async () => {
+        const link = parseProductLinkRequest(rawLink)
+        if (link === null) throw new TypeError("Invalid product link")
+        const { current, resolved } = await requireWorkspace()
+        const candidates = await readProductLinkCandidates(
+          current,
+          link.label.relativePath,
+          resolved.workspaceId,
         )
-      ) {
-        throw new TypeError("Product link is no longer compatible with this label and workbook")
-      }
-      const appState = store()
-      await appState.upsertProductLink({ ...link, workspaceId: resolved.workspaceId })
-      await appState.recordWorkspace({
-        labelFolder: current.labelFolder,
-        workspaceId: resolved.workspaceId,
-      })
-      return snapshot()
-    },
+        if (
+          candidates.partName !== link.label.partName ||
+          candidates.species !== link.label.species ||
+          !candidates.candidates.some(
+            (target) =>
+              target.category === link.target.category &&
+              target.productName === link.target.productName &&
+              target.origin === link.target.origin,
+          )
+        ) {
+          throw new TypeError("Product link is no longer compatible with this label and workbook")
+        }
+        const appState = store()
+        await appState.upsertProductLink({ ...link, workspaceId: resolved.workspaceId })
+        await appState.recordWorkspace({
+          labelFolder: current.labelFolder,
+          workspaceId: resolved.workspaceId,
+        })
+        return snapshot()
+      }),
     snapshot,
   }
 }

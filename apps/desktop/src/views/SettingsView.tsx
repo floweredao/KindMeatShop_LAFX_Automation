@@ -15,6 +15,7 @@ import { ConnectionBanner, type ConnectionBannerMode } from "../components/Statu
 type PathSettingKey = "archiveDirectory" | "inventoryWorkbook" | "labelFolder" | "outputDirectory"
 
 type SettingsViewProps = {
+  readonly backupPanel?: ReactNode
   readonly workspacePanel?: ReactNode
   readonly connection: DesktopConnection
   readonly excludedLabelPaths: readonly string[]
@@ -58,6 +59,7 @@ function mtraceConnectionMode(connection: DesktopSourceReadinessState): Connecti
 }
 
 export function SettingsView({
+  backupPanel,
   connection,
   workspacePanel,
   excludedLabelPaths,
@@ -76,10 +78,7 @@ export function SettingsView({
   settings,
 }: SettingsViewProps) {
   const dirty = JSON.stringify(settings) !== JSON.stringify(savedSettings)
-  const complete =
-    settings.archiveDirectory.trim().length > 0 &&
-    settings.labelFolder.trim().length > 0 &&
-    settings.outputDirectory.trim().length > 0
+  const complete = settings.labelFolder.trim().length > 0
 
   return (
     <section className="product-page">
@@ -87,7 +86,7 @@ export function SettingsView({
         <p className="eyebrow">SETTINGS</p>
         <h1 tabIndex={-1}>설정</h1>
         <p className="page-description">
-          매장에서 사용하는 원본 위치와 검증 데이터 출력 위치를 한 번만 지정합니다.
+          매장에서 사용하는 라벨 폴더를 한 번 지정합니다. 수정과 인쇄에 같은 폴더를 사용합니다.
         </p>
       </header>
 
@@ -95,7 +94,7 @@ export function SettingsView({
         <section className="settings-panel" aria-labelledby="paths-heading">
           <header>
             <h2 id="paths-heading">파일 위치</h2>
-            <p>선택한 원본 XLSX와 LAFX는 덮어쓰거나 삭제하지 않습니다.</p>
+            <p>라벨은 자동 백업 후 같은 파일에 반영합니다. XLSX는 읽기만 합니다.</p>
           </header>
           <div className="settings-fields">
             <FileSettingField
@@ -110,34 +109,13 @@ export function SettingsView({
             <FileSettingField
               disabled={saving}
               fieldId="label-folder"
+              hint="검증된 라벨을 자동 백업한 뒤 이 폴더의 같은 파일에 반영합니다."
               kind="folder"
               label="라벨 폴더"
               onChoose={() => onChoose("labelFolder")}
               path={settings.labelFolder}
               required
               state={fieldState(settings.labelFolder, savedSettings.labelFolder)}
-            />
-            <FileSettingField
-              disabled={saving}
-              fieldId="output-directory"
-              hint="수정한 새 라벨 파일을 만드는 위치입니다."
-              kind="folder"
-              label="출력 폴더"
-              onChoose={() => onChoose("outputDirectory")}
-              path={settings.outputDirectory}
-              required
-              state={fieldState(settings.outputDirectory, savedSettings.outputDirectory)}
-            />
-            <FileSettingField
-              disabled={saving}
-              fieldId="archive-directory"
-              hint="이전 작업 폴더를 이 위치로 옮겨 보관합니다."
-              kind="folder"
-              label="아카이브 폴더"
-              onChoose={() => onChoose("archiveDirectory")}
-              path={settings.archiveDirectory}
-              required
-              state={fieldState(settings.archiveDirectory, savedSettings.archiveDirectory)}
             />
           </div>
           <div className="settings-subsection">
@@ -234,6 +212,7 @@ export function SettingsView({
       </div>
 
       {workspacePanel}
+      {backupPanel}
       <ExclusionLabelList
         disabled={saving || settings.labelFolder !== savedSettings.labelFolder}
         excludedRelativePaths={excludedLabelPaths}
@@ -253,7 +232,7 @@ export function SettingsView({
             {saving ? "저장 중입니다" : "설정 저장"}
           </button>
           {!complete ? (
-            <small>라벨 폴더, 출력 폴더와 아카이브 폴더는 반드시 선택해야 합니다.</small>
+            <small>사용할 라벨 폴더를 선택하세요. 백업 위치는 프로그램이 관리합니다.</small>
           ) : null}
           {complete ? (
             <small>

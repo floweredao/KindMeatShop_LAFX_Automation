@@ -92,7 +92,7 @@ export function CompletedResults({ result, detailsOnly = false, onClose }: Compl
               <p>
                 {result.failedFiles.length > 0
                   ? "안전 기준을 통과하지 못해 모든 라벨이 제외되었습니다."
-                  : "선택한 범위에 수정할 라벨이 없어 출력 파일을 만들지 않았습니다."}
+                  : "선택한 범위에 수정할 라벨이 없어 기존 파일을 그대로 두었습니다."}
               </p>
               <ul className="result-highlight-list">
                 {highlightedFailures.map((failure) => (
@@ -155,15 +155,15 @@ export function CompletedResults({ result, detailsOnly = false, onClose }: Compl
             </div>
             {result.readyFiles === undefined ? null : (
               <div>
-                <dt>오늘 인쇄 준비</dt>
+                <dt>이번 작업 검증 완료</dt>
                 <dd>{result.readyFiles.length}</dd>
               </div>
             )}
           </dl>
           <p className="result-output-path">
-            <strong>생성 폴더</strong>
+            <strong>라벨 폴더</strong>
             {result.outputPath === null
-              ? "생성된 파일이 없어 출력 폴더를 만들지 않았습니다."
+              ? "이번 작업에서 수정한 라벨이 없습니다."
               : formatDisplayPath(result.outputPath)}
           </p>
         </section>

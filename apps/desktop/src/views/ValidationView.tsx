@@ -61,9 +61,7 @@ export function ValidationView({
   settings,
 }: ValidationViewProps) {
   const connected = connection.kind === "connected"
-  const archiveReady = settings.archiveDirectory.trim() !== ""
-  const coreReady =
-    archiveReady && settings.labelFolder.trim() !== "" && settings.outputDirectory.trim() !== ""
+  const coreReady = settings.labelFolder.trim() !== ""
   const individualReady = mode === "bulk" || individualLabelPath.trim() !== ""
   const listReady = mode === "individual" || labelList.kind === "loaded"
   const validationRunning = actionState === "loading"
@@ -86,14 +84,12 @@ export function ValidationView({
   const actionGuidance = completed
     ? "완료 내역은 새 라벨 수정을 시작할 때까지 유지됩니다."
     : actionDisabled
-      ? archiveReady
-        ? "설정에서 필수 폴더와 수정 범위에 필요한 항목을 준비하세요."
-        : "설정에서 아카이브 폴더를 선택하세요."
+      ? "설정에서 라벨 폴더를 지정하고 수정할 대상을 선택하세요."
       : connected
         ? mode === "individual"
-          ? "선택한 라벨 하나만 새 파일로 만듭니다."
+          ? "선택한 라벨 하나를 백업한 뒤 같은 파일에 반영합니다."
           : null
-        : "API 연결은 실행할 때 다시 확인합니다. 확인되지 않으면 원본을 바꾸지 않고 중단합니다."
+        : "API 연결은 실행할 때 다시 확인합니다. 확인되지 않으면 라벨을 바꾸지 않고 중단합니다."
 
   return (
     <section className="product-page">
@@ -101,7 +97,7 @@ export function ValidationView({
         <p className="eyebrow">LABEL SAFETY</p>
         <h1 tabIndex={-1}>{mode === "bulk" ? "전체 라벨 수정" : "개별 라벨 수정"}</h1>
         <p className="page-description">
-          원본 라벨은 읽기만 하고, 선택한 범위의 날짜와 이력번호만 바꾼 새 파일을 만듭니다.
+          선택한 라벨을 검증하고 백업한 뒤, 같은 파일의 날짜와 이력번호를 수정합니다.
         </p>
       </header>
       <p className="sr-only" role="status" aria-atomic="true">
@@ -220,7 +216,7 @@ export function ValidationView({
                     {allExcluded
                       ? completed.failedFiles.length > 0
                         ? "모든 라벨이 제외되었습니다. 위 작업 요약에서 대상과 상세 이유를 확인하세요."
-                        : "선택한 범위에 수정할 라벨이 없어 출력 파일을 만들지 않았습니다."
+                        : "선택한 범위에 수정할 라벨이 없어 기존 파일을 그대로 두었습니다."
                       : replacementWarning
                         ? "위 작업 요약에서 이력번호별 남은 기간을 확인하세요."
                         : "전체 수정 내역은 다른 탭에서도 그대로 확인할 수 있습니다."}
@@ -248,12 +244,6 @@ export function ValidationView({
                 label="이력번호 XLSX"
                 state={settings.inventoryWorkbook ? pathState : "optional"}
               />
-              <ReadinessStep
-                detail={settings.outputDirectory || "설정에서 출력 폴더를 선택하세요"}
-                kind="folder"
-                label="출력 폴더"
-                state={settings.outputDirectory ? pathState : "required"}
-              />
             </ReadinessGroup>
 
             {result?.kind === "blocked" ? (
@@ -269,12 +259,11 @@ export function ValidationView({
                     </p>
                     <ol aria-label="해결 방법">
                       <li>
-                        실수로 바뀐 경우, 원본 라벨 폴더의 같은 파일로 마지막 라벨 파일을 되돌린 뒤
-                        다시 시도하세요.
+                        실수로 바뀐 경우, 설정의 백업에서 해당 라벨을 복원한 뒤 다시 시도하세요.
                       </li>
                       <li>
-                        의도한 상품명·디자인 변경이면, 승인된 라벨 전체를 새 원본 폴더로 준비하고
-                        설정에서 그 폴더를 선택하세요.
+                        의도한 상품명·디자인 변경이면, 변경 내용을 확인한 뒤 라벨 양식을 다시
+                        등록하세요.
                       </li>
                     </ol>
                   </div>

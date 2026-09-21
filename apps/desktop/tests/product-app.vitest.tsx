@@ -124,7 +124,7 @@ describe("ProductApp", () => {
         .compareDocumentPosition(screen.getByRole("heading", { name: "데이터 소스 준비 상태" })) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).not.toBe(0)
-    expect(screen.getByText("설정에서 아카이브 폴더를 선택하세요.")).toBeVisible()
+    expect(screen.getByRole("button", { name: "설정" })).toBeEnabled()
     const shellStatus = screen.getByText("파일 위치 설정 필요").closest<HTMLElement>(".nav-footer")
     if (shellStatus === null) {
       throw new Error("Expected shell status")
@@ -163,7 +163,7 @@ describe("ProductApp", () => {
     ).not.toBe(0)
   })
 
-  test("keeps_archive_gating_without_showing_it_in_source_readiness", async () => {
+  test("allows_validation_without_an_employee_managed_archive_folder", async () => {
     const api = createDesktopApi({
       connection: { kind: "connected" },
       settings: {
@@ -184,11 +184,13 @@ describe("ProductApp", () => {
       .closest<HTMLElement>(".readiness-group")
     if (readiness === null) throw new Error("Expected readiness group")
     expect(within(readiness).queryByText("아카이브 폴더")).not.toBeInTheDocument()
-    expect(screen.getByText("설정에서 아카이브 폴더를 선택하세요.")).toBeVisible()
-    expect(screen.getByRole("button", { name: "라벨 검증 및 수정" })).toBeDisabled()
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "라벨 검증 및 수정" })).toBeEnabled(),
+    )
+    expect(api.chooseArchiveDirectory).not.toHaveBeenCalled()
   })
 
-  test("navigates to settings, chooses all paths, and persists them", async () => {
+  test("navigates to settings, chooses the workbook and active folder, and persists them", async () => {
     const user = userEvent.setup()
     const snapshot: DesktopSnapshot = {
       connection: { kind: "blocked", reason: "unconfigured" },
@@ -203,7 +205,7 @@ describe("ProductApp", () => {
     const settingsFields = document.querySelector<HTMLElement>(".settings-fields")
     if (settingsFields === null) throw new Error("Expected settings fields")
     const chooseButtons = within(settingsFields).getAllByRole("button", { name: / 선택$/ })
-    expect(chooseButtons).toHaveLength(4)
+    expect(chooseButtons).toHaveLength(2)
     for (const button of chooseButtons) await user.click(button)
     await user.type(screen.getByLabelText("MeatWatch 시스템 ID"), "shop2000")
     await user.click(screen.getByRole("checkbox", { name: "Windows 시작 시 자동 실행" }))
@@ -211,15 +213,16 @@ describe("ProductApp", () => {
 
     await waitFor(() =>
       expect(api.saveSettings).toHaveBeenCalledWith({
-        archiveDirectory: "C:\\KindMeat\\Archive",
+        archiveDirectory: "",
         inventoryWorkbook: "C:\\KindMeat\\inventory.xlsx",
         labelFolder: "C:\\KindMeat\\Labels",
         meatWatchSystemId: "shop2000",
         openAtLogin: true,
-        outputDirectory: "C:\\KindMeat\\Output",
+        outputDirectory: "",
       }),
     )
-    expect(screen.getAllByText("필수")).toHaveLength(3)
+    expect(api.chooseOutputDirectory).not.toHaveBeenCalled()
+    expect(api.chooseArchiveDirectory).not.toHaveBeenCalled()
   })
 
   test("resets_the_mobile_page_position_when_navigating", async () => {
@@ -253,25 +256,17 @@ describe("ProductApp", () => {
 
     await screen.findByRole("heading", { level: 1, name: "전체 라벨 수정" })
     await user.click(screen.getByRole("button", { name: "설정" }))
-    const labelField = screen.getByText("라벨 폴더").closest(".file-setting-field")
-    const outputField = screen.getByText("출력 폴더").closest(".file-setting-field")
-    const archiveField = screen.getByText("아카이브 폴더").closest(".file-setting-field")
-    if (labelField === null || outputField === null || archiveField === null) {
-      throw new Error("Expected required folder fields")
-    }
-    await user.click(within(labelField as HTMLElement).getByRole("button", { name: / 선택$/ }))
-    await user.click(within(outputField as HTMLElement).getByRole("button", { name: / 선택$/ }))
-    await user.click(within(archiveField as HTMLElement).getByRole("button", { name: / 선택$/ }))
+    await user.click(screen.getByRole("button", { name: "라벨 폴더 선택" }))
     await user.click(screen.getByRole("button", { name: "설정 저장" }))
 
     await waitFor(() =>
       expect(api.saveSettings).toHaveBeenCalledWith({
-        archiveDirectory: "C:\\KindMeat\\Archive",
+        archiveDirectory: "",
         inventoryWorkbook: "",
         labelFolder: "C:\\KindMeat\\Labels",
         meatWatchSystemId: "",
         openAtLogin: false,
-        outputDirectory: "C:\\KindMeat\\Output",
+        outputDirectory: "",
       }),
     )
   })
@@ -918,12 +913,15 @@ describe("ProductApp", () => {
     await screen.findByRole("heading", { name: "전체 라벨 수정" })
     expect(screen.getByText("바탕 화면 › Shop › Labels")).toBeVisible()
     expect(screen.getByText("문서 › inventory.xlsx")).toBeVisible()
-    expect(screen.getByText("다운로드 › Output")).toBeVisible()
+    expect(screen.queryByText("다운로드 › Output")).not.toBeInTheDocument()
     expect(document.body).not.toHaveTextContent("C:\\Users")
 
     await user.click(screen.getByRole("button", { name: "설정" }))
-    expect(screen.getByText("문서 › Archive")).toBeVisible()
-    expect(screen.getByText("수정한 새 라벨 파일을 만드는 위치입니다.")).toBeVisible()
+    expect(screen.getByText("바탕 화면 › Shop › Labels")).toBeVisible()
+    expect(screen.getByText("문서 › inventory.xlsx")).toBeVisible()
+    expect(
+      screen.queryByRole("button", { name: "아카이브 폴더 다시 선택" }),
+    ).not.toBeInTheDocument()
     expect(document.body).not.toHaveTextContent("C:\\Users")
   })
 

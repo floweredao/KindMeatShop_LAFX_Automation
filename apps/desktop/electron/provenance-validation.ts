@@ -1,5 +1,6 @@
 import { join } from "node:path"
 import { type LabelFile, scanLabelFolder } from "../../../src/label-inventory.ts"
+import { matchLabelsToInventory } from "../../../src/label-matching.ts"
 import {
   createLabelSourceOverlay,
   verifyOverlaySources,
@@ -217,7 +218,16 @@ async function reconcileOverlay(
       }
     }
   }
-  if (selectedPaths.size > 0) {
+  if (selectedPaths.size > 0 && request.sources.inventoryWorkbook.trim() === "") {
+    const fallback = matchLabelsToInventory(
+      staged.labels.filter((label) => selectedPaths.has(label.relativePath)),
+      [],
+      request.sources.mappingBindings ?? [],
+      workspace.workspaceId,
+    )
+    if (!fallback.ok) return await blocked("label_species_conflict")
+    matching = fallback
+  } else if (selectedPaths.size > 0) {
     const standard = await readStandardLabelData(
       request.sources.inventoryWorkbook,
       staged.labels.filter((label) => selectedPaths.has(label.relativePath)),

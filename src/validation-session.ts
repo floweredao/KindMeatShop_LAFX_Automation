@@ -59,6 +59,9 @@ export type ValidationSessionInput = {
 }
 
 type ValidationSessionDependencyBase = {
+  readonly publishVerifiedPlan?: (
+    input: WritePatchedLabelDirectoryInput,
+  ) => Promise<PatchedLabelOutputResult>
   readonly beforePublicationSourceVerification?: () => Promise<void>
   readonly effectiveHistories?: ReadonlyMap<string, EffectiveHistoryDecision>
   readonly mappingBindings?: readonly ProductMappingBinding[]
@@ -147,6 +150,7 @@ export async function runValidationSession(
     return { ok: false, error: { kind: selected.reason } }
   }
   if (
+    dependencies.publishVerifiedPlan === undefined &&
     input.archiveDirectory !== undefined &&
     !(await archivePathsShareVolume(input.outputDirectory, input.archiveDirectory))
   ) {
@@ -254,15 +258,17 @@ export async function runValidationSession(
     sourceRootPath: initialScan.rootPath,
   }
   const output =
-    dependencies.publication === undefined
-      ? await writePatchedLabelDirectory(outputInput)
-      : await writeDailyPatchedLabelDirectory(outputInput, {
-          ...dependencies.publication,
-          invalidatedRelativePaths: [
-            ...(dependencies.publication.invalidatedRelativePaths ?? []),
-            ...failedFiles.map((failure) => failure.relativePath),
-          ],
-        })
+    dependencies.publishVerifiedPlan !== undefined
+      ? await dependencies.publishVerifiedPlan(outputInput)
+      : dependencies.publication === undefined
+        ? await writePatchedLabelDirectory(outputInput)
+        : await writeDailyPatchedLabelDirectory(outputInput, {
+            ...dependencies.publication,
+            invalidatedRelativePaths: [
+              ...(dependencies.publication.invalidatedRelativePaths ?? []),
+              ...failedFiles.map((failure) => failure.relativePath),
+            ],
+          })
   if (!output.ok) {
     if (output.error.kind === "source_changed") {
       return {

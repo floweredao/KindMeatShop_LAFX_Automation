@@ -10,19 +10,25 @@ import { createMtraceOpenApiGateway } from "../../../src/mtrace-gateway.ts"
 import type { DailyLabelPublication } from "../../../src/patched-label-daily.ts"
 import type { ProductMappingBinding } from "../../../src/product-mapping.ts"
 import type { HistoryCandidateChoice } from "../../../src/validation-plan.ts"
-import { runValidationSession } from "../../../src/validation-session.ts"
+import {
+  runValidationSession,
+  type ValidationSessionDependencies,
+} from "../../../src/validation-session.ts"
 import type {
   DesktopNotice,
   DesktopSettings,
   DesktopValidationRequest,
   DesktopValidationResult,
 } from "./contracts.ts"
+import { runManagedDesktopValidation } from "./managed-label-validation.ts"
 import type { ProvenanceLedger } from "./provenance-ledger.ts"
 import { provenancePublicationContext } from "./provenance-publication-workspace.ts"
 import type { ProvenanceReadySession } from "./provenance-validation-contract.ts"
 import { stagedValidationRequest, withProvenanceRun } from "./provenance-validation-desktop.ts"
 
 export type DesktopValidationDependencies = {
+  readonly managed?: { readonly dataRoot: string; readonly appStatePath: string }
+  readonly publishVerifiedPlan?: ValidationSessionDependencies["publishVerifiedPlan"]
   readonly excludedRelativePaths?: readonly string[]
   readonly publication?: DailyLabelPublication
   readonly mappingBindings?: readonly ProductMappingBinding[]
@@ -119,6 +125,8 @@ export async function runDesktopValidation(
       }
     }
   }
+  if (dependencies.managed !== undefined)
+    return runManagedDesktopValidation(settings, request, dependencies, runDesktopValidation)
   const historyChoices =
     request.historyChoices === undefined
       ? undefined
@@ -215,6 +223,9 @@ export async function runDesktopValidation(
       sessionId: dependencies.sessionId,
     },
     {
+      ...(dependencies.publishVerifiedPlan === undefined
+        ? {}
+        : { publishVerifiedPlan: dependencies.publishVerifiedPlan }),
       ...(dependencies.historyGateway === undefined
         ? { meatWatch: dependencies.meatWatch }
         : { historyGateway: dependencies.historyGateway }),

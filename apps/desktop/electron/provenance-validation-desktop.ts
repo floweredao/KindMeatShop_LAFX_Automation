@@ -87,20 +87,28 @@ export async function acceptDesktopHistoryReviews(
         reason: "source_changed",
       }
     }
-    const paths = workspacePublicationPaths({
-      workspaceId: workspace.id,
-      outputDirectory: input.settings.outputDirectory,
-      archiveDirectory: input.settings.archiveDirectory,
-    })
+    const paths =
+      workspace.originalRoot !== originalRoot
+        ? { outputDirectory: path.join(workspace.outputRoot, "output") }
+        : workspacePublicationPaths({
+            workspaceId: workspace.id,
+            outputDirectory: input.settings.outputDirectory,
+            archiveDirectory: input.settings.archiveDirectory,
+          })
     await mkdir(paths.outputDirectory, { recursive: true })
+    const stagingParentPath =
+      workspace.originalRoot !== originalRoot
+        ? path.join(workspace.outputRoot, "staging")
+        : input.stagingParentPath
+    if (workspace.originalRoot !== originalRoot) await mkdir(stagingParentPath, { recursive: true })
     const acceptance = await acceptProvenanceReview(
       {
         ledger: input.ledger,
         roots: {
           currentRoot: workspace.currentRoot,
-          originalRoot,
+          originalRoot: workspace.originalRoot,
           outputRoot: paths.outputDirectory,
-          stagingParentPath: input.stagingParentPath,
+          stagingParentPath,
         },
         runId: randomUUID(),
         sources: {

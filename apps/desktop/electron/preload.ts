@@ -19,6 +19,8 @@ const desktopApi: KindMeatDesktopApi = {
   getConnection: (meatWatchSystemId) =>
     ipcRenderer.invoke("kindmeat:get-connection", meatWatchSystemId),
   listLabelFiles: () => ipcRenderer.invoke("kindmeat:list-label-files"),
+  listLabelBackups: () => ipcRenderer.invoke("kindmeat:list-label-backups"),
+  restoreLabelBackup: (request) => ipcRenderer.invoke("kindmeat:restore-label-backup", request),
   migrateWorkspace: (request) => ipcRenderer.invoke("kindmeat:migrate-workspace", request),
   openOutputFolder: (entryId) => ipcRenderer.invoke("kindmeat:open-output-folder", entryId),
   saveExcludedLabels: (paths) => ipcRenderer.invoke("kindmeat:save-excluded-labels", paths),

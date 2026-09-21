@@ -32,7 +32,7 @@ export function CompletionHistory({
           <h2 id="completion-history-title" tabIndex={-1}>
             완료 내역
           </h2>
-          <p>이 기기에 저장된 완료 작업입니다. 최신 작업부터 표시됩니다.</p>
+          <p>작업 당시의 기록입니다. 같은 폴더의 파일은 이후 수정으로 달라질 수 있습니다.</p>
           <small>총 {entries.length}건</small>
         </div>
         {entries.length === 0 ? null : (
@@ -85,7 +85,7 @@ export function CompletionHistory({
                 </p>
                 <p>
                   {entry.result.outputPath === null
-                    ? "생성된 출력 폴더 없음"
+                    ? "수정한 라벨 없음"
                     : formatDisplayPath(entry.result.outputPath)}
                 </p>
                 <button
@@ -101,7 +101,7 @@ export function CompletionHistory({
                     onClick={() => onOpenOutput(entry.id)}
                     type="button"
                   >
-                    출력 폴더 열기
+                    라벨 폴더 열기
                   </button>
                 )}
               </article>

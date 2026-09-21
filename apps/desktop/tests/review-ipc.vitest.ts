@@ -88,7 +88,8 @@ vi.mock("electron", () => {
   }
 })
 
-vi.mock("../electron/app-state-store.ts", () => ({
+vi.mock("../electron/app-state-store.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../electron/app-state-store.ts")>()),
   createAppStateStore: () => ({
     read: async () => ({
       completionHistory: [{ result: { outputPath: "/remembered/current" } }],
