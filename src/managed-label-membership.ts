@@ -24,10 +24,12 @@ import {
 /** Scan every directory entry, including non-labels, so symlinks cannot hide in a skipped branch. */
 export async function scanManagedMembership(
   root: ManagedDirectoryIdentity,
+  additionalEntries?: ReadonlySet<string>,
 ): Promise<Map<string, ManagedImage>> {
   await verifyManagedDirectory(root)
   const labels = new Map<string, ManagedImage>()
   const pending = [{ path: root.path, relativePath: "", depth: 0 }]
+  const missingEntries = new Set(additionalEntries)
   let entries = 0
   let totalBytes = 0
   while (pending.length > 0) {
@@ -43,6 +45,7 @@ export async function scanManagedMembership(
       const path = join(directory.path, entry.name)
       const relativePath =
         directory.relativePath === "" ? entry.name : `${directory.relativePath}/${entry.name}`
+      missingEntries.delete(relativePath)
       const metadata = await lstat(path)
       requireManaged(!metadata.isSymbolicLink(), `symbolic link: ${path}`)
       if (metadata.isDirectory()) {
@@ -60,6 +63,11 @@ export async function scanManagedMembership(
       }
     }
   }
+  if (additionalEntries !== undefined)
+    requireManaged(
+      entries + missingEntries.size <= maximumLabelFolderEntries,
+      "restored tree exceeds entry limit",
+    )
   await verifyManagedDirectory(root)
   return labels
 }

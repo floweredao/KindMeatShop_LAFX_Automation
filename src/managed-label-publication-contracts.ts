@@ -23,6 +23,7 @@ export type ManagedLabelStep = {
     | "persist-postimage"
     | "seal-manifest"
     | "journal"
+    | "create-restore-directory"
     | "stage-replacement"
     | "replace-live"
     | "verify-applied"

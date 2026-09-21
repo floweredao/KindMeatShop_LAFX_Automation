@@ -28,6 +28,7 @@ import {
   type RecoverManagedLabelPublicationInput,
 } from "./managed-label-publication-contracts.ts"
 import { verifyImages, verifyTemps } from "./managed-label-publication-images.ts"
+import { createRestoreParents } from "./managed-label-restore-paths.ts"
 import { pathsOverlap } from "./patched-label-path-safety.ts"
 
 export async function recoverManagedLabelPublication(
@@ -116,6 +117,8 @@ export async function executeManagedPublication(
     const temporaryPath = managedTempPath(manifest, index, direction)
     const event = `${direction === "before" ? "rollback" : "apply"}-${index}`
     await journal(event)
+    if (direction === "after" && label.before === null)
+      await createRestoreParents(manifest.activeRoot, label.relativePath, input.beforeStep)
     if (image === null) {
       // An explicit restore addition rolls back to absence, never to an invented preimage.
       await input.beforeStep?.({ step: "replace-live", path })

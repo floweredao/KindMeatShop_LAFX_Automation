@@ -30,7 +30,8 @@ export async function verifyTemps(
 ): Promise<void> {
   for (const [index, label] of manifest.labels.entries()) {
     if (label.after === null) continue
-    await managedDirectory(dirname(join(manifest.activeRoot.path, label.relativePath)))
+    const parent = dirname(join(manifest.activeRoot.path, label.relativePath))
+    if (label.before !== null || (await managedExists(parent))) await managedDirectory(parent)
     for (const direction of ["before", "after"] as const) {
       const path = managedTempPath(manifest, index, direction)
       if (await managedExists(path)) {

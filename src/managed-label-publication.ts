@@ -28,6 +28,7 @@ import {
 } from "./managed-label-publication-contracts.ts"
 import { verifyImages } from "./managed-label-publication-images.ts"
 import { executeManagedPublication } from "./managed-label-publication-recovery.ts"
+import { verifyRestoreParents } from "./managed-label-restore-paths.ts"
 import { pathsOverlap } from "./patched-label-path-safety.ts"
 
 export type {
@@ -117,6 +118,11 @@ export async function prepareManagedLabelPublication(
       })
       validateManagedManifest(provisional)
       await verifyManagedMembership(provisional, "before")
+      if (additions.length > 0)
+        await verifyRestoreParents(
+          activeRoot,
+          additions.map((entry) => entry.relativePath),
+        )
       await mkdir(operationPath, { mode: 0o700 })
       await syncManagedDirectory(operationDirectory.path)
       const manifest: ManagedManifest = {

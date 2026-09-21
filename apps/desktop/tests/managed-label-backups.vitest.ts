@@ -1,8 +1,8 @@
 // @vitest-environment node
 
 import { randomUUID } from "node:crypto"
-import { mkdir, readFile, realpath, rename, unlink, writeFile } from "node:fs/promises"
-import { join } from "node:path"
+import { mkdir, readFile, realpath, rename, rm, unlink, writeFile } from "node:fs/promises"
+import { dirname, join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { Temporal } from "@js-temporal/polyfill"
 import { expect, test } from "vitest"
@@ -319,6 +319,47 @@ test("backups remain discoverable when the active root is lost without recreatin
     await fixture.cleanup()
   }
 })
+
+test.each(["label", "folder"] as const)(
+  "restores a deleted label subfolder in %s scope and remains usable after reopening",
+  async (kind) => {
+    // Given
+    const fixture = await managedFixture()
+    try {
+      await fixture.handlers.runValidation(fixture.individual())
+      const store = await fixture.openStore()
+      const expected = await readFile(join(store.templateRoot, domesticPath))
+      const neighbor = await readFile(join(store.activeRoot, importedPath))
+      await rm(dirname(join(store.activeRoot, domesticPath)), { recursive: true })
+      const listing = await fixture.handlers.listLabelBackups()
+      if (listing.kind !== "ready") throw new Error(JSON.stringify(listing))
+      const backup = listing.backups.find((item) => item.reason === "validation")
+      if (backup === undefined) throw new Error("Missing backup")
+
+      // When
+      const result = await fixture.handlers.restoreLabelBackup({
+        backupId: backup.backupId,
+        expectedAuthorityRevision: listing.authorityRevision,
+        scope: kind === "label" ? { kind, relativePath: domesticPath } : { kind },
+      })
+      await fixture.reopen()
+
+      // Then
+      expect(result, JSON.stringify(result)).toMatchObject({ kind: "restored" })
+      const reopened = await fixture.openStore()
+      expect(await readFile(join(reopened.activeRoot, domesticPath))).toEqual(expected)
+      expect(await readFile(join(reopened.activeRoot, importedPath))).toEqual(neighbor)
+      expect(
+        fixture
+          .ledger()
+          .getManagedOperations(fixture.workspaceId)
+          .every((op) => op.resolved),
+      ).toBe(true)
+    } finally {
+      await fixture.cleanup()
+    }
+  },
+)
 
 test("legacy migration preserves latest working bytes and scoped DB history", async () => {
   // Given
