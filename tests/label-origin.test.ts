@@ -73,8 +73,14 @@ test("scanner preserves species precedence and printed domestic origin blocks im
       const matching = matchLabelsToInventory([label], inventory.rows, bindings, "a")
       if (!matching.ok) throw new Error(JSON.stringify(matching.error))
       expect(matching.matches).toEqual([])
-      expect(matching.fallbackLabels).toEqual([])
-      expect(matching.mappingRequired[0]?.candidates).toEqual([])
+      if (bindings.length === 0) {
+        expect(matching.mappingRequired).toEqual([])
+        expect(matching.fallbackLabels).toHaveLength(1)
+      } else {
+        expect(matching.fallbackLabels).toEqual([])
+        expect(matching.mappingRequired[0]?.reason).toBe("binding_unavailable")
+        expect(matching.mappingRequired[0]?.candidates).toEqual([])
+      }
     }
   } finally {
     await rm(root, { recursive: true })

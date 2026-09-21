@@ -105,9 +105,8 @@ test("printed pig content overrides a cattle folder but never enables an importe
   expect(result.ok).toBe(true)
   if (!result.ok) throw new Error(JSON.stringify(result.error))
   expect(result.matches).toEqual([])
-  expect(result.mappingRequired).toHaveLength(1)
-  expect(result.mappingRequired[0]?.reason).toBe("no_exact_match")
-  expect(result.fallbackLabels).toEqual([])
+  expect(result.mappingRequired).toEqual([])
+  expect(result.fallbackLabels).toHaveLength(1)
 })
 
 test("domestic lot species identifies an otherwise unmarked label", async () => {

@@ -160,6 +160,7 @@ export async function runValidationSession(
     selected.labels,
     [],
     dependencies.mappingBindings,
+    dependencies.workspaceId ?? dependencies.matchingWorkspaceId,
   )
   if (!noInventoryMatching.ok) {
     return { ok: false, error: { cause: noInventoryMatching.error, kind: "label_matching_failed" } }

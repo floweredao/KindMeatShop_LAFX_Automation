@@ -81,10 +81,25 @@ export function matchLabelsToInventory(
       }
     }
     const selection = selectInventoryCandidate(label, species, inventoryRows, bindings, workspaceId)
-    if (selection.kind === "mapping_required") {
-      mappingRequired.push(selection.mapping)
-      if (selection.mapping.reason === "no_exact_match") unmatchedLabels.push(label)
-      continue
+    switch (selection.kind) {
+      case "mapping_required":
+        mappingRequired.push(selection.mapping)
+        continue
+      case "no_candidate":
+        unmatchedLabels.push(label)
+        fallbackLabels.push({
+          label,
+          partName: label.partName,
+          reason: "no_candidate",
+          relativePath: label.relativePath,
+        })
+        continue
+      case "selected":
+        break
+      default: {
+        const unreachable: never = selection
+        return unreachable
+      }
     }
     const registered = selection.inventories.filter((row) => row.historyNumber !== null)
     for (const selected of selection.inventories) {

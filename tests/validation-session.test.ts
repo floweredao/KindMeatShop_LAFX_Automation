@@ -2,7 +2,6 @@ import { expect, test } from "bun:test"
 import { access, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { Temporal } from "@js-temporal/polyfill"
-import ExcelJS from "exceljs"
 import { locateLafxEditableFields } from "../src/lafx-editable-fields.ts"
 import {
   INDIVIDUAL_PATCHED_LABEL_DIRECTORY_NAME,
@@ -31,7 +30,7 @@ async function editableValues(path: string) {
   }
 }
 
-test("bulk_session_requires_registration_before_editing_matched_blank_and_cold_labels", async () => {
+test("bulk_session_verifies_matched_blank_unmatched_and_cold_labels", async () => {
   const fixture = await createSessionFixture(
     [
       ["수입 돼지고기", "수입삼겹살", "독일", "915047900063"],
@@ -53,7 +52,7 @@ test("bulk_session_requires_registration_before_editing_matched_blank_and_cold_l
       join(fixture.labelFolder, "냉장/냉장등심500g.lafx"),
       makeEditableLafxTestFixture("951089200145", "소비기한:제조일로부터 7일"),
     )
-    const originalHashes = await fixture.sourceHashes()
+    const sourceHashes = await fixture.sourceHashes()
     const input = {
       inventoryWorkbook: fixture.inventoryWorkbook,
       labelFolder: fixture.labelFolder,
@@ -61,43 +60,11 @@ test("bulk_session_requires_registration_before_editing_matched_blank_and_cold_l
       outputDirectory: fixture.outputDirectory,
       sessionId: "session-mixed",
     }
-    const blocked = await runValidationSession(input, { meatWatch: gateway })
-    expect(blocked).toMatchObject({
-      ok: false,
-      error: {
-        kind: "mapping_required",
-        mappings: [
-          {
-            relativePath: "냉장/냉장등심500g.lafx",
-            normalizedName: "냉장등심",
-            reason: "no_exact_match",
-          },
-          {
-            relativePath: "돼지고기/엑셀없는살500g.lafx",
-            normalizedName: "엑셀없는살",
-            reason: "no_exact_match",
-          },
-        ],
-      },
-    })
-    expect(lookups).toEqual([])
-    await expect(access(fixture.outputDirectory)).rejects.toMatchObject({ code: "ENOENT" })
-    expect(await fixture.sourceHashes()).toEqual(originalHashes)
-
-    // Register the two missing products explicitly; a registered blank row may use embedded history.
-    const workbook = new ExcelJS.Workbook()
-    await workbook.xlsx.readFile(fixture.inventoryWorkbook)
-    const sheet = workbook.getWorksheet("이력번호")
-    if (sheet === undefined) throw new Error("Expected the fixture inventory sheet")
-    sheet.addRow(["수입 소고기", "냉장등심", "호주", null])
-    sheet.addRow(["수입 돼지고기", "엑셀없는살", "칠레", null])
-    await workbook.xlsx.writeFile(fixture.inventoryWorkbook)
-    const sourceHashes = await fixture.sourceHashes()
     const result = await runValidationSession(input, { meatWatch: gateway })
 
     expect(result.ok).toBe(true)
     if (!result.ok || result.output === null || result.output.currentPath === null) {
-      throw new Error("Expected all registered labels to be published")
+      throw new Error("Expected all verified labels to be published")
     }
     expect(result.output.currentPath).toBe(
       join(fixture.outputDirectory, `${PATCHED_LABEL_DIRECTORY_NAME}_26.09.01`),
@@ -220,7 +187,7 @@ test("expired_history_is_red_and_the_label_is_excluded_from_output", async () =>
   }
 })
 
-test("actual_shop_beef_rib_alias_requires_registration_instead_of_automatic_xlsx_match", async () => {
+test("unmatched_beef_label_rejects_unregistered_embedded_history_instead_of_using_similar_xlsx_product", async () => {
   const fixture = await createSessionFixture(
     [["수입 소고기", "미국산 갈비살", "미국산", "803003009023"]],
     ["소고기/미국산소갈비살(미국산)500g.lafx"],
@@ -239,36 +206,18 @@ test("actual_shop_beef_rib_alias_requires_registration_instead_of_automatic_xlsx
       { meatWatch: gateway },
     )
 
-    expect(result).toEqual({
-      ok: false,
-      error: {
-        kind: "mapping_required",
-        mappings: [
-          {
-            relativePath: "소고기/미국산소갈비살(미국산)500g.lafx",
-            partName: "미국산소갈비살(미국산)",
-            normalizedName: "미국산소갈비살(미국산)",
-            species: "beef",
-            reason: "no_exact_match",
-            candidates: [
-              { category: "수입 소고기", productName: "미국산 갈비살", origin: "미국산" },
-            ],
-            candidateDetails: [
-              {
-                identity: {
-                  category: "수입 소고기",
-                  productName: "미국산 갈비살",
-                  origin: "미국산",
-                },
-                historyNumbers: ["803003009023"],
-                sourceRows: [2],
-              },
-            ],
-          },
-        ],
-      },
+    expect(result).toMatchObject({
+      ok: true,
+      modifiedFiles: [],
+      output: null,
+      failedFiles: [
+        {
+          relativePath: "소고기/미국산소갈비살(미국산)500g.lafx",
+          reason: "history_number_not_registered",
+        },
+      ],
     })
-    expect(lookups).toEqual([])
+    expect(lookups).toEqual(["951089200145"])
     await expect(access(fixture.outputDirectory)).rejects.toMatchObject({ code: "ENOENT" })
     expect(await fixture.sourceHashes()).toEqual(sourceHashes)
   } finally {
@@ -310,7 +259,7 @@ test("maximum_expiry_today_is_a_zero_day_warning_not_a_past_due_alert", async ()
   }
 })
 
-test("cold_only_session_without_xlsx_requires_registration_before_embedded_lookup", async () => {
+test("cold_only_session_without_xlsx_verifies_embedded_history_before_publication", async () => {
   const embeddedHistoryNumber = "130000000001"
   const fixture = await createSessionFixture([], ["냉장/꽃등심500g.lafx"], embeddedHistoryNumber)
   const sourceHashes = await fixture.sourceHashes()
@@ -329,25 +278,21 @@ test("cold_only_session_without_xlsx_requires_registration_before_embedded_looku
       { meatWatch: gateway },
     )
 
-    expect(result).toEqual({
-      ok: false,
-      error: {
-        kind: "mapping_required",
-        mappings: [
-          {
-            relativePath: "냉장/꽃등심500g.lafx",
-            partName: "꽃등심",
-            normalizedName: "꽃등심",
-            species: "pork",
-            reason: "no_exact_match",
-            candidates: [],
-            candidateDetails: [],
-          },
-        ],
-      },
+    expect(result.ok).toBe(true)
+    if (!result.ok || result.output?.currentPath == null) throw new Error(JSON.stringify(result))
+    expect(result.modifiedFiles).toEqual(["냉장/꽃등심500g.lafx"])
+    expect(result.failedFiles).toEqual([])
+    expect(result.historySources).toEqual([
+      { relativePath: "냉장/꽃등심500g.lafx", source: "embedded" },
+    ])
+    expect(lookups).toEqual([embeddedHistoryNumber])
+    expect(
+      await editableValues(join(result.output.currentPath, "냉장/꽃등심500g.lafx")),
+    ).toMatchObject({
+      historyNumber: `이력번호: ${embeddedHistoryNumber}`,
+      manufacturingDate: "2026.09.01",
+      practicalExpiry: "2027.03.01",
     })
-    expect(lookups).toEqual([])
-    await expect(access(fixture.outputDirectory)).rejects.toMatchObject({ code: "ENOENT" })
     expect(await fixture.sourceHashes()).toEqual(sourceHashes)
   } finally {
     await removeSessionFixture(fixture)
@@ -442,7 +387,7 @@ test("cold_label_uses_xlsx_before_embedded_history_when_exact_pork_row_exists", 
   }
 })
 
-test("cold_forequarter_without_xlsx_requires_registration_before_embedded_lookup", async () => {
+test("cold_forequarter_without_xlsx_verifies_embedded_history_before_publication", async () => {
   const embeddedHistoryNumber = "130000000001"
   const relativePath = "돼지고기/냉장/앞다리살500g.lafx"
   const fixture = await createSessionFixture([], [relativePath], embeddedHistoryNumber)
@@ -463,25 +408,17 @@ test("cold_forequarter_without_xlsx_requires_registration_before_embedded_lookup
       { meatWatch: gateway },
     )
 
-    expect(result).toEqual({
-      ok: false,
-      error: {
-        kind: "mapping_required",
-        mappings: [
-          {
-            relativePath,
-            partName: "앞다리살",
-            normalizedName: "앞다리살",
-            species: "pork",
-            reason: "no_exact_match",
-            candidates: [],
-            candidateDetails: [],
-          },
-        ],
-      },
+    expect(result.ok).toBe(true)
+    if (!result.ok || result.output?.currentPath == null) throw new Error(JSON.stringify(result))
+    expect(result.modifiedFiles).toEqual([relativePath])
+    expect(result.failedFiles).toEqual([])
+    expect(result.historySources).toEqual([{ relativePath, source: "embedded" }])
+    expect(lookups).toEqual([embeddedHistoryNumber])
+    expect(await editableValues(join(result.output.currentPath, relativePath))).toMatchObject({
+      historyNumber: `이력번호: ${embeddedHistoryNumber}`,
+      manufacturingDate: "2026.09.01",
+      practicalExpiry: "2027.03.01",
     })
-    expect(lookups).toEqual([])
-    await expect(access(fixture.outputDirectory)).rejects.toMatchObject({ code: "ENOENT" })
     expect(await fixture.sourceHashes()).toEqual(sourceHashes)
   } finally {
     await removeSessionFixture(fixture)

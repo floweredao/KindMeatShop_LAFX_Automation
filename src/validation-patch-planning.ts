@@ -62,10 +62,7 @@ export async function createValidationPatchPlan(
     return { ok: false, error: { kind: "source_changed", source: "labels" } }
   }
 
-  const failedFiles: ValidationFileFailure[] = embedded.invalidLabels.map((label) => ({
-    reason: "invalid_history_number",
-    relativePath: label.relativePath,
-  }))
+  const failedFiles: ValidationFileFailure[] = []
   const resolved: ResolvedLabelHistory[] = [
     ...input.matching.matches.map((match) => ({
       historyNumber: match.inventory.historyNumber,
@@ -81,6 +78,30 @@ export async function createValidationPatchPlan(
   ]
 
   const effective: ResolvedLabelHistory[] = []
+  for (const label of embedded.invalidLabels) {
+    const decision = input.effectiveHistories?.get(label.relativePath)
+    switch (decision?.kind) {
+      case "resolved": {
+        const historyNumber = parseHistoryNumber(decision.historyNumber)
+        if (historyNumber !== null) {
+          effective.push({ historyNumber, label, source: decision.source })
+        } else {
+          failedFiles.push({ reason: "invalid_history_number", relativePath: label.relativePath })
+        }
+        break
+      }
+      case "blocked":
+        failedFiles.push({ reason: decision.reason, relativePath: label.relativePath })
+        break
+      case undefined:
+        failedFiles.push({ reason: "invalid_history_number", relativePath: label.relativePath })
+        break
+      default: {
+        const unreachable: never = decision
+        return unreachable
+      }
+    }
+  }
   for (const item of resolved) {
     const decision = input.effectiveHistories?.get(item.label.relativePath)
     if (decision === undefined) {

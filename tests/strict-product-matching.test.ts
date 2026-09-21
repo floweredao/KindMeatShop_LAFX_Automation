@@ -65,7 +65,8 @@ describe("strict product resolution", () => {
       if (!allowed.ok || !denied.ok) throw new Error("Workbook fixture failed")
       expect(allowed.matching.matches).toHaveLength(1)
       expect(denied.matching.matches).toEqual([])
-      expect(denied.matching.mappingRequired).toHaveLength(1)
+      expect(denied.matching.mappingRequired).toEqual([])
+      expect(denied.matching.fallbackLabels).toHaveLength(1)
     } finally {
       await removeSessionFixture(fixture)
     }
@@ -85,7 +86,7 @@ describe("strict product resolution", () => {
     expect(matched([label("수입삼겹살(프리미엄)500g.lafx")]).matches).toEqual([])
     expect(matched([label("수입삼겹살500gold.lafx")]).matches).toEqual([])
   })
-  test("unmatched labels get every compatible searchable product and no embedded fallback", () => {
+  test("unmatched labels use history fallback without selecting a similar product", () => {
     const item = label("꽃삼겹살500g.lafx", "돼지고기/꽃삼겹살500g.lafx")
     const result = matched(
       [item],
@@ -96,16 +97,15 @@ describe("strict product resolution", () => {
       ]),
     )
     expect(result.matches).toEqual([])
-    expect(result.fallbackLabels).toEqual([])
-    expect(result.mappingRequired[0]).toMatchObject({
-      reason: "no_exact_match",
-      normalizedName: "꽃삼겹살",
-      relativePath: item.relativePath,
-    })
-    expect(result.mappingRequired[0]?.candidates.map((candidate) => candidate.productName)).toEqual(
-      ["수입 삼겹살", "항정살"],
-    )
-    expect(result.mappingRequired[0]?.candidateDetails[0]?.historyNumbers).toEqual([pork[3]])
+    expect(result.mappingRequired).toEqual([])
+    expect(result.fallbackLabels).toEqual([
+      {
+        label: item,
+        partName: item.partName,
+        reason: "no_candidate",
+        relativePath: item.relativePath,
+      },
+    ])
   })
   test("no alias strips imported prefix or product distinctions", () => {
     for (const fileName of [
@@ -115,8 +115,8 @@ describe("strict product resolution", () => {
     ]) {
       const result = matched([label(fileName)])
       expect(result.matches).toEqual([])
-      expect(result.mappingRequired).toHaveLength(1)
-      expect(result.fallbackLabels).toEqual([])
+      expect(result.mappingRequired).toEqual([])
+      expect(result.fallbackLabels).toHaveLength(1)
     }
   })
   test("explicit product links are workspace and relative-label scoped and history independent", () => {
@@ -138,7 +138,8 @@ describe("strict product resolution", () => {
       label: { partName: item.partName, species: "unknown" as const },
       target: link(item).target,
     }
-    expect(matched([item], rows([pork]), [legacy]).mappingRequired).toHaveLength(1)
+    expect(matched([item], rows([pork]), [legacy]).matches).toEqual([])
+    expect(matched([item], rows([pork]), [legacy]).fallbackLabels).toHaveLength(1)
   })
   test("known origin, domestic status and species cannot be bypassed by a manual link", () => {
     for (const item of [
@@ -152,7 +153,8 @@ describe("strict product resolution", () => {
     }
     const domesticBeef = label("한우사태400g.lafx")
     const imported = rows([["수입 소고기", "사태", "호주", "801085300203"]])
-    expect(matched([domesticBeef], imported).mappingRequired[0]?.candidates).toEqual([])
+    expect(matched([domesticBeef], imported).matches).toEqual([])
+    expect(matched([domesticBeef], imported).fallbackLabels).toHaveLength(1)
   })
   test("stale explicit target never silently switches to a lone exact candidate", () => {
     const item = label("수입삼겹살500g.lafx")

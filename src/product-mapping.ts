@@ -40,6 +40,7 @@ export type MappingRequired = {
 
 export type InventoryCandidateSelection =
   | { readonly inventories: readonly InventoryRow[]; readonly kind: "selected" }
+  | { readonly kind: "no_candidate" }
   | { readonly kind: "mapping_required"; readonly mapping: MappingRequired }
 
 export function productMappingLabelKey(binding: ProductMappingBinding["label"]): string {
@@ -125,6 +126,7 @@ export function selectInventoryCandidate(
         : []
       : exact
   const groups = productGroups(selected)
+  if (explicit.length === 0 && exact.length === 0) return { kind: "no_candidate" }
   if (groups.length === 1) {
     const distinctHistories = new Map<string | null, InventoryRow>()
     for (const row of groups[0] ?? []) {
@@ -157,12 +159,7 @@ export function selectInventoryCandidate(
             ],
       ),
       normalizedName,
-      reason:
-        explicit.length > 0
-          ? "binding_unavailable"
-          : exact.length === 0
-            ? "no_exact_match"
-            : "multiple_products",
+      reason: explicit.length > 0 ? "binding_unavailable" : "multiple_products",
       partName: label.partName,
       relativePath: label.relativePath,
       species: species === "conflict" ? "unknown" : species,
