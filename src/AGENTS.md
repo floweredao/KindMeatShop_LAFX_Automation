@@ -17,12 +17,13 @@ LAFX editing, source revalidation, and transactional publication. No Electron or
 | LAFX structure and edits | `lafx-binary.ts`, `lafx-inspection.ts`, `lafx-editable-fields.ts`, `lafx-copy-editor.ts` |
 | Post-edit verification | `lafx-byte-audit.ts`, `patched-label-preparation.ts` |
 | Safe publication | `patched-label-output.ts`, `patched-label-path-safety.ts`, `patched-label-swap.ts`, `patched-label-recovery.ts` |
+| Same-folder replacement | `managed-label-publication.ts`, `managed-label-journal.ts` |
 | Public surface | `index.ts` |
 
 ## PIPELINE
 
 `scanLabelFolder` → `selectValidationLabels` → read/hash workbook → match every label XLSX-first
-→ resolve embedded fallback and exact `냉장` policy → lookup routed unique history numbers → classify expiry
+→ resolve verified embedded/DB fallback and printed shelf life → lookup routed unique history numbers → classify expiry
 → build patches → re-hash workbook and rescan labels → prepare/audit copies → publish.
 
 `runValidationSession` is the orchestration boundary. Keep parsing, policy, binary editing,
@@ -52,7 +53,9 @@ with lower-level details.
 - Do not bypass `canonicalizePotentialPath` or overlap checks with lexical path comparisons.
 - Do not turn recovery artifacts into automatic cleanup. Their presence reports
   `recovery_failed` with the preserved path.
-- Do not write directly to the current output directory. Preparation, temporary write,
-  rename swap, archive, and rollback are one protocol.
+- Do not truncate or unlink-first a live label. Managed overwrite requires a sealed before/after
+  manifest, durable preimages, target-volume staging, and a DB-decided commit or rollback.
+  Preserve unselected files and any unknown third-state bytes. Keep real development sources
+  and internal template baselines immutable; legacy separate-output publication stays isolated.
 - Do not move MeatWatch response tolerance beyond the formats pinned in
   `docs/MEATWATCH_API.md`.
