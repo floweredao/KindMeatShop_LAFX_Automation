@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite"
+import { createManagedAuthorityStore } from "./managed-label-authority.ts"
 import { insertAdoption } from "./provenance-ledger-adoptions.ts"
 import {
   AdoptionSettlementSchema,
@@ -86,6 +87,7 @@ export function createProvenanceStore(database: DatabaseSync, now: () => string)
   }
 
   return {
+    ...createManagedAuthorityStore(database, now),
     beginRun: (input: unknown): LedgerRun => {
       const run = RunInputSchema.parse(input)
       database
@@ -299,8 +301,9 @@ export function createProvenanceStore(database: DatabaseSync, now: () => string)
     getWorkspace: (workspaceId: string) => readWorkspace(database, workspaceId),
     getWorkspaceForOriginalRoot: (originalRoot: string): LedgerWorkspace | null => {
       const rows = database
-        .prepare("SELECT id FROM workspaces WHERE original_root = ?")
-        .all(originalRoot)
+        .prepare(`SELECT id FROM workspaces WHERE original_root = ?
+          OR id IN (SELECT workspace_id FROM managed_label_roots WHERE active_root = ?)`)
+        .all(originalRoot, originalRoot)
       if (rows.length > 1) throw new LedgerError("Multiple workspaces claim one original root")
       return rows[0] === undefined
         ? null

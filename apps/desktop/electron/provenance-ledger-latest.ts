@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite"
 import { z } from "zod"
+import { ManagedHistorySchema } from "./managed-label-authority-schemas.ts"
 import type { LedgerAdoption, LedgerHistoryCandidate } from "./provenance-ledger-contracts.ts"
 import { readAdoption } from "./provenance-ledger-rows.ts"
 
@@ -15,6 +16,30 @@ export function readLatestPublishedHistory(
   workspaceId: string,
   labelKey: string,
 ): LedgerHistoryCandidate | null {
+  const epoch = database
+    .prepare(`SELECT latest_json, runs.rowid AS cutoff
+    FROM managed_label_authority JOIN runs ON runs.id = managed_label_authority.run_id
+    WHERE managed_label_authority.workspace_id = ? AND label_key = ?`)
+    .get(workspaceId, labelKey)
+  if (epoch !== undefined) {
+    const parsed = z.object({ latest_json: z.string(), cutoff: z.number() }).parse(epoch)
+    const newer = database
+      .prepare(`SELECT observations.history_number,
+      observations.product_mapping_key, observations.structural_fingerprint
+      FROM observations JOIN runs ON runs.id = observations.run_id
+      WHERE runs.workspace_id = ? AND runs.status = 'committed' AND runs.rowid > ?
+      AND observations.label_key = ? AND observations.role = 'output_actual'
+      ORDER BY runs.rowid DESC LIMIT 1`)
+      .get(workspaceId, parsed.cutoff, labelKey)
+    if (newer === undefined)
+      return ManagedHistorySchema.nullable().parse(JSON.parse(parsed.latest_json))
+    const history = HistoryRowSchema.parse(newer)
+    return {
+      historyNumber: history.history_number,
+      productMappingKey: history.product_mapping_key,
+      structuralFingerprint: history.structural_fingerprint,
+    }
+  }
   const row = database
     .prepare(`
     SELECT observations.history_number, observations.product_mapping_key, observations.structural_fingerprint

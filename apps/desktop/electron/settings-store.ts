@@ -32,12 +32,21 @@ export const emptyDesktopSettings: DesktopSettings = {
   outputDirectory: "",
 }
 
-export async function readDesktopSettings(settingsPath: string): Promise<DesktopSettings> {
+export async function readDesktopSettings(
+  settingsPath: string,
+  mode?: "readonly",
+): Promise<DesktopSettings> {
   return withSettingsTransaction(settingsPath, async () => {
-    await restoreSettingsBackup(settingsPath)
-    const source = await readRegularFileWithinLimit(settingsPath, maximumSettingsFileBytes)
+    if (mode !== "readonly") await restoreSettingsBackup(settingsPath)
+    const sourcePath =
+      mode === "readonly" &&
+      !(await pathExists(settingsPath)) &&
+      (await pathExists(`${settingsPath}.bak`))
+        ? `${settingsPath}.bak`
+        : settingsPath
+    const source = await readRegularFileWithinLimit(sourcePath, maximumSettingsFileBytes)
     if (!source.ok) {
-      if (source.reason === "unreadable" && !(await pathExists(settingsPath))) {
+      if (source.reason === "unreadable" && !(await pathExists(sourcePath))) {
         return emptyDesktopSettings
       }
       throw new Error("Stored desktop settings are not a bounded regular file")
@@ -47,7 +56,7 @@ export async function readDesktopSettings(settingsPath: string): Promise<Desktop
     if (!parsed.success) {
       throw new Error("Stored desktop settings do not match the required schema")
     }
-    await removeStaleSettingsBackup(settingsPath)
+    if (mode !== "readonly") await removeStaleSettingsBackup(settingsPath)
     return parsed.data
   })
 }

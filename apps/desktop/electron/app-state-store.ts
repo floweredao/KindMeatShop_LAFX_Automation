@@ -59,6 +59,31 @@ const ProductLinkRequestSchema = z.strictObject({
   workspaceId: WorkspaceIdSchema,
 })
 const ProductLinkSchema = ProductLinkRequestSchema.extend({ linkedAt: z.iso.datetime() })
+export const ManagedAppStateScopeSchema = z.strictObject({
+  workspaceId: WorkspaceIdSchema,
+  relativePaths: z.array(RelativeLabelPathSchema),
+  exclusions: z.array(ExclusionSchema),
+  productLinks: z.array(ProductLinkSchema),
+})
+export type ManagedAppStateScope = z.infer<typeof ManagedAppStateScopeSchema>
+
+export function managedAppStateScope(
+  state: PersistedAppState,
+  workspaceId: string,
+  relativePaths: readonly string[],
+): ManagedAppStateScope {
+  const paths = new Set(relativePaths)
+  return {
+    workspaceId,
+    relativePaths: [...relativePaths],
+    exclusions: state.exclusions.filter(
+      (item) => item.workspaceId === workspaceId && paths.has(item.relativePath),
+    ),
+    productLinks: state.productLinks.filter(
+      (item) => item.workspaceId === workspaceId && paths.has(item.label.relativePath),
+    ),
+  }
+}
 const KnownWorkspaceSchema = z.strictObject({
   labelFolder: PathSchema,
   lastSeenAt: z.iso.datetime(),
@@ -158,11 +183,12 @@ export type PersistedAppState = {
   readonly workspaces: readonly DesktopKnownWorkspace[]
 }
 export type AppStateStore = {
+  readonly restoreManagedScope: (input: unknown) => Promise<PersistedAppState>
   readonly appendCompletion: (entry: unknown) => Promise<PersistedAppState>
   readonly clearCompletionHistory: () => Promise<PersistedAppState>
   readonly listExclusions: (workspaceId: string) => Promise<readonly DesktopExclusionEntry[]>
   readonly listProductLinks: (workspaceId: string) => Promise<readonly DesktopProductLink[]>
-  readonly read: () => Promise<PersistedAppState>
+  readonly read: (mode?: "readonly") => Promise<PersistedAppState>
   readonly recordWorkspace: (workspace: {
     readonly labelFolder: string
     readonly workspaceId: string
@@ -196,7 +222,7 @@ const emptyState: PersistedAppState = {
 }
 
 export function createAppStateStore(statePath: string): AppStateStore {
-  const read = () => withTransaction(statePath, () => readState(statePath))
+  const read = (mode?: "readonly") => withTransaction(statePath, () => readState(statePath, mode))
   const update = (change: (state: PersistedAppState) => PersistedAppState) =>
     withTransaction(statePath, async () => {
       const next = change(await readState(statePath))
@@ -204,6 +230,34 @@ export function createAppStateStore(statePath: string): AppStateStore {
       return next
     })
   return {
+    restoreManagedScope: async (input) => {
+      const scope = ManagedAppStateScopeSchema.parse(input)
+      const paths = new Set(scope.relativePaths)
+      if (
+        scope.exclusions.some(
+          (item) => item.workspaceId !== scope.workspaceId || !paths.has(item.relativePath),
+        ) ||
+        scope.productLinks.some(
+          (item) => item.workspaceId !== scope.workspaceId || !paths.has(item.label.relativePath),
+        )
+      )
+        throw new TypeError("Application state is outside the restore scope")
+      return update((state) => ({
+        ...state,
+        exclusions: [
+          ...state.exclusions.filter(
+            (item) => item.workspaceId !== scope.workspaceId || !paths.has(item.relativePath),
+          ),
+          ...scope.exclusions,
+        ],
+        productLinks: [
+          ...state.productLinks.filter(
+            (item) => item.workspaceId !== scope.workspaceId || !paths.has(item.label.relativePath),
+          ),
+          ...scope.productLinks,
+        ],
+      }))
+    },
     appendCompletion: async (entry) => {
       const parsed = CompletionSchema.parse(entry) as PersistedCompletion
       return update((state) => ({
@@ -337,11 +391,15 @@ function pathKey(value: string): string {
   return process.platform === "win32" ? normalized.toLocaleLowerCase("en-US") : normalized
 }
 
-async function readState(statePath: string): Promise<PersistedAppState> {
-  await restoreBackup(statePath)
-  const source = await readRegularFileWithinLimit(statePath, maximumStateFileBytes)
+async function readState(statePath: string, mode?: "readonly"): Promise<PersistedAppState> {
+  if (mode !== "readonly") await restoreBackup(statePath)
+  const sourcePath =
+    mode === "readonly" && !(await exists(statePath)) && (await exists(`${statePath}.bak`))
+      ? `${statePath}.bak`
+      : statePath
+  const source = await readRegularFileWithinLimit(sourcePath, maximumStateFileBytes)
   if (!source.ok) {
-    if (source.reason === "unreadable" && !(await exists(statePath))) return emptyState
+    if (source.reason === "unreadable" && !(await exists(sourcePath))) return emptyState
     throw new Error("Stored app state is not a bounded regular file")
   }
   return AppStateSchema.parse(JSON.parse(source.bytes.toString("utf8"))) as PersistedAppState

@@ -104,9 +104,37 @@ const provenanceMigrations = [
     ],
     version: 3,
   },
+  {
+    statements: [
+      `CREATE TABLE managed_label_roots (
+        workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id),
+        active_root TEXT NOT NULL UNIQUE
+      ) STRICT`,
+      `CREATE TABLE managed_label_authority (
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+        label_key TEXT NOT NULL,
+        run_id TEXT NOT NULL REFERENCES runs(id),
+        latest_json TEXT NOT NULL,
+        PRIMARY KEY (workspace_id, label_key)
+      ) STRICT`,
+      `CREATE TABLE managed_label_operations (
+        operation_id TEXT PRIMARY KEY REFERENCES runs(id),
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+        receipt_json TEXT NOT NULL,
+        metadata_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        resolved INTEGER NOT NULL CHECK (resolved IN (0, 1)),
+        retired INTEGER NOT NULL DEFAULT 0 CHECK (retired IN (0, 1))
+      ) STRICT`,
+    ],
+    version: 4,
+  },
 ] as const
 
 const requiredTables = [
+  "managed_label_roots",
+  "managed_label_authority",
+  "managed_label_operations",
   "history_adoptions",
   "observations",
   "previous_backup_recovery",

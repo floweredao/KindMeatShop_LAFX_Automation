@@ -1,6 +1,7 @@
 import { z } from "zod"
+import type { ManagedAuthoritySnapshot, ManagedOperation } from "./managed-label-authority.ts"
 
-export const provenanceSchemaVersion = 3
+export const provenanceSchemaVersion = 4
 export const publicationPhaseRanks = {
   prepared: 1,
   published: 2,
@@ -215,6 +216,16 @@ export type LedgerRecoveryReason =
 export type LedgerBackupGeneration = "current" | "previous"
 
 export type ProvenanceLedger = {
+  readonly recordManagedOperation: (input: unknown) => void
+  readonly getManagedOperations: (workspaceId: string) => readonly ManagedOperation[]
+  readonly resolveManagedOperation: (operationId: string) => void
+  readonly retireManagedOperation: (operationId: string) => void
+  readonly captureLabelAuthority: (
+    workspaceId: string,
+    relativePaths: readonly string[],
+  ) => ManagedAuthoritySnapshot
+  readonly restoreLabelAuthority: (input: unknown) => void
+  readonly enrollManagedWorkspace: (input: unknown) => void
   readonly adoptHistory: (input: unknown) => LedgerAdoption
   readonly beginRun: (input: unknown) => LedgerRun
   readonly close: () => void
