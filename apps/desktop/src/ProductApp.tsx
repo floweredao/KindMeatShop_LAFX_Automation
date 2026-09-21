@@ -6,6 +6,7 @@ import type {
   DesktopSettings,
   DesktopSnapshot,
   DesktopSourceConnection,
+  DesktopTraceReadiness,
 } from "../electron/contracts.ts"
 import { AppShell, type AppView } from "./components/AppShell.tsx"
 import { InlineAlert } from "./components/Feedback.tsx"
@@ -33,7 +34,7 @@ type SettingsUiState = {
     readonly message: string
     readonly tone: "error" | "success"
   } | null
-  readonly snapshot: DesktopSnapshot
+  readonly snapshot: Omit<DesktopSnapshot, "connection" | "traceReadiness">
 }
 
 export function ProductApp({ scenario }: ProductAppProps) {
@@ -57,7 +58,19 @@ export function ProductApp({ scenario }: ProductAppProps) {
     settingsFeedback: null,
     snapshot: browserSnapshot,
   })
-  const { draftSettings, saving, settingsFeedback, snapshot } = settingsUi
+  const { draftSettings, saving, settingsFeedback } = settingsUi
+  // Main-process snapshots contain data, not the renderer's live API check results.
+  const [readiness, setReadiness] = useState<{
+    readonly connection: DesktopConnection
+    readonly traceReadiness: DesktopTraceReadiness
+  }>({
+    connection: browserSnapshot.connection,
+    traceReadiness: {
+      meatwatchImport: { kind: "unchecked" },
+      mtraceDomestic: { kind: "unchecked" },
+    },
+  })
+  const snapshot: DesktopSnapshot = { ...settingsUi.snapshot, ...readiness }
   const api =
     window.kindMeatDesktop ?? (scenario === "notices" ? noticeScenarioApi : browserDesktopApi)
   const {
@@ -120,17 +133,13 @@ export function ProductApp({ scenario }: ProductAppProps) {
       const requestId = connectionRequestIdRef.current + 1
       connectionRequestIdRef.current = requestId
       connectionCheckingRef.current = true
-      setSettingsUi((current) => ({
-        ...current,
-        snapshot: {
-          ...current.snapshot,
-          connection: { kind: "checking" },
-          traceReadiness: {
-            meatwatchImport: { kind: "unchecked" },
-            mtraceDomestic: { kind: "checking", source: "mtrace_domestic" },
-          },
+      setReadiness({
+        connection: { kind: "checking" },
+        traceReadiness: {
+          meatwatchImport: { kind: "checking", source: "meatwatch_import" },
+          mtraceDomestic: { kind: "checking", source: "mtrace_domestic" },
         },
-      }))
+      })
       try {
         const meatWatchCheck = async (): Promise<{
           readonly connection: DesktopConnection
@@ -193,20 +202,32 @@ export function ProductApp({ scenario }: ProductAppProps) {
             return { kind: "unavailable", reason: "network_failure", source: "mtrace_domestic" }
           }
         }
-        const [meatWatch, mtraceDomestic] = await Promise.all([meatWatchCheck(), mtraceCheck()])
-        if (connectionRequestIdRef.current === requestId) {
-          setSettingsUi((current) => ({
-            ...current,
-            snapshot: {
-              ...current.snapshot,
+        await Promise.all([
+          meatWatchCheck().then((meatWatch) => {
+            if (connectionRequestIdRef.current !== requestId) return
+            // The refresh control follows MeatWatch's checking state. Once it is
+            // available, a new check may supersede a still-pending Mtrace request.
+            connectionCheckingRef.current = false
+            setReadiness((current) => ({
+              ...current,
               connection: meatWatch.connection,
               traceReadiness: {
+                ...current.traceReadiness,
                 meatwatchImport: meatWatch.source,
+              },
+            }))
+          }),
+          mtraceCheck().then((mtraceDomestic) => {
+            if (connectionRequestIdRef.current !== requestId) return
+            setReadiness((current) => ({
+              ...current,
+              traceReadiness: {
+                ...current.traceReadiness,
                 mtraceDomestic,
               },
-            },
-          }))
-        }
+            }))
+          }),
+        ])
       } catch {
         if (connectionRequestIdRef.current === requestId) {
           setSettingsUi((current) => ({
@@ -217,23 +238,22 @@ export function ProductApp({ scenario }: ProductAppProps) {
                   tone: "error",
                 }
               : current.settingsFeedback,
-            snapshot: {
-              ...current.snapshot,
-              connection: { kind: "blocked", reason: "network_failure" },
-              traceReadiness: {
-                meatwatchImport: {
-                  kind: "unavailable",
-                  reason: "network_failure",
-                  source: "meatwatch_import",
-                },
-                mtraceDomestic: {
-                  kind: "unavailable",
-                  reason: "network_failure",
-                  source: "mtrace_domestic",
-                },
+          }))
+          setReadiness({
+            connection: { kind: "blocked", reason: "network_failure" },
+            traceReadiness: {
+              meatwatchImport: {
+                kind: "unavailable",
+                reason: "network_failure",
+                source: "meatwatch_import",
+              },
+              mtraceDomestic: {
+                kind: "unavailable",
+                reason: "network_failure",
+                source: "mtrace_domestic",
               },
             },
-          }))
+          })
         }
       } finally {
         if (connectionRequestIdRef.current === requestId) {
