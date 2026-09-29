@@ -1,258 +1,264 @@
-# KindMeat Label Safety Desktop Design — "Label Print Workbench" (v2)
+# KindMeat Label Safety Desktop Design — "Cold Counter" (v3)
 
-This contract replaces the v1 "calm safety console" (left rail, white cards). v2 is a full
-redesign of the renderer: new tokens, a top command bar shell, a two-column validation workbench,
-an indexed settings page, and restyled dialogs. Product behavior, copy semantics, safety rules and
-the preload boundary are unchanged.
+This contract replaces v2 "Label Print Workbench". The owner rejected v2: its cream paper ground,
+burnt-orange spot color, uppercase English mono kickers ("LABEL SAFETY · FOLDER", "RUN TICKET") and
+dashed ticket perforation read as generic AI output. They also didn't look like a butcher shop's label tool.
+
+v3 takes its material from the shop and from the thing the program edits. The counter is stainless
+and the cold room is cool light. The labels are white direct-thermal stock with black print, and the
+only warm color is the meat and the shop's own mark. Product behavior, copy semantics, safety rules
+and the preload boundary are unchanged.
 
 ## 0. Research log
 
-### StyleGallery (local package `$(npm root -g)/stylegallery`, queried through `stylegallery` and `stylegallery-material`)
+Research ran as a mass-ulw workflow (`kms-redesign-v3-research`, six parallel lanes). Its reports are
+kept under `.omo/evidence/redesign-v3/research/`. The Appllama MCP was not connected in this session,
+so real-product references came from the web. The appllama-app-design method still governs the
+work: study real references first, lock one accent, one grey family and one shape scale, run the
+anti-slop count, and design full state cycles.
 
-- `stylegallery-material search "desktop app shell sidebar workbench"` → `patterns/viewport-shell/scroll-body-shell.md`,
-  `fixed-sidenav-shell.md`, `patterns/split-sidebar/sidebar.md`.
-- `search "operational dashboard console"` → `recipes/dashboard.md`, `patterns/viewport-shell/panel-layout.md`.
-- `search "wizard stepper task flow"` → `recipes/form-flow.md`, `recipes/command-surface.md`.
-- `search "master detail list"` → `recipes/list-detail.md`, `patterns/split-sidebar/list-detail.md`.
-- `search "dialog modal overlay"` → `patterns/overlay-exception/overlay-stack.md`.
-- Adopted **Command Surface recipe** for the shell: a stable command region outside the body scroll
-  container, primary commands before secondary ones, command rows that wrap at narrow widths
-  instead of resizing the shell.
-- Adopted **scroll-body-shell**: the shell is a fixed-height grid; `main` is the one named scroll owner.
-- Adopted **sidebar (split-sidebar)** for the validation workbench: a fixed-basis control column
-  beside a fluid results column that wraps below it when the container is narrow.
-- Adopted **SaaS Settings recipe** for settings: an in-page section index plus a constrained content
-  column; sections are semantic regions with headings; no independent scrolling except the named
-  exclusion-list exception.
-- Adopted **Expression / Warm Print direction** as the art direction starting point: warm paper
-  ground, ink text, one spot color, mono small-caps labels preceded by a hairline rule, flat
-  surfaces with minimal radius, visible 1px rules instead of shadows. Its web fonts and huge display
-  sizes were rejected: the app is offline on Windows and Korean legibility wins.
-- Design Engineering `interface-craft.md`: every expressive detail must map to a task state; the
-  signature below is the only decorative move.
+### StyleGallery (`$(npm root -g)/stylegallery`, `stylegallery` / `stylegallery-material` CLI)
 
-### Carried over from v1 research
+- `expression/direction-brief.md` supplied the brief method: concrete values, the signature written
+  first, one hot accent, at most three families, and a system font fallback checked with web fonts
+  blocked. Its display-type scale and hero guidance were rejected because a workbench has no hero.
+- `expression/directions/warm-print.md` is where v2 came from, almost token for token: the
+  `#f4efe6` paper ground, the `#ff4a1c` spot and mono uppercase labels behind a hairline. It is
+  magazine direction, and its material (paper) is not a butcher shop's. v3 does not use it.
+- `expression/directions/nocturne-editorial.md` was rejected. Its own "Unsupported Absolutes"
+  excludes data-dense and light-mode UI.
+- `expression/techniques/grain-and-texture.md` was rejected. Texture on a verification screen is
+  noise.
+- Layout (`sg-layout` report): `recipes/command-surface.md` and
+  `patterns/viewport-shell/scroll-body-shell.md` for the shell (fixed command region outside the one
+  scroll owner, fixed-height header content), `patterns/in-line-grouping/split-nav.md` and
+  `tab-strip.md` for the three destinations; `recipes/saas-settings.md`,
+  `patterns/containment/content-limiter.md` and `patterns/split-sidebar/switcher.md` for settings;
+  native `<dialog>` + scroll-body-shell rows + `patterns/in-line-grouping/cluster.md` for dialogs.
+  `fixed-sidenav-shell.md` and `holy-grail.md` were rejected (a 16rem rail for three destinations;
+  no scroll owner).
+- Design Engineering and platform (`sg-engineering` report): `design-engineering/component-contract.md`
+  (one state value per control), `loading-and-feedback.md` (success only after the authoritative
+  result, uncertain outcomes labelled), `native-interaction-contracts.md` (native dialog, initial
+  focus on a safe control), `text-input-and-internationalization.md` (IME Enter never submits),
+  `platform-guides/windows-interaction.md` (native title bar, Windows control conventions),
+  `preferences-and-accessibility.md` (forced colours, reduced motion, text scaling) and
+  `adaptive-navigation.md`. Microsoft line-of-business guidance adds: one system font, opaque
+  surfaces for dense data, and no invented visual register.
 
-The 친절정육점 BI (official `#FE5000`, wordmark and smile curve unchanged), personas (busy
-employee with low file-tool confidence; keyboard/200% zoom/reduced-motion operator), and the
-rule that safety meaning never depends on color alone.
+### Web references (captured by the research lanes; URLs in the reports)
 
-## 1. Atmosphere and signature
+- Meat-counter equipment and label software: DIGI SM-6000 (flat white/grey, one teal brand
+  colour), BIXOLON Label Artist-II, CAS direct-thermal label printers, and scale label stock. The
+  cue these share is equipment plainness, with white stock and black thermal print.
+- Korean traceability and grading institutions: 축산물이력제 mtrace.go.kr (round seal plus a
+  12-digit number), EKAPE ekape.or.kr (Pretendard, `#F8F9FB` cool panels, calm blue), MeatWatch,
+  and the 한우자조금 board (black and white with one warm accent). They supply the institutional
+  calm that says "checked against official data".
+- Operational desktop tools: Fluent NavigationView (top navigation for five or fewer
+  destinations), Fluent app-settings guidelines (settings cards, commands kept separate from
+  preferences), the Fluent InfoBar (inline status that never floats), Fluent 2 colour (brand colour
+  only on actions and selection), GitHub Actions run drill-down, Primer StateLabel, Polaris Badge,
+  and the Carbon status-indicator pattern (icon, shape, colour and word together).
 
-Atmosphere: **a label printer's workbench** — warm paper, ink, rules, and printed-ticket detail.
+## 1. Direction and signature
 
-Signature: the **run ticket**. The validation action lives in a panel drawn like a printed label
-stub: a dashed perforation rule across its top edge, mono serial-style step numbers (`01`, `02`, …),
-and the single primary action at full panel width. Nothing else on screen uses the perforation.
-
-Anti-references: dark dashboards, glass/glow, gradients, food imagery, cards inside cards,
-colored accent stripes on rounded surfaces, emoji or color-only warnings.
+- **Memory**: a white label row. The traceability number is printed in black like on the real
+  label, and a stamp-shaped status says whether it was verified.
+- **Signature**: the history-number "label chip". Every 이력번호 and date the program reads or writes
+  sits in a white box with a 1px ink border and tabular mono digits, like the printed label field
+  it edits. Status badges are flat rectangular stamps (outline, tint, icon and word). These are the
+  only decorative moves.
+- **Material**: cool steel-grey ground, pure white "label stock" panels, thermal-black ink. The
+  butcher red appears on the brand mark, the active navigation tab, selection edges and the
+  blocked state, and nowhere else.
+- **Banned**: cream, beige or paper tones; uppercase English eyebrows or kickers; ticket
+  perforations; gradients; glow; glass; texture; emoji; pills; cartoon butcher imagery (awnings,
+  cleavers, cows); red fills larger than a badge.
 
 ## 2. Token system (`styles/tokens.css`)
 
-| Token | Value | Usage |
-|---|---|---|
-| `--paper` | `#F5F0E8` | App ground |
-| `--paper-inset` | `#ECE4D7` | Inset rows, hover wash, table headers |
-| `--sheet` | `#FFFCF7` | Panels, dialogs, inputs |
-| `--ink` | `#1D1714` | Primary text |
-| `--ink-dim` | `#5C5048` | Secondary text (≥ 6.5:1 on paper) |
-| `--rule` | `rgb(29 23 20 / 16%)` | Hairlines |
-| `--rule-strong` | `rgb(29 23 20 / 42%)` | Control boundaries (≥ 3:1) |
-| `--spot` | `#C23A00` | Primary action fill, active tab ink, links |
-| `--spot-hover` | `#A33000` | Hover |
-| `--spot-wash` | `#FBE3D5` | Selected wash |
-| `--spot-contrast` | `#FFFAF5` | Text on spot |
-| `--brand` | `#FE5000` | Logo only |
-| `--forbidden` / `--forbidden-wash` | `#B0202A` / `#F9E3E4` | Expired, blocked, destructive |
-| `--warning` / `--warning-wash` | `#8A5000` / `#FBEBCB` | Near expiry, attention |
-| `--success` / `--success-wash` | `#1E6A44` / `#E2F0E6` | Ready, completed |
-| `--info` / `--info-wash` | `#285A86` / `#E3EDF6` | Neutral guidance |
-| `--focus` | `#1D1714` outer + `#FFFCF7` inner | 2px + 2px double focus ring |
-| `--scrim` | `rgb(29 23 20 / 58%)` | Modal isolation |
+Raw values live only in `tokens.css`. Components use semantic names.
 
-Light only. Components consume semantic variables; raw colors exist only in `tokens.css`.
-State is shown by wash + icon + word, never by a colored side stripe.
+| Role | Token | Value | Note |
+|---|---|---|---|
+| Page ground | `--ground` | `#eef0f3` | cool steel grey, never cream |
+| Panel ("label stock") | `--panel` | `#ffffff` | cards, tables, dialogs, app bar |
+| Sunk panel | `--panel-sunk` | `#f6f7f9` | table headers, inline wells |
+| Ink | `--ink` | `#16181d` | 16.9:1 on white |
+| Secondary ink | `--ink-2` | `#4b525c` | 7.7:1 on white |
+| Decorative line | `--line` | `#d6dae0` | dividers, panel edges |
+| Control boundary | `--line-strong` | `#8a919b` | input/secondary borders, ≥3:1 |
+| Accent (the one hue) | `--accent` | `#a11d21` | butcher red, 7.7:1 on white |
+| Primary action | `--action` | `#16181d` | thermal black fill, white text |
+| Verified | `--ok` / `--ok-tint` | `#1e6b3a` / `#e8f3ec` | |
+| Review | `--warn` / `--warn-tint` | `#8a5200` / `#fff4db` | |
+| Blocked | `--block` / `--block-tint` | `#a11d21` / `#fbecec` | same hue as accent: one red |
+| Official data / focus | `--info` / `--info-tint` | `#245c9c` / `#eaf1fa` | EKAPE blue; also the focus ring |
 
-### Approved single-folder workflow
+The grey family is cool (blue-grey) throughout. There is exactly one accent hue. Green, amber and
+blue are semantic status colours: they only appear together with an icon and a Korean word, never
+as decoration. The primary button is ink, not red, so red never means both "go" and "blocked".
 
-- Employees configure one active label folder and an optional XLSX. Separate output/archive
-  pickers, workspace IDs and workspace management are not employee tasks.
-- The active folder and filenames stay unchanged across bulk and individual runs. Excluded,
-  unselected and failed labels remain unchanged; their presence is not proof of verification.
-- Internal templates, pre-change snapshots and recovery journals are application-managed data,
-  separate from the executable installation and the employee's working folder.
-- Backups are listed by time and affected labels. Restore requires an explicit confirmation,
-  describes its scope, preserves a pre-restore backup and does not mark old results freshly verified.
-- Product linking is optional when no exact XLSX product exists. Settings must still offer a
-  deliberate way to register a link; ambiguous or unavailable saved links require resolution.
-- Ordinary snapshot refreshes preserve API readiness. Each provider settles independently.
-- Native dialogs, alerts and one primary button per screen. Restoring files must not receive
-  initial dialog focus.
+Legacy v2 variable names (`--paper`, `--sheet`, `--spot`, …) are removed. New CSS must use v3 names.
 
 ## 3. Typography
 
-- Interface: `"Segoe UI Variable Text", "Segoe UI Variable", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif`.
-- Mono (labels, step numbers, history numbers, paths): `"Cascadia Mono", "Consolas", "D2Coding", monospace`.
-- Page display: 40/44, weight 700, tracking -0.03em (30/36 below 768px).
-- Section title: 20/28, weight 700.
-- Body: 16/24. Compact: 14/20 (Korean never below 14px, except mono labels at 12px uppercase Latin/numerals).
-- Mono label (`.label-mono`): 12/16, uppercase, tracking 0.1em, `--ink-dim`, preceded by a 16px hairline.
-- History numbers: mono, tabular figures, selectable.
+- Family: `"Pretendard", "Segoe UI Variable Text", "Segoe UI", "Malgun Gothic", "Apple SD Gothic
+  Neo", "Noto Sans KR", system-ui`. The app is offline and no web font is required. Malgun Gothic
+  (Windows) and Apple SD Gothic Neo (macOS) carry the Korean.
+- Numbers: `"Cascadia Mono", Consolas, Menlo, "D2Coding"` with tabular digits, only for 이력번호,
+  dates, counts, paths and file names. Mono is never used for Korean labels or headings.
+- Scale: title 24/32 bold (one per screen), heading 17/24 bold, body 15/22, caption 13/18, label
+  12/16 semibold normal case. Counts are 28px mono. Nothing is uppercased; Korean needs no tracking.
+- Korean wrapping: `word-break: keep-all`, `line-break: strict`, `overflow-wrap: anywhere` for
+  paths.
 
-## 4. Spacing, layout and scroll
+## 4. Layout, spacing and scroll
 
-- Base 4px; scale 4, 8, 12, 16, 20, 24, 32, 40, 48, 64. Radius: 2px controls, 4px panels, 999px pills.
-- Minimum target 44×44px.
-- **Shell** (`.app-shell`, grid rows `auto minmax(0,1fr)`, height `100dvh`):
-  - `.command-bar` (the `<aside aria-label="주요 메뉴">` landmark, kept for semantics and tests):
-    brand chip (48px square logo) + product name · `.nav-items` segmented tabs · right cluster with the
-    split-folder button and `.nav-footer` status pill. Rules: bottom 1px `--rule`, `--sheet` fill.
-  - `main#main-content.main-content` is the only vertical scroll owner. Content limiter 1320px, gutter 32px (16px narrow).
-- **Validation page** (`.validation-workbench`): sidebar pattern — `.results-column` (fluid: this run's result,
-  then completion history) followed by `.run-column` (400px run ticket: correction header, scope, primary action,
-  perforation, then API note, source readiness and blocking alerts). DOM order equals visual order (results left,
-  ticket right), so focus order follows reading order. Below 1100px it becomes one column in the same order. At
-  ≥1100px wide and ≥760px tall the ticket is `position: sticky` inside `main`; it never scrolls on its own.
-- **Settings page** (`.settings-layout`): section index (`.settings-index`, 200px, sticky, anchor links to section
-  headings) + content column max 760px. Below 1024px the index becomes a wrapping row of links above content.
-  A sticky `.settings-savebar` at the bottom of `main` holds `설정 저장` and the dirty/saved state text.
-- Narrow (≤ 767px): command bar wraps to two rows (brand + status / full-width tabs); split-folder button moves
-  under the tabs; all content one column; no horizontal scroll at 375px or 200% zoom.
-- Named overflow exceptions: exclusion list `max-height: 320px; overflow-y: auto`; dialog bodies own overflow
-  between fixed header/footer; completed-result file ledgers open in the bounded details dialog.
+- 4px base grid (`--space-1` … `--space-12`). Gutter 32px, or 16px at ≤767px. Content max 1280px.
+- **Shell** (`AppShell`, `styles/shell.css`): a white 60px app bar with a bottom line. From left:
+  the shop wordmark cropped from the BI image, a 1px separator, the program name, then the
+  underline navigation tabs (the active tab has a 3px accent underline and an accent icon), then on
+  the right the split-folder button and the status block. At ≤1100px the tabs move to a full-width
+  second row with equal widths. At ≤767px the order is brand, then status and split-folder, then
+  tabs. `main#main-content` is the only scroll owner. The shell never uses `100vw`.
+- **Page header**: `h1` (24px) plus one description line in `--ink-2`. No eyebrow, no rule.
+  Page-level secondary actions sit at the header's right.
+- **Validation screens** (`.validation-page-layout` is an inline-size container; `.validation-workbench`
+  is a grid with areas `"results command" "history command"` at container ≥ 60rem, one column below):
+  1. **Results** (`.validation-results`, first in DOM, never a scroll container): this run's work
+     summary panel (stat strip, replacement notices, output folder). Empty state is a one-row panel.
+  2. **Command panel** (`.run-column`, 380px, sticky inside `main` only in two-column state and when
+     the viewport is ≥760px tall): header "수정 범위와 준비 상태" + `현장 이력번호 정정`, scope, the one
+     primary action with guidance, then API note, source readiness and blocking alerts.
+  3. **완료 내역** (`.completion-history`, after the command panel in DOM): a table-like list of past
+     runs. Narrow windows therefore read results → command → history, so the primary action never
+     falls below the whole history (sg-layout defect #1).
+  StyleGallery: `patterns/split-sidebar/sticky-aside.md` (mirrored), `patterns/stacking/stack.md`,
+  `patterns/grid-repetition/ram-grid.md` (counts, `auto-fit`), `recipes/command-surface.md`.
+- **Ledgers**: `ol`/`ul` rows (`patterns/stacking/feed.md`, `patterns/split-sidebar/media-object.md`,
+  `patterns/in-line-grouping/badge-list.md`); the list root is an inline-size container and the
+  badge drops to a second row below 30rem. Failed files before modified files.
+- **Settings**: a sticky left index (184px, plain text links, the current section has an accent edge)
+  beside a content column (max 880px) of sections. Each section has an `h2`, a description and a
+  white panel of setting rows (icon, title and description, control on the right). A sticky save
+  bar at the bottom holds the one primary action. At ≤1023px the index becomes a horizontal row
+  of rectangular links.
+- **Dialogs**: see §5.
 
-## 5. Component primitives and class contract
+## 5. Components and class contract
 
-CSS layers, in import order: `tokens.css`, `base.css`, `primitives.css`, `shell.css`, `validation.css`,
-`settings.css`, `dialogs.css`, `showcase.css`. Tests that inspect CSS load them through `tests/renderer-styles.ts`.
+- **Panel** (`.panel`-like surfaces): white, 1px `--line`, radius 6px, no shadow. The header row has
+  an `h2` (17px) and header actions, separated from the body by a line. One level only, never
+  panel inside panel.
+- **Primary action** (`.primary-action`): 48px, ink fill, white text, radius 4px, icon plus label.
+  - Hover uses `--action-hover`.
+  - Loading keeps the ink fill and shows a spinner.
+  - Success uses the `--ok` border and text on `--ok-tint`.
+  - Error shows "다시 시도" in `--block` text with a 1.5px block border on white.
+  - Disabled uses `--action-disabled` with adjacent guidance text.
+- **Secondary button** (`.secondary-button`): 44px, white, 1px `--line-strong`, ink text. A destructive
+  confirmation uses a block-coloured border and text.
+- **Status badge / stamp**: radius 4px, 1px `currentColor` border, tint background, icon plus
+  word, 12px semibold. Tones are ok, warn, block, info and neutral.
+- **Inline bar** (feedback, notices, API note): tint background, 4px left edge in the tone
+  colour, icon, bold first line and body. Inline, never floating, never flashing.
+- **History-number chip** (signature): `code`/data spans that show 이력번호 or dates get a white
+  background, 1px ink border, radius 2px and tabular mono digits. Selectable.
+- **Stat strip** (counts): one row of cells separated by 1px lines inside the summary panel. Each
+  cell has a 12px label and a 28px mono number. The verified cell uses `--ok` text; a zero stays
+  ink.
+- **Tables / ledgers**: rows at least 40px, `--panel-sunk` header row at 12px semibold `--ink-2`,
+  1px line separators, and a status badge first.
+- **Dialogs** (`dialog`): white, radius 8px, `--shadow-dialog` (the only shadow), scrim
+  `--scrim`. The header has the title and close button, the body scrolls, and the footer is sticky
+  with actions on the right and primary last. `.history-review-form` keeps rows
+  `auto minmax(0, 1fr) auto`.
+- **Focus**: 2px `--info` outline, 2px offset, white inner ring.
 
-Shared primitives (`styles/primitives.css`): `.primary-action` (spot fill, 48px, full-width in the ticket),
-`.secondary-button` (sheet fill, `--rule-strong` border), `.text-button`, `.icon-button`, inputs/selects/checkbox,
-`.inline-alert[data-tone=info|warning|error|success]`, `.toast`, `.status-badge`, `.connection-banner[data-mode][data-source]`,
-`.label-mono`, `.page-heading` (mono eyebrow + display h1 + description + bottom rule), `.panel` (sheet, 1px rule, 4px radius),
-`.sr-only`, spinner.
-Dialog shell (`styles/dialogs.css`): `dialog.app-dialog`, `.result-details-header`, `.result-details-content`, footer.
-
-Class hooks queried by tests and QA scripts must keep their names: `.main-content`, `.nav-footer`, `.primary-action`,
-`.settings-fields`, `.readiness-step`, `.readiness-copy-heading`, `.readiness-state`, `.connection-banner`,
-`.notice-row`, `.work-summary`, `.result-details-content`, `.result-details-header`, `.history-review-body`,
-`.history-review-form`, and `data-source` / `data-mode` / `data-tone` attributes.
-
-| Primitive | Required states |
-|---|---|
-| `AppShell` / command bar | desktop, mid, narrow, disabled tab, active tab, long status |
-| `PrimaryActionButton` | idle, hover, focus, pressed, disabled, loading, success, error |
-| `ReadinessStep` (ticket step) | selected, ready, required, optional, invalid |
-| `FileSettingField` | empty, selected, changed, unreadable, focus |
-| `ConnectionBanner` | connected, unchecked, unconfigured, approval pending, contract unverified, checking |
-| `NoticeList` / `NoticeRow` | populated, empty, loading; expired, warning, long Korean copy |
-| `ValidationModeTabs`, `IndividualLabelPicker`, `ExclusionLabelList` | as v1 |
-| `FileResultList`, `WorkSummary`, `CompletedResults` | modified, failed, empty, long nested paths |
-| `LabelBackupSettings` | loading, empty, available, confirm, restoring, restored, blocked, stale |
-| `InlineAlert` | info, warning, error, success |
-| Dialogs | confirm, destructive, escape/close, bounded scroll |
-| `Toast` | success, error; polite live region |
-
-Icons: Lucide, one stroke width (1.75), 20px in controls, 24px in banners.
-
-### Behavior contract (unchanged from v1)
+### Behavior contract (unchanged from v1/v2)
 
 The validation screen keeps one primary action. Mode controls change its scope without creating a
 second submit path. `바꿔야 할 이력번호` is one mixed-severity list: an expired item uses the
 forbidden icon and label, while a maximum expiry within three calendar months uses the warning icon
 and label. Exact day counts remain visible in every row. Loading and blocked guidance stays in the
-validation workbench without exposing a work-history panel. After successful completion,
-`WorkSummary`, notices, and the modified/failed file ledger appear together before the workbench in
-the bounded completed-results region. The connection-ready position changes to the non-interactive
-`라벨 수정 완료` status, while the primary action changes to `새 라벨 수정 시작`. Persistent
-completion history survives navigation, settings saves, new runs, renderer reloads, and app restarts.
-An all-excluded run uses the forbidden treatment and `수정된 라벨 없음`, never the green completion
-treatment. Replacement warnings remain visible in the work summary with the affected product and
-exact remaining days instead of requiring the details dialog.
-An unsafe-label block uses the error `InlineAlert` and names the first affected relative path. It
-states whether the protected content, layout/style, image, or file structure differs from the
-internal template, then presents recovery guidance for restoring a matching backup or explicitly
-registering an intended replacement template. It must distinguish employee working files from
-immutable internal evidence.
-Only `완료 내역 초기화` removes completion metadata after an explicit warning; working labels,
-backups, mappings, credentials, and settings are not deleted by this action. `현장 이력번호 정정` is a
-secondary workbench action: choosing a loaded label and scanning or entering a number submits intent
-immediately into one validation request without a second confirmation. The entered number is a
-candidate, not an unconditional override: the routed API's slaughter period must be strictly later
-than every competing period. Equal or overlapping latest periods block with an explanatory alert;
-no default XLSX recommendation resolves this ambiguity. Persisted DB choices are labeled
-`DB 기준·정정 반영` in counts and `DB 기준·정정 번호` in details.
+validation command panel. After successful completion, `WorkSummary`, notices, and the
+modified/failed file ledger appear together in the completed-results region. The connection-ready
+position changes to the non-interactive `라벨 수정 완료` status, while the primary action changes to
+`새 라벨 수정 시작`. Persistent completion history survives navigation, settings saves, new runs,
+renderer reloads, and app restarts. An all-excluded run uses the forbidden treatment and
+`수정된 라벨 없음`, never the green completion treatment. Replacement warnings remain visible in the
+work summary with the affected product and exact remaining days.
 
-Every label attempts XLSX matching first. The matched XLSX history, embedded current history,
-persisted per-label DB history and app correction are date-verified candidates. A missing/blank XLSX
-history does not discard the remaining candidates. Multiple product identities open a
-category/product/origin selection dialog; the persisted binding stores identity and every run reads
-the current XLSX candidate without assuming that source is the newest slaughter.
-Candidates are grouped as bordered options with aligned category, product, and origin fields plus
-a single explicit selection action.
-`냉장/앞다리살` is pork, while non-cold `호주 앞다리살` is the approved imported-beef alias.
-MeatWatch import and Mtrace domestic readiness are separate surfaces and providers never mask or
-fallback into each other.
-Mtrace domestic readiness uses the authenticated domestic lookup published by 공공데이터포털.
-The settings surface asks
-for the general authentication key issued by 공공데이터포털 for the
-`축산물품질평가원_축산물통합이력정보` OpenAPI and masks it as a password. The API-KEY issued
-from the Mtrace `오픈서비스 인증키 받기` screen is for `api.mtrace.go.kr` distribution reporting
-and is rejected by this lookup endpoint. The public-data-portal key is never rendered as plaintext
-or logged. The Electron settings store persists it only in the application user-data transactional
-settings file.
-The connection snapshot is advisory and never disables the primary action by itself. Starting a
-validation retries the API lookup through the privileged fail-closed workflow; if verification still
-fails, publication stops before any source or output file is changed and the operator receives the
-specific recovery message.
-The scope controls are locked for the full validation request. If the privileged rescan no longer
-matches the list shown to the operator, publication is blocked and the renderer reloads the list
-for explicit review. Settings navigation is also locked while settings are being saved, and the
-bulk request binds the displayed list to the canonical source-folder path that produced it.
-Bulk exclusions are configured only on the settings screen and persist for the active label set.
-The validation screen reports the exclusion count but does not repeat the checklist.
+An unsafe-label block uses the error inline alert and names the first affected relative path. It
+states whether the protected content, layout/style, image, or file structure differs from the
+internal template, then presents recovery guidance. It distinguishes employee working files from
+immutable internal evidence.
+
+Only `완료 내역 초기화` removes completion metadata after an explicit warning. `현장 이력번호 정정`
+is a secondary action that submits one validation request without a second confirmation. The
+entered number is a candidate; equal or overlapping latest periods block with an explanatory alert.
+Persisted DB choices are labelled `DB 기준·정정 반영` in counts and `DB 기준·정정 번호` in details.
+
+Every label attempts XLSX matching first. Multiple product identities open a
+category/product/origin selection dialog. MeatWatch import and Mtrace domestic readiness are
+separate surfaces and never mask each other. The Mtrace key is the 공공데이터포털 general
+authentication key, masked as a password and never rendered or logged. The connection snapshot is
+advisory and never disables the primary action by itself. Scope controls are locked for the full
+validation request; settings navigation is locked while settings save. Bulk exclusions are
+configured only in settings; the validation screen reports the count.
+
+### Approved single-folder workflow
+
+- Employees configure one active label folder and an optional XLSX.
+- The active folder and filenames stay unchanged across bulk and individual runs. Excluded,
+  unselected and failed labels remain unchanged.
+- Internal templates, pre-change snapshots and recovery journals are application-managed data.
+- Backups are listed by time and affected labels. Restore requires an explicit confirmation,
+  describes its scope, preserves a pre-restore backup and does not mark old results verified.
+- Product linking is optional when no exact XLSX product exists.
+- Ordinary snapshot refreshes preserve API readiness. Each provider settles independently.
+- Native dialogs, alerts and one primary button per screen. Restoring files must not receive
+  initial dialog focus.
 
 ## 6. Motion
 
-- `--motion-fast` 120ms (press/hover), `--motion-state` 180ms (crossfade), `--motion-panel` 220ms (dialog).
-- Easing `cubic-bezier(0.22, 1, 0.36, 1)`.
-- Press: `scale(.985)` max; transform/opacity only. Dialog: opacity + 8px translateY.
-- Reduced motion: ≤ 80ms, opacity only, static progress glyph.
+Color and background transitions only, 120–160ms, `cubic-bezier(0.23, 1, 0.32, 1)`. The spinner
+is the only continuous motion. No entrance sequences, no transforms on layout. Reduced motion sets
+durations to 0 and keeps the spinner static with its text.
 
 ## 7. Depth
 
-- Separation by paper/sheet tone and 1px rules. No shadows except dialogs (`0 24px 64px rgb(29 23 20 / 28%)`).
-- No card inside card: panels contain rows and rules, never nested panels.
+Flat. Panels are separated by the ground colour and 1px lines. The dialog shadow is the only
+elevation.
 
 ## 8. Accessibility, content, and accepted debt
 
-- Target: WCAG 2.2 AA.
-- Every control has a visible label; icon-only controls require an accessible name.
+- Target: WCAG 2.2 AA. All text pairs in §2 pass 4.5:1; control boundaries pass 3:1.
+- Every control has a visible label; icon-only controls require an accessible name. Targets are
+  at least 44px.
 - Focus order follows the visual order. Route changes focus the main heading.
-- Status uses icon, word, and explanation, never color alone.
+- Status uses icon, word, and explanation, never colour alone.
 - Validation progress and completion use a persistent live region without stealing focus.
-- Errors state the cause and exact recovery action in plain Korean.
-- Disabled primary action is paired with adjacent text explaining how to enable it.
-- Escape closes dialogs; Enter/Space activate buttons; no hover-only behavior.
-- Forced-colors mode preserves selected scope, active route, focus, and status boundaries. High contrast, reduced motion, keyboard-only input, 200% zoom, and long Korean strings are verification cases.
+- Errors state the cause and exact recovery action in plain Korean (polite 해요체/합니다체 as in
+  existing copy). No English UI kickers.
+- A disabled primary action is paired with adjacent text explaining how to enable it.
+- Escape closes dialogs; Enter/Space activate buttons; no hover-only behaviour.
+- Forced-colours mode preserves the active tab, selection, focus and status boundaries. High
+  contrast, reduced motion, keyboard-only input, 200% zoom and long Korean strings are
+  verification cases.
 
 Accepted implementation debt:
 
 1. A Windows package and Label Artist-II Excel-link round trip cannot be verified on the current
-   macOS host. Windows CI can build the package, but the real application handoff requires a
-   Windows machine with Label Artist-II.
-2. Authenticode certificate secrets are not available on the local host. The signed release
-   workflow rejects publication until the repository secrets are configured.
-3. File-association interception is not part of the first safe release. Direct opens inside
-   Label Artist-II cannot be guaranteed to pass through this app.
+   macOS host.
+2. File-association interception is not part of the first safe release.
 
 ## Architecture decision
 
-Use Electron, React, and Vite in `apps/desktop/`.
-
-- Electron reuses the existing TypeScript/ExcelJS backend without a second Rust or .NET implementation.
-- The renderer is sandboxed and receives a narrow typed preload API only.
-- File dialogs, settings persistence, and validation run in the Electron main process.
-- The renderer never receives filesystem or Node.js primitives.
-- Tauri was rejected for this increment because Rust is unavailable locally and would duplicate the validated TypeScript domain layer.
+Use Electron, React, and Vite in `apps/desktop/`. The renderer is sandboxed and receives a narrow
+typed preload API only; file dialogs, settings persistence and validation run in the Electron main
+process. CSS layers, in import order: `tokens.css`, `base.css`, `primitives.css`, `shell.css`,
+`validation.css`, `settings.css`, `dialogs.css`, `showcase.css`. Tests that inspect CSS load them
+through `tests/renderer-styles.ts`.
