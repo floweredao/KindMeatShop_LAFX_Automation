@@ -16,7 +16,7 @@ src/
 ├── views/                # Settings and validation screen composition
 ├── components/           # Reusable documented primitives
 ├── showcase/             # Primitive states outside production navigation
-└── styles/               # tokens → base → components → responsive → product
+└── styles/               # tokens → base → primitives → shell → validation → settings → dialogs → showcase
 ```
 
 ## WHERE TO LOOK
@@ -30,7 +30,7 @@ src/
 | Async primary action states | `components/ActionButton.tsx` |
 | Status/readiness/feedback primitives | `components/Status.tsx`, `Readiness.tsx`, `Feedback.tsx` |
 | Primitive state reference | `showcase/PrimitiveShowcase.tsx` |
-| Semantic values and layout | `styles/tokens.css`, `styles/responsive.css` |
+| Semantic values and layout | `styles/tokens.css`, `styles/shell.css`, per-screen layers |
 
 ## CONVENTIONS
 

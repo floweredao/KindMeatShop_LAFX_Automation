@@ -1,100 +1,78 @@
-# KindMeat Label Safety Desktop Design
+# KindMeat Label Safety Desktop Design — "Label Print Workbench" (v2)
+
+This contract replaces the v1 "calm safety console" (left rail, white cards). v2 is a full
+redesign of the renderer: new tokens, a top command bar shell, a two-column validation workbench,
+an indexed settings page, and restyled dialogs. Product behavior, copy semantics, safety rules and
+the preload boundary are unchanged.
 
 ## 0. Research log
 
-### Product and users
+### StyleGallery (local package `$(npm root -g)/stylegallery`, queried through `stylegallery` and `stylegallery-material`)
 
-- Primary job: a shop employee chooses the whole active label folder or one label inside it,
-  then validates and updates the same files after a verified internal backup.
-- Primary persona: a busy employee with low confidence in file tools who needs one obvious action and plain Korean recovery guidance.
-- Stress persona: an experienced operator working quickly with keyboard-only input, 200% zoom, or reduced motion.
-- Safety rule: forbidden and warning meaning must never rely on color alone. Every state uses an icon, label, and explanatory sentence.
+- `stylegallery-material search "desktop app shell sidebar workbench"` → `patterns/viewport-shell/scroll-body-shell.md`,
+  `fixed-sidenav-shell.md`, `patterns/split-sidebar/sidebar.md`.
+- `search "operational dashboard console"` → `recipes/dashboard.md`, `patterns/viewport-shell/panel-layout.md`.
+- `search "wizard stepper task flow"` → `recipes/form-flow.md`, `recipes/command-surface.md`.
+- `search "master detail list"` → `recipes/list-detail.md`, `patterns/split-sidebar/list-detail.md`.
+- `search "dialog modal overlay"` → `patterns/overlay-exception/overlay-stack.md`.
+- Adopted **Command Surface recipe** for the shell: a stable command region outside the body scroll
+  container, primary commands before secondary ones, command rows that wrap at narrow widths
+  instead of resizing the shell.
+- Adopted **scroll-body-shell**: the shell is a fixed-height grid; `main` is the one named scroll owner.
+- Adopted **sidebar (split-sidebar)** for the validation workbench: a fixed-basis control column
+  beside a fluid results column that wraps below it when the container is narrow.
+- Adopted **SaaS Settings recipe** for settings: an in-page section index plus a constrained content
+  column; sections are semantic regions with headings; no independent scrolling except the named
+  exclusion-list exception.
+- Adopted **Expression / Warm Print direction** as the art direction starting point: warm paper
+  ground, ink text, one spot color, mono small-caps labels preceded by a hairline rule, flat
+  surfaces with minimal radius, visible 1px rules instead of shadows. Its web fonts and huge display
+  sizes were rejected: the app is offline on Windows and Korean legibility wins.
+- Design Engineering `interface-craft.md`: every expressive detail must map to a task state; the
+  signature below is the only decorative move.
 
-### Embedded direction shortlist
+### Carried over from v1 research
 
-- Minimalist: selected for low cognitive load, a single dominant action, and restrained surface depth.
-- Linear: selected as the structural reference for precise navigation, compact status language, and predictable interaction states.
-- Sentry: retained as an alert and empty-state reference.
-- Airtable: rejected as the primary direction because a spreadsheet-like density would make the safety decision harder to scan.
-
-The selected direction is a white Windows operational console with warm brand accents, not a dark developer tool.
-The supplied 친절정육점 BI establishes the official orange `#FE5000` and the complete
-`친절정육점 / kindness butcher shop / smile curve` wordmark as the restrained brand reference.
-Windows conventions and Korean legibility remain the interaction baseline.
-
-### UI/UX database result
-
-The design-system query recommended a single-CTA minimal pattern, alert red, safety blue, and explicit hidden-safety-info avoidance. Its vibrant block style and Fira font pairing were rejected because they are too playful and do not reliably cover Korean. The retained findings are semantic colors, one primary action, 44px controls, visible focus, and reduced motion.
-
-### beUI component consultation
-
-The async Button source was reviewed. Retained behavior: `idle → loading → success/error`, `aria-busy`, disabling during work, a stable polite status region, focus-preserving inert completion, press feedback, and reduced-motion fallbacks. Rejected behavior: magnetic motion, long ripples, per-letter blur cascades, and aggressive scaling because this is a safety tool.
-
-### Lazyweb shipped-product research
-
-Three desktop searches were run and five screens were opened:
-
-1. Sentry alerts: strong breadcrumb/title hierarchy and a useful explicit empty state.
-2. Shopify dashboard: clear “things to do next” language and restrained action hierarchy.
-3. Hent inventory: direct category-to-item scanning, but the density and commerce controls were rejected.
-4. Zoho files: simple file-navigation grammar and large calm empty canvas.
-5. Regology compliance: strong compliance tone, but the marketing hero and saturated purple were rejected.
-
-Screens are research-only and remain under ignored `.omo/evidence/kindmeat/design-research/lazyweb/`. They are not shipped, traced, or copied.
-
-### Imagen concept drafts
-
-- Concept A: left navigation, vertical safety rail, two open notice lists, and a bottom source-readiness strip.
-- Concept B: top navigation, numbered readiness ledger, and side-by-side notice tables.
-- Selected: Concept A. It keeps warnings and source readiness visible without increasing table density. Concept B contributes only the explicit readiness sequence.
-
-Generated concepts are reference images only. The implementation uses real components, tokens, and responsive behavior rather than image placement.
+The 친절정육점 BI (official `#FE5000`, wordmark and smile curve unchanged), personas (busy
+employee with low file-tool confidence; keyboard/200% zoom/reduced-motion operator), and the
+rule that safety meaning never depends on color alone.
 
 ## 1. Atmosphere and signature
 
-Atmosphere: **calm safety console**. The screen should feel like a dependable Windows utility used before physical label printing.
+Atmosphere: **a label printer's workbench** — warm paper, ink, rules, and printed-ticket detail.
 
-Signature: the official `#FE5000` **친절정육점 wordmark and smile curve** appears unchanged
-inside one white square field in the stable navigation rail. The active navigation indicator
-repeats the accent as one thin vertical line; production content does not add a second decorative
-safety rail.
+Signature: the **run ticket**. The validation action lives in a panel drawn like a printed label
+stub: a dashed perforation rule across its top edge, mono serial-style step numbers (`01`, `02`, …),
+and the single primary action at full panel width. Nothing else on screen uses the perforation.
 
-The square renders at `72×72px`, keeping the BI artwork itself above its documented
-`58×16px` minimum while preserving the required 10%-of-logo-width clear space.
+Anti-references: dark dashboards, glass/glow, gradients, food imagery, cards inside cards,
+colored accent stripes on rounded surfaces, emoji or color-only warnings.
 
-Anti-references:
+## 2. Token system (`styles/tokens.css`)
 
-- dark developer dashboards;
-- glassmorphism and glow;
-- playful food imagery;
-- gradients and layered transparency;
-- chart-heavy admin templates;
-- cards nested inside larger cards;
-- emoji or color-only warnings.
-
-## 2. Token system
-
-| Role | Current | Usage |
+| Token | Value | Usage |
 |---|---|---|
-| `canvas` | `#FFFFFF` | App background |
-| `surface` | `#FFFFFF` | Primary surfaces |
-| `surface-muted` | `#F1E5D6` | Readiness rows, hover |
-| `text` | `#2B211B` | Primary copy |
-| `text-muted` | `#6D5D52` | Supporting copy and strong control boundaries |
-| `border` | `#DDCBBB` | Decorative hairlines |
-| `primary` | `#C23A00` | AA-safe action text and selected nav; logo keeps official `#FE5000` |
-| `primary-hover` | `#A93200` | Hover |
-| `primary-soft` | `#FFEADF` | Selected scope background |
-| `forbidden` | `#B4232C` | Expired status |
-| `forbidden-soft` | `#FCEBED` | Expired background |
-| `warning` | `#9A5A00` | Near-expiry status |
-| `warning-soft` | `#FFF0D5` | Warning background |
-| `success` | `#23704A` | Ready/completed status |
-| `focus` | `#7A2D00` | 3px keyboard ring |
-| `scrim` | `rgba(43,33,27,.56)` | Modal isolation |
+| `--paper` | `#F5F0E8` | App ground |
+| `--paper-inset` | `#ECE4D7` | Inset rows, hover wash, table headers |
+| `--sheet` | `#FFFCF7` | Panels, dialogs, inputs |
+| `--ink` | `#1D1714` | Primary text |
+| `--ink-dim` | `#5C5048` | Secondary text (≥ 6.5:1 on paper) |
+| `--rule` | `rgb(29 23 20 / 16%)` | Hairlines |
+| `--rule-strong` | `rgb(29 23 20 / 42%)` | Control boundaries (≥ 3:1) |
+| `--spot` | `#C23A00` | Primary action fill, active tab ink, links |
+| `--spot-hover` | `#A33000` | Hover |
+| `--spot-wash` | `#FBE3D5` | Selected wash |
+| `--spot-contrast` | `#FFFAF5` | Text on spot |
+| `--brand` | `#FE5000` | Logo only |
+| `--forbidden` / `--forbidden-wash` | `#B0202A` / `#F9E3E4` | Expired, blocked, destructive |
+| `--warning` / `--warning-wash` | `#8A5000` / `#FBEBCB` | Near expiry, attention |
+| `--success` / `--success-wash` | `#1E6A44` / `#E2F0E6` | Ready, completed |
+| `--info` / `--info-wash` | `#285A86` / `#E3EDF6` | Neutral guidance |
+| `--focus` | `#1D1714` outer + `#FFFCF7` inner | 2px + 2px double focus ring |
+| `--scrim` | `rgb(29 23 20 / 58%)` | Modal isolation |
 
-The product is light-only. Runtime query parameters and operating-system theme do not switch tokens.
-Components consume semantic variables only; raw colors stay in the token layer.
+Light only. Components consume semantic variables; raw colors exist only in `tokens.css`.
+State is shown by wash + icon + word, never by a colored side stripe.
 
 ### Approved single-folder workflow
 
@@ -109,73 +87,76 @@ Components consume semantic variables only; raw colors stay in the token layer.
 - Product linking is optional when no exact XLSX product exists. Settings must still offer a
   deliberate way to register a link; ambiguous or unavailable saved links require resolution.
 - Ordinary snapshot refreshes preserve API readiness. Each provider settles independently.
-- Use the existing settings panels, native dialogs, alerts and button hierarchy; no new visual
-  theme or decorative motion. Restoring files must not receive initial dialog focus.
+- Native dialogs, alerts and one primary button per screen. Restoring files must not receive
+  initial dialog focus.
 
 ## 3. Typography
 
-- Interface: `"Segoe UI Variable", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif`.
-- History numbers and hashes: `"Cascadia Mono", "Consolas", monospace`.
-- Display: 36/44, weight 650.
-- Page title: 28/36, weight 650.
-- Section title: 20/28, weight 650.
-- Body: 16/24, weight 400.
-- Compact body: 14/20, weight 400.
-- Label: 13/20, weight 600.
+- Interface: `"Segoe UI Variable Text", "Segoe UI Variable", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif`.
+- Mono (labels, step numbers, history numbers, paths): `"Cascadia Mono", "Consolas", "D2Coding", monospace`.
+- Page display: 40/44, weight 700, tracking -0.03em (30/36 below 768px).
+- Section title: 20/28, weight 700.
+- Body: 16/24. Compact: 14/20 (Korean never below 14px, except mono labels at 12px uppercase Latin/numerals).
+- Mono label (`.label-mono`): 12/16, uppercase, tracking 0.1em, `--ink-dim`, preceded by a 16px hairline.
+- History numbers: mono, tabular figures, selectable.
 
-Korean body text never drops below 14px. Long part names and messages wrap; history numbers remain selectable and use tabular figures.
+## 4. Spacing, layout and scroll
 
-## 4. Spacing, layout, and scroll
+- Base 4px; scale 4, 8, 12, 16, 20, 24, 32, 40, 48, 64. Radius: 2px controls, 4px panels, 999px pills.
+- Minimum target 44×44px.
+- **Shell** (`.app-shell`, grid rows `auto minmax(0,1fr)`, height `100dvh`):
+  - `.command-bar` (the `<aside aria-label="주요 메뉴">` landmark, kept for semantics and tests):
+    brand chip (48px square logo) + product name · `.nav-items` segmented tabs · right cluster with the
+    split-folder button and `.nav-footer` status pill. Rules: bottom 1px `--rule`, `--sheet` fill.
+  - `main#main-content.main-content` is the only vertical scroll owner. Content limiter 1320px, gutter 32px (16px narrow).
+- **Validation page** (`.validation-workbench`): sidebar pattern — `.results-column` (fluid: this run's result,
+  then completion history) followed by `.run-column` (400px run ticket: correction header, scope, primary action,
+  perforation, then API note, source readiness and blocking alerts). DOM order equals visual order (results left,
+  ticket right), so focus order follows reading order. Below 1100px it becomes one column in the same order. At
+  ≥1100px wide and ≥760px tall the ticket is `position: sticky` inside `main`; it never scrolls on its own.
+- **Settings page** (`.settings-layout`): section index (`.settings-index`, 200px, sticky, anchor links to section
+  headings) + content column max 760px. Below 1024px the index becomes a wrapping row of links above content.
+  A sticky `.settings-savebar` at the bottom of `main` holds `설정 저장` and the dirty/saved state text.
+- Narrow (≤ 767px): command bar wraps to two rows (brand + status / full-width tabs); split-folder button moves
+  under the tabs; all content one column; no horizontal scroll at 375px or 200% zoom.
+- Named overflow exceptions: exclusion list `max-height: 320px; overflow-y: auto`; dialog bodies own overflow
+  between fixed header/footer; completed-result file ledgers open in the bounded details dialog.
 
-- Base unit: 4px.
-- Scale: 4, 8, 12, 16, 20, 24, 32, 40, 48, 64.
-- Radius: 4px controls, 8px surfaces, 999px status dots only.
-- Minimum interactive size: 44×44px.
-- Narrow: 375px; mid: 768px; desktop: 1280px.
-- Desktop: 224px navigation rail, 32px content gutter, maximum readable content width 1280px.
-- Mid: 192px icon-and-label navigation rail; notice sections stack.
-- Narrow: the native window can resize to 375px; top navigation plus its text status row replaces the rail, and all content regions become one column.
-- The app owns one vertical scroll region: `main`. Navigation and title bar do not create nested scroll areas.
-- Explicit user-requested exception: the settings-screen selected-exclusion list owns a clearly
-  bounded `320px` maximum-height scroll region with `overflow-y: auto`. This prevents many selected
-  exclusions from pushing the remaining settings out of reach.
-- Completed validation results appear above the workbench after the run. The visible summary stays
-  in the main scroll region; long file ledgers open in a bounded details dialog.
-- History correction and review use native modal dialogs. Their headers and footers stay fixed while
-  the explicitly named dialog body owns overflow; the review body shows every pending file in one
-  bounded batch before the operator submits.
-- At 200% zoom, content stacks without horizontal scrolling and primary controls remain reachable.
+## 5. Component primitives and class contract
 
-## 5. Component primitives
+CSS layers, in import order: `tokens.css`, `base.css`, `primitives.css`, `shell.css`, `validation.css`,
+`settings.css`, `dialogs.css`, `showcase.css`. Tests that inspect CSS load them through `tests/renderer-styles.ts`.
 
-Build and verify these in `/showcase` before product composition:
+Shared primitives (`styles/primitives.css`): `.primary-action` (spot fill, 48px, full-width in the ticket),
+`.secondary-button` (sheet fill, `--rule-strong` border), `.text-button`, `.icon-button`, inputs/selects/checkbox,
+`.inline-alert[data-tone=info|warning|error|success]`, `.toast`, `.status-badge`, `.connection-banner[data-mode][data-source]`,
+`.label-mono`, `.page-heading` (mono eyebrow + display h1 + description + bottom rule), `.panel` (sheet, 1px rule, 4px radius),
+`.sr-only`, spinner.
+Dialog shell (`styles/dialogs.css`): `dialog.app-dialog`, `.result-details-header`, `.result-details-content`, footer.
+
+Class hooks queried by tests and QA scripts must keep their names: `.main-content`, `.nav-footer`, `.primary-action`,
+`.settings-fields`, `.readiness-step`, `.readiness-copy-heading`, `.readiness-state`, `.connection-banner`,
+`.notice-row`, `.work-summary`, `.result-details-content`, `.result-details-header`, `.history-review-body`,
+`.history-review-form`, and `data-source` / `data-mode` / `data-tone` attributes.
 
 | Primitive | Required states |
 |---|---|
-| `AppShell` | desktop, mid, narrow, long-content |
-| `NavRail` | default, hover, focus, active, unavailable destination |
-| `StatusBadge` | ready, blocked, forbidden, warning, neutral |
+| `AppShell` / command bar | desktop, mid, narrow, disabled tab, active tab, long status |
 | `PrimaryActionButton` | idle, hover, focus, pressed, disabled, loading, success, error |
-| `ReadinessStep` | selected, ready, required, invalid |
+| `ReadinessStep` (ticket step) | selected, ready, required, optional, invalid |
 | `FileSettingField` | empty, selected, changed, unreadable, focus |
 | `ConnectionBanner` | connected, unchecked, unconfigured, approval pending, contract unverified, checking |
-| `NoticeList` | populated, empty, loading |
-| `NoticeRow` | expired, warning, long Korean copy, keyboard focus |
-| `ValidationModeTabs` | bulk selected, individual selected, keyboard focus |
-| `IndividualLabelPicker` | empty, selected, required, keyboard focus |
-| `ExclusionLabelList` | loading, unavailable, empty, included, excluded, keyboard focus |
-| `FileResultList` | modified, failed, empty, long nested paths |
-| `WorkSummary` | completed, long output path |
-| `StartupSetting` | unchecked, checked, keyboard focus |
-| `LabelBackupSettings` | loading, empty, available, confirm, restoring, restored, blocked, stale list |
+| `NoticeList` / `NoticeRow` | populated, empty, loading; expired, warning, long Korean copy |
+| `ValidationModeTabs`, `IndividualLabelPicker`, `ExclusionLabelList` | as v1 |
+| `FileResultList`, `WorkSummary`, `CompletedResults` | modified, failed, empty, long nested paths |
+| `LabelBackupSettings` | loading, empty, available, confirm, restoring, restored, blocked, stale |
 | `InlineAlert` | info, warning, error, success |
-| `ProgressSteps` | pending, current, complete, failed |
-| `Dialog` | confirm, destructive warning, escape/close |
-| `HistoryCorrectionDialog` | empty label, empty number, individual preselection, scanner Enter, pending, Escape focus restoration |
-| `HistoryReviewDialog` | XLSX recommended default, current fallback, unavailable disabled choice, pending batch, refreshed-source alert, bounded scroll |
-| `Toast` | success, error; polite live announcement |
+| Dialogs | confirm, destructive, escape/close, bounded scroll |
+| `Toast` | success, error; polite live region |
 
-The product screen composes only documented primitives. Icons use one Lucide stroke family at 20px or 24px.
+Icons: Lucide, one stroke width (1.75), 20px in controls, 24px in banners.
+
+### Behavior contract (unchanged from v1)
 
 The validation screen keeps one primary action. Mode controls change its scope without creating a
 second submit path. `바꿔야 할 이력번호` is one mixed-severity list: an expired item uses the
@@ -234,25 +215,15 @@ The validation screen reports the exclusion count but does not repeat the checkl
 
 ## 6. Motion
 
-- `motion-fast`: 120ms, press and hover feedback.
-- `motion-state`: 180ms, state crossfade.
-- `motion-panel`: 240ms, dialog entrance.
-- Easing: `cubic-bezier(0.16, 1, 0.3, 1)`.
-- Press: opacity and at most `scale(.98)`; no layout movement.
-- Loading: spinner plus stable button width and `aria-busy`.
-- Success/error: icon and label crossfade, then stable final state; completion is announced by a persistent polite status region without dropping focus.
-- Reduced motion: duration 0–80ms, opacity only, no spin beyond a static progress glyph.
-
-Motion explains a state change. There is no decorative entrance choreography.
+- `--motion-fast` 120ms (press/hover), `--motion-state` 180ms (crossfade), `--motion-panel` 220ms (dialog).
+- Easing `cubic-bezier(0.22, 1, 0.36, 1)`.
+- Press: `scale(.985)` max; transform/opacity only. Dialog: opacity + 8px translateY.
+- Reduced motion: ≤ 80ms, opacity only, static progress glyph.
 
 ## 7. Depth
 
-- Primary separation uses tonal shifts and 1px borders.
-- The app shell and operational controls use no decorative shadow, glow, or glass effect.
-- Controls do not stack shadows.
-- Modal depth uses the scrim plus a single shadow.
-- The notice lists remain open rows, not cards inside cards.
-- Settings panels are structural groups without outer card chrome; interactive fields retain their own boundaries.
+- Separation by paper/sheet tone and 1px rules. No shadows except dialogs (`0 24px 64px rgb(29 23 20 / 28%)`).
+- No card inside card: panels contain rows and rules, never nested panels.
 
 ## 8. Accessibility, content, and accepted debt
 
