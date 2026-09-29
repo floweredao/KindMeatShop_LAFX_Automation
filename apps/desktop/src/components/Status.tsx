@@ -1,7 +1,7 @@
-import { Check, CircleAlert, Clock3, CloudOff, LoaderCircle } from "lucide-react"
+import { Check, CircleAlert, Clock3, CloudOff, Info, LoaderCircle } from "lucide-react"
 import type { ReactNode } from "react"
 
-export type StatusTone = "blocked" | "forbidden" | "neutral" | "ready" | "warning"
+export type StatusTone = "blocked" | "forbidden" | "info" | "neutral" | "ready" | "warning"
 
 type StatusBadgeProps = {
   readonly children: ReactNode
@@ -16,7 +16,9 @@ export function StatusBadge({ children, tone }: StatusBadgeProps) {
         ? Clock3
         : tone === "neutral"
           ? LoaderCircle
-          : CircleAlert
+          : tone === "info"
+            ? Info
+            : CircleAlert
 
   return (
     <span className="status-badge" data-tone={tone}>

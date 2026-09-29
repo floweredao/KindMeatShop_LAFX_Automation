@@ -61,10 +61,6 @@ export function ProductMappingDialog({
             {mapping.relativePath}에 사용할 XLSX 품목·상품·원산지를 선택하세요.
           </p>
         </div>
-      </header>
-      <div className="result-details-content">
-        {error === null ? null : <InlineAlert tone="error">{error}</InlineAlert>}
-        <p>정규화한 라벨명: {mapping.normalizedName ?? "확인 안 됨"}</p>
         <label className="history-field" htmlFor="product-link-search">
           <span>XLSX 상품 검색</span>
           <input
@@ -75,51 +71,62 @@ export function ProductMappingDialog({
             disabled={saving}
           />
         </label>
+      </header>
+      <div className="result-details-content">
+        {error === null ? null : <InlineAlert tone="error">{error}</InlineAlert>}
+        <p>정규화한 라벨명: {mapping.normalizedName ?? "확인 안 됨"}</p>
         {candidates.length === 0 ? (
           <p>연결 가능한 상품이 없습니다. XLSX 품목·축종·원산지를 확인하세요.</p>
         ) : null}
         <ul className="mapping-candidate-list">
-          {candidates.map((candidate) => (
-            <li
-              key={`${candidate.category}\u0000${candidate.productName}\u0000${candidate.origin}`}
-            >
-              <dl>
-                <div>
-                  <dt>품목</dt>
-                  <dd>{candidate.category}</dd>
-                </div>
-                <div>
-                  <dt>상품</dt>
-                  <dd>{candidate.productName}</dd>
-                </div>
-                <div>
-                  <dt>원산지</dt>
-                  <dd>{candidate.origin}</dd>
-                </div>
-                <div>
-                  <dt>현재 XLSX 이력번호</dt>
-                  <dd>
-                    {mapping.candidateDetails
-                      ?.find(
-                        (detail) =>
-                          detail.identity.category === candidate.category &&
-                          detail.identity.productName === candidate.productName &&
-                          detail.identity.origin === candidate.origin,
-                      )
-                      ?.historyNumbers.join(", ") || "등록 없음"}
-                  </dd>
-                </div>
-              </dl>
-              <button
-                className="product-primary-button"
-                disabled={saving}
-                onClick={() => onSelect(candidate)}
-                type="button"
+          {candidates.map((candidate) => {
+            const historyNumbers = new Set(
+              mapping.candidateDetails?.find(
+                (detail) =>
+                  detail.identity.category === candidate.category &&
+                  detail.identity.productName === candidate.productName &&
+                  detail.identity.origin === candidate.origin,
+              )?.historyNumbers,
+            )
+            return (
+              <li
+                key={`${candidate.category}\u0000${candidate.productName}\u0000${candidate.origin}`}
               >
-                {saving ? "저장 중입니다" : `${candidate.origin} ${candidate.productName} 선택`}
-              </button>
-            </li>
-          ))}
+                <dl>
+                  <div>
+                    <dt>품목</dt>
+                    <dd>{candidate.category}</dd>
+                  </div>
+                  <div>
+                    <dt>상품</dt>
+                    <dd>{candidate.productName}</dd>
+                  </div>
+                  <div>
+                    <dt>원산지</dt>
+                    <dd>{candidate.origin}</dd>
+                  </div>
+                  <div>
+                    <dt>현재 XLSX 이력번호</dt>
+                    <dd>
+                      {historyNumbers.size === 0
+                        ? "등록 없음"
+                        : [...historyNumbers].map((historyNumber) => (
+                            <code key={historyNumber}>{historyNumber}</code>
+                          ))}
+                    </dd>
+                  </div>
+                </dl>
+                <button
+                  className="secondary-button"
+                  disabled={saving}
+                  onClick={() => onSelect(candidate)}
+                  type="button"
+                >
+                  {saving ? "저장 중입니다" : `${candidate.origin} ${candidate.productName} 선택`}
+                </button>
+              </li>
+            )
+          })}
         </ul>
       </div>
       <footer className="dialog-actions">

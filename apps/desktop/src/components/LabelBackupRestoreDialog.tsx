@@ -27,6 +27,7 @@ export function LabelBackupRestoreDialog({
   readonly onScopeChange: (path: string) => void
 }) {
   const titleId = useId()
+  const descriptionId = useId()
   const scopeId = useId()
   const dialogRef = useRef<HTMLDialogElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
@@ -38,6 +39,7 @@ export function LabelBackupRestoreDialog({
   }, [])
   return (
     <dialog
+      aria-describedby={descriptionId}
       aria-labelledby={titleId}
       className="result-details-dialog"
       onCancel={(event) => {
@@ -53,13 +55,15 @@ export function LabelBackupRestoreDialog({
       ref={dialogRef}
     >
       <header className="result-details-header">
-        <h2 id={titleId}>라벨 백업 복원</h2>
+        <div>
+          <h2 id={titleId}>라벨 백업 복원</h2>
+          <p id={descriptionId}>
+            선택한 범위의 파일과 관련 기록을 백업 시점으로 되돌립니다. 현재 상태도 먼저 백업하며,
+            복원한 라벨은 다시 검증한 뒤 인쇄하세요.
+          </p>
+        </div>
       </header>
       <div className="result-details-content">
-        <p>
-          선택한 범위의 파일과 관련 기록을 백업 시점으로 되돌립니다. 현재 상태도 먼저 백업하며,
-          복원한 라벨은 다시 검증한 뒤 인쇄하세요.
-        </p>
         <label className="history-field" htmlFor={scopeId}>
           <span>복원 범위</span>
           <select

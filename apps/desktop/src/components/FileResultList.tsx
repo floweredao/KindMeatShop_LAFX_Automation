@@ -1,6 +1,7 @@
 import { BadgeCheck, CircleX } from "lucide-react"
 import { useId } from "react"
 import type { DesktopFileFailure, DesktopHistorySource } from "../../electron/contracts.ts"
+import { StatusBadge } from "./Status.tsx"
 
 const historySourceLabels: Readonly<Record<DesktopHistorySource["source"], string>> = {
   adoption: "DB 기준·정정 번호",
@@ -91,13 +92,10 @@ export function FileResultList({
                 const source = sourceByPath.get(file)
                 return (
                   <li key={file}>
-                    <span>{file}</span>
-                    <small
-                      className="history-source-label"
-                      data-tone={source === undefined ? "warning" : "success"}
-                    >
+                    <span className="file-result-path">{file}</span>
+                    <StatusBadge tone={source === undefined ? "warning" : "ready"}>
                       {source === undefined ? "검증 출처 확인 필요" : historySourceLabels[source]}
-                    </small>
+                    </StatusBadge>
                   </li>
                 )
               })}
@@ -115,8 +113,8 @@ export function FileResultList({
             <ul>
               {failedFiles.map((file) => (
                 <li key={file.relativePath}>
-                  <span>{file.relativePath}</span>
-                  <small>
+                  <span className="file-result-path">{file.relativePath}</span>
+                  <small className="file-result-reason">
                     <FailureReason reason={failureReasonLabel(file)} />
                   </small>
                 </li>

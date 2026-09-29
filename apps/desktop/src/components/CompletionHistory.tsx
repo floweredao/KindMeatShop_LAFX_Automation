@@ -5,6 +5,7 @@ import { formatDisplayPath } from "../display-path.ts"
 import { ClearHistoryDialog } from "./ClearHistoryDialog.tsx"
 import { CompletedResults } from "./CompletedResults.tsx"
 import { InlineAlert } from "./Feedback.tsx"
+import { StatusBadge } from "./Status.tsx"
 
 type CompletionHistoryProps = {
   readonly clearDisabled: boolean
@@ -26,14 +27,16 @@ export function CompletionHistory({
   const [details, setDetails] = useState<DesktopCompletionHistoryEntry | null>(null)
 
   return (
-    <section aria-labelledby="completion-history-title" className="completion-history">
-      <header className="work-summary-header">
-        <div>
+    <section aria-labelledby="completion-history-title" className="completion-history panel">
+      <header className="work-summary-header panel-header">
+        <div className="completion-history-heading">
           <h2 id="completion-history-title" tabIndex={-1}>
             완료 내역
           </h2>
-          <p>작업 당시의 기록입니다. 같은 폴더의 파일은 이후 수정으로 달라질 수 있습니다.</p>
-          <small>총 {entries.length}건</small>
+          <small className="completion-history-count">총 {entries.length}건</small>
+          <p className="completion-history-description">
+            작업 당시의 기록입니다. 같은 폴더의 파일은 이후 수정으로 달라질 수 있습니다.
+          </p>
         </div>
         {entries.length === 0 ? null : (
           <button
@@ -54,7 +57,7 @@ export function CompletionHistory({
         </InlineAlert>
       )}
       {entries.length === 0 ? (
-        <p>저장된 완료 내역이 없습니다.</p>
+        <p className="completion-history-empty">저장된 완료 내역이 없습니다.</p>
       ) : (
         <ol className="completion-history-list">
           {entries.map((entry, index) => (
@@ -63,47 +66,51 @@ export function CompletionHistory({
                 <header>
                   <strong>{entry.mode === "bulk" ? "전체 라벨 수정" : "개별 라벨 수정"}</strong>
                   {index === 0 ? (
-                    <small
-                      data-tone={
+                    <StatusBadge
+                      tone={
                         entry.result.editedCount === 0 && entry.result.outputPath === null
-                          ? "error"
+                          ? "forbidden"
                           : entry.result.replacementList.length > 0
                             ? "warning"
-                            : "success"
+                            : "ready"
                       }
                     >
                       최근 작업
-                    </small>
+                    </StatusBadge>
                   ) : null}
                   <time dateTime={entry.completedAt}>
                     {new Date(entry.completedAt).toLocaleString("ko-KR")}
                   </time>
                 </header>
-                <p>
+                <p className="completion-history-counts">
                   수정 {entry.result.editedCount} · 검증 실패 {entry.result.failedFiles.length} ·
                   수동 제외 {entry.result.excludedLabelPaths?.length ?? "기록 없음"}
                 </p>
-                <p>
-                  {entry.result.outputPath === null
-                    ? "수정한 라벨 없음"
-                    : formatDisplayPath(entry.result.outputPath)}
-                </p>
-                <button
-                  className="secondary-button"
-                  type="button"
-                  onClick={() => setDetails(entry)}
-                >
-                  작업 상세 보기
-                </button>
-                {entry.result.outputPath === null ? null : (
+                {entry.result.outputPath === null ? (
+                  <p className="completion-history-note">수정한 라벨 없음</p>
+                ) : (
+                  <p className="completion-history-path">
+                    {formatDisplayPath(entry.result.outputPath)}
+                  </p>
+                )}
+                <div className="completion-history-actions">
                   <button
                     className="secondary-button"
-                    onClick={() => onOpenOutput(entry.id)}
                     type="button"
+                    onClick={() => setDetails(entry)}
                   >
-                    라벨 폴더 열기
+                    작업 상세 보기
                   </button>
-                )}
+                  {entry.result.outputPath === null ? null : (
+                    <button
+                      className="secondary-button"
+                      onClick={() => onOpenOutput(entry.id)}
+                      type="button"
+                    >
+                      라벨 폴더 열기
+                    </button>
+                  )}
+                </div>
               </article>
             </li>
           ))}

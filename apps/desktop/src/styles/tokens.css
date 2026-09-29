@@ -1,74 +1,59 @@
 :root {
   color-scheme: light;
 
-  --paper: #f5f0e8;
-  --paper-inset: #ece4d7;
-  --sheet: #fffcf7;
-  --ink: #1d1714;
-  --ink-dim: #5c5048;
-  --rule: rgb(29 23 20 / 16%);
-  --rule-strong: rgb(29 23 20 / 42%);
-  --hover-wash: rgb(29 23 20 / 5%);
-  --press-wash: rgb(29 23 20 / 9%);
+  --ground: #eef0f3;
+  --panel: #ffffff;
+  --panel-sunk: #f6f7f9;
+  --ink: #16181d;
+  --ink-2: #4b525c;
+  --line: #d6dae0;
+  --line-strong: #8a919b;
+  --hover: #eef0f3;
+  --press: #e2e5ea;
 
-  --spot: #c23a00;
-  --spot-hover: #a33000;
-  --spot-wash: #fbe3d5;
-  --spot-contrast: #fffaf5;
-  --brand: #fe5000;
+  --accent: #a11d21;
+  --accent-hover: #861519;
+  --accent-tint: #fbecec;
 
-  --forbidden: #b0202a;
-  --forbidden-wash: #f9e3e4;
-  --warning: #8a5000;
-  --warning-wash: #fbebcb;
-  --success: #1e6a44;
-  --success-wash: #e2f0e6;
-  --info: #285a86;
-  --info-wash: #e3edf6;
+  --action: #16181d;
+  --action-hover: #2e333b;
+  --action-text: #ffffff;
+  --action-disabled: #c9cdd3;
+  --action-disabled-text: #4b525c;
 
-  --focus: #1d1714;
-  --focus-inner: #fffcf7;
-  --scrim: rgb(29 23 20 / 58%);
-  --shadow-dialog: 0 24px 64px rgb(29 23 20 / 28%);
+  --ok: #1e6b3a;
+  --ok-tint: #e8f3ec;
+  --warn: #8a5200;
+  --warn-tint: #fff4db;
+  --block: #a11d21;
+  --block-tint: #fbecec;
+  --info: #245c9c;
+  --info-tint: #eaf1fa;
 
-  /* v1 aliases kept for compatibility with older selectors and tests */
-  --canvas: var(--paper);
-  --surface: var(--sheet);
-  --surface-muted: var(--paper-inset);
-  --text: var(--ink);
-  --text-muted: var(--ink-dim);
-  --border: var(--rule);
-  --primary: var(--spot);
-  --primary-hover: var(--spot-hover);
-  --primary-soft: var(--spot-wash);
-  --primary-contrast: var(--spot-contrast);
-  --forbidden-soft: var(--forbidden-wash);
-  --warning-soft: var(--warning-wash);
-  --success-soft: var(--success-wash);
-  --shadow-shell: none;
+  --focus: #245c9c;
+  --focus-inner: #ffffff;
+  --scrim: rgb(22 24 29 / 52%);
+  --shadow-dialog: 0 18px 48px rgb(22 24 29 / 24%);
+  --shadow-bar: 0 1px 0 var(--line);
 
-  --font-interface:
-    "Segoe UI Variable Text", "Segoe UI Variable", "Malgun Gothic", "Noto Sans KR", system-ui,
-    sans-serif;
-  --font-mono: "Cascadia Mono", "Consolas", "D2Coding", ui-monospace, monospace;
+  --font-ui:
+    "Pretendard", "Segoe UI Variable Text", "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo",
+    "Noto Sans KR", system-ui, sans-serif;
+  --font-num: "Cascadia Mono", "Consolas", "Menlo", "D2Coding", ui-monospace, monospace;
+
+  --text-label: 12px;
+  --text-caption: 13px;
+  --text-body: 15px;
+  --text-heading: 17px;
+  --text-title: 24px;
+  --text-count: 28px;
+  --leading-label: 16px;
+  --leading-caption: 18px;
+  --leading-body: 22px;
+  --leading-heading: 24px;
+  --leading-title: 32px;
   --weight-medium: 600;
   --weight-strong: 700;
-  --weight-bold: 700;
-  --font-label: 12px;
-  --font-caption: 14px;
-  --font-body: 16px;
-  --font-section: 20px;
-  --font-title: 40px;
-  --font-title-narrow: 30px;
-  --font-count: 32px;
-  --tracking-title: -0.03em;
-  --tracking-eyebrow: 0.1em;
-  --line-label: 16px;
-  --line-caption: 20px;
-  --line-body: 24px;
-  --line-section: 28px;
-  --line-title: 44px;
-  --line-title-narrow: 36px;
 
   --space-1: 4px;
   --space-2: 8px;
@@ -79,28 +64,26 @@
   --space-8: 32px;
   --space-10: 40px;
   --space-12: 48px;
-  --space-16: 64px;
-  --radius-control: 2px;
-  --radius-surface: 4px;
-  --radius-round: 999px;
+
+  --radius-control: 4px;
+  --radius-panel: 6px;
+  --radius-dialog: 8px;
+
   --control-min: 44px;
-  --control-primary: 52px;
-  --control-mode-tab: 76px;
-  --brand-mark-size: 48px;
-  --command-bar-height: 72px;
-  --content-max: 1320px;
+  --control-primary: 48px;
+  --row-min: 40px;
+  --appbar-height: 60px;
+  --brand-mark-size: 40px;
+  --content-max: 1280px;
   --gutter: 32px;
-  --run-column: 400px;
-  --settings-index: 200px;
-  --settings-content-max: 820px;
+  --settings-index: 184px;
+  --settings-content-max: 880px;
   --exclusion-list-max-height: 320px;
-  --perforation-notch: 14px;
 
   --motion-fast: 120ms;
-  --motion-state: 180ms;
-  --motion-panel: 220ms;
+  --motion-state: 160ms;
   --motion-spin: 1s;
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-linear: linear;
 }
 
@@ -112,8 +95,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   :root {
-    --motion-fast: 80ms;
-    --motion-state: 80ms;
-    --motion-panel: 80ms;
+    --motion-fast: 0ms;
+    --motion-state: 0ms;
   }
 }

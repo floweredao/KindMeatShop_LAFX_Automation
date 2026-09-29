@@ -1,3 +1,4 @@
+import { History } from "lucide-react"
 import { useCallback, useEffect, useId, useRef, useState } from "react"
 import type {
   DesktopLabelBackup,
@@ -119,8 +120,8 @@ export function LabelBackupSettings({
 
   if (api.listLabelBackups === undefined || labelFolder.trim() === "") return null
   return (
-    <section className="settings-panel" aria-labelledby={headingId}>
-      <header>
+    <section className="settings-section" aria-labelledby={headingId}>
+      <header className="settings-section-header">
         <h2 id={headingId} ref={headingRef} tabIndex={-1}>
           자동 백업
         </h2>
@@ -131,54 +132,70 @@ export function LabelBackupSettings({
       {feedback === null || selected !== null ? null : (
         <InlineAlert tone={feedback.tone}>{feedback.message}</InlineAlert>
       )}
-      {listing === null ? <p role="status">백업 목록을 불러오고 있습니다.</p> : null}
       {listing?.kind === "unavailable" ? (
         <InlineAlert tone="error">{listing.message}</InlineAlert>
-      ) : null}
-      {listing?.kind === "ready" && listing.backups.length === 0 ? (
-        <p>아직 저장된 백업이 없습니다. 라벨을 수정하면 자동으로 보관합니다.</p>
-      ) : null}
-      {listing?.kind === "ready" ? (
-        <ul className="mapping-candidate-list">
-          {listing.backups.map((backup) => (
-            <li key={backup.backupId}>
-              <strong>{new Date(backup.createdAt).toLocaleString("ko-KR")}</strong>
-              <p>
-                {backup.reason === "restore"
-                  ? "복원 전"
-                  : backup.reason === "migration"
-                    ? "라벨 폴더 전환 전"
-                    : "라벨 수정 전"}{" "}
-                · 라벨 {backup.relativePaths.length}개
-              </p>
-              <button
-                className="secondary-button"
-                disabled={disabled || pending || api.restoreLabelBackup === undefined}
-                onClick={(event) => {
-                  invokerRef.current = event.currentTarget
-                  setRelativePath("")
-                  setFeedback(null)
-                  setPending(true)
-                  void load().then((next) => {
-                    setPending(false)
-                    if (next?.kind !== "ready") return
-                    const current = next.backups.find((item) => item.backupId === backup.backupId)
-                    if (current === undefined)
-                      setFeedback({
-                        message: "백업 목록이 바뀌었습니다. 다시 선택하세요.",
-                        tone: "error",
+      ) : (
+        <div className="settings-panel">
+          {listing === null ? (
+            <p className="settings-message" role="status">
+              백업 목록을 불러오고 있습니다.
+            </p>
+          ) : null}
+          {listing?.kind === "ready" && listing.backups.length === 0 ? (
+            <p className="settings-message">
+              아직 저장된 백업이 없습니다. 라벨을 수정하면 자동으로 보관합니다.
+            </p>
+          ) : null}
+          {listing?.kind === "ready" && listing.backups.length > 0 ? (
+            <ul className="settings-list">
+              {listing.backups.map((backup) => (
+                <li className="settings-row" key={backup.backupId}>
+                  <History aria-hidden="true" className="settings-row-icon" />
+                  <span className="settings-row-text">
+                    <strong className="backup-time">
+                      {new Date(backup.createdAt).toLocaleString("ko-KR")}
+                    </strong>
+                    <small>
+                      {backup.reason === "restore"
+                        ? "복원 전"
+                        : backup.reason === "migration"
+                          ? "라벨 폴더 전환 전"
+                          : "라벨 수정 전"}{" "}
+                      · 라벨 {backup.relativePaths.length}개
+                    </small>
+                  </span>
+                  <button
+                    className="secondary-button"
+                    disabled={disabled || pending || api.restoreLabelBackup === undefined}
+                    onClick={(event) => {
+                      invokerRef.current = event.currentTarget
+                      setRelativePath("")
+                      setFeedback(null)
+                      setPending(true)
+                      void load().then((next) => {
+                        setPending(false)
+                        if (next?.kind !== "ready") return
+                        const current = next.backups.find(
+                          (item) => item.backupId === backup.backupId,
+                        )
+                        if (current === undefined)
+                          setFeedback({
+                            message: "백업 목록이 바뀌었습니다. 다시 선택하세요.",
+                            tone: "error",
+                          })
+                        else setSelected(current)
                       })
-                    else setSelected(current)
-                  })
-                }}
-                type="button"
-              >
-                복원 선택
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+                    }}
+                    type="button"
+                  >
+                    복원 선택
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      )}
       {selected === null ? null : (
         <LabelBackupRestoreDialog
           backup={selected}

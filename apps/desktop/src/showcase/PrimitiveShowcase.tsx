@@ -77,7 +77,6 @@ export function PrimitiveShowcase() {
     >
       <div className="showcase-page">
         <header className="page-heading">
-          <p className="eyebrow">DESIGN SYSTEM</p>
           <h1>프리미티브 쇼케이스</h1>
           <p className="page-description">
             실제 화면을 조립하기 전에 모든 상태와 긴 한국어 문장을 확인합니다.
@@ -156,6 +155,21 @@ export function PrimitiveShowcase() {
             <StatusBadge tone="forbidden">금지</StatusBadge>
             <StatusBadge tone="warning">경고</StatusBadge>
             <StatusBadge tone="neutral">확인 중</StatusBadge>
+            <StatusBadge tone="info">공식 조회</StatusBadge>
+          </div>
+          <div className="showcase-row showcase-label-row">
+            <StatusBadge tone="ready">검증 완료</StatusBadge>
+            <strong>한우 안심 500g</strong>
+            <span className="showcase-chip-field">
+              <small>이력번호</small>
+              <code className="history-chip">002093745581</code>
+            </span>
+            <span className="showcase-chip-field">
+              <small>도축일</small>
+              <time className="history-chip" dateTime="2026-09-24">
+                2026.09.24
+              </time>
+            </span>
           </div>
         </section>
 

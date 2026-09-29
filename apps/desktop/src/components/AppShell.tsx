@@ -51,10 +51,7 @@ export function AppShell({
           <span className="brand-mark">
             <img alt="친절정육점 로고" src="./brand/kind-meat-shop-original-square.png" />
           </span>
-          <span className="brand-name">
-            <strong>친절정육점 라벨 관리 프로그램</strong>
-            <small aria-hidden="true">Label Workbench</small>
-          </span>
+          <strong className="brand-name">친절정육점 라벨 관리 프로그램</strong>
         </div>
         <nav className="nav-items">
           {navigation.map(({ icon: Icon, label, view }) => (

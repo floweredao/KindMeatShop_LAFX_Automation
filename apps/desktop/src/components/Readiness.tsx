@@ -20,7 +20,15 @@ function ReadinessIcon({ kind }: { readonly kind: ReadinessStepProps["kind"] }) 
 }
 
 export function ReadinessStep({ detail, kind, label, state }: ReadinessStepProps) {
-  const StateIcon = state === "ready" || state === "selected" ? CheckCircle2 : CircleAlert
+  const confirmed = state === "ready" || state === "selected"
+  const StateIcon = confirmed ? CheckCircle2 : CircleAlert
+  const stateTone = confirmed
+    ? "ready"
+    : state === "required"
+      ? "blocked"
+      : state === "invalid"
+        ? "warning"
+        : "info"
   const stateLabel =
     state === "ready"
       ? kind === "api"
@@ -43,14 +51,21 @@ export function ReadinessStep({ detail, kind, label, state }: ReadinessStepProps
         <span className="readiness-copy-heading">
           <strong>{label}</strong>
           <span
-            className="readiness-state"
-            data-icon={state === "ready" || state === "selected" ? "confirmed" : "attention"}
+            className="readiness-state status-badge"
+            data-icon={confirmed ? "confirmed" : "attention"}
+            data-tone={stateTone}
           >
             <StateIcon aria-hidden="true" />
             {stateLabel}
           </span>
         </span>
-        <small>{formatDisplayPath(detail)}</small>
+        <small
+          className={
+            confirmed && kind !== "api" ? "readiness-detail readiness-path" : "readiness-detail"
+          }
+        >
+          {formatDisplayPath(detail)}
+        </small>
       </span>
     </div>
   )

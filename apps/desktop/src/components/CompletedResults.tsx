@@ -1,3 +1,4 @@
+import { BadgeCheck } from "lucide-react"
 import { useEffect, useId, useRef, useState } from "react"
 import type { DesktopValidationResult } from "../../electron/contracts.ts"
 import { formatDisplayPath } from "../display-path.ts"
@@ -58,7 +59,7 @@ export function CompletedResults({ result, detailsOnly = false, onClose }: Compl
     <section aria-label="이번 작업 결과" className="completed-results">
       {detailsOnly ? null : (
         <section className="work-summary" aria-labelledby={summaryTitleId}>
-          <header className="work-summary-header">
+          <header className="work-summary-header panel-header">
             <div>
               <h2 id={summaryTitleId}>이번 작업 요약</h2>
               <p>처리 결과를 확인하고, 파일별 내역은 상세 보기에서 확인하세요.</p>
@@ -67,107 +68,115 @@ export function CompletedResults({ result, detailsOnly = false, onClose }: Compl
               상세 보기
             </button>
           </header>
-          {result.historyPersistenceWarning === undefined ? null : (
-            <InlineAlert tone="error">
-              <strong>완료 내역이 저장되지 않았습니다</strong>
-              <p>{result.historyPersistenceWarning}</p>
-            </InlineAlert>
-          )}
-          {result.correction === undefined ? null : (
-            <InlineAlert tone={result.correction.status === "applied" ? "success" : "warning"}>
-              <strong>
-                {result.correction.status === "applied"
-                  ? "요청한 이력번호 반영 확인"
-                  : "요청한 이력번호가 반영되지 않았습니다"}
-              </strong>
-              <p>
-                {result.correction.relativePath} · 요청 {result.correction.requestedHistoryNumber} ·
-                출력 {result.correction.appliedHistoryNumber ?? "발행 안 됨"}
-              </p>
-            </InlineAlert>
-          )}
-          {allExcluded ? (
-            <InlineAlert tone="error">
-              <strong>수정된 라벨이 없습니다</strong>
-              <p>
-                {result.failedFiles.length > 0
-                  ? "안전 기준을 통과하지 못해 모든 라벨이 제외되었습니다."
-                  : "선택한 범위에 수정할 라벨이 없어 기존 파일을 그대로 두었습니다."}
-              </p>
-              <ul className="result-highlight-list">
-                {highlightedFailures.map((failure) => (
-                  <li key={failure.relativePath}>{failure.relativePath}</li>
-                ))}
-              </ul>
-              {result.failedFiles.length > highlightedFailures.length ? (
-                <small>외 {result.failedFiles.length - highlightedFailures.length}개</small>
-              ) : null}
-            </InlineAlert>
-          ) : highlightedNotices.length > 0 ? (
-            <InlineAlert tone="warning">
-              <strong>이력번호 교체 시점을 확인하세요</strong>
-              <ul className="result-highlight-list">
-                {highlightedNotices.map((notice) => (
-                  <li key={`${notice.historyNumber}-${notice.practicalExpiry}`}>
-                    <span className="result-highlight-product">
-                      {notice.partName}({notice.historyNumber})
-                    </span>
-                    <span>
-                      최대 소비기한{" "}
-                      <span className="result-highlight-days">
-                        {notice.daysRemaining < 0
-                          ? `${Math.abs(notice.daysRemaining)}일 지남`
-                          : `${notice.daysRemaining}일 남음`}
-                      </span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              {result.replacementList.length > highlightedNotices.length ? (
-                <small>외 {result.replacementList.length - highlightedNotices.length}건</small>
-              ) : null}
-            </InlineAlert>
-          ) : null}
-          <dl aria-label="검증 처리 수" className="work-summary-counts">
-            <div>
-              <dt>검증 완료</dt>
-              <dd>{result.modifiedFiles.length}</dd>
-            </div>
-            <div>
-              <dt>DB 기준·정정 반영</dt>
-              <dd>{adoptionCount}</dd>
-            </div>
-            <div>
-              <dt>외부 수정 자동 반영</dt>
-              <dd>{externalCount}</dd>
-            </div>
-            <div>
-              <dt>라벨 번호 검증 사용</dt>
-              <dd>{embeddedCount}</dd>
-            </div>
-            <div>
-              <dt>검증 실패</dt>
-              <dd>{result.failedFiles.length}</dd>
-            </div>
-            <div>
-              <dt>수동 제외</dt>
-              <dd data-value={result.excludedLabelPaths === undefined ? "missing" : undefined}>
-                {result.excludedLabelPaths?.length ?? "기록 없음"}
-              </dd>
-            </div>
-            {result.readyFiles === undefined ? null : (
-              <div>
-                <dt>이번 작업 검증 완료</dt>
-                <dd>{result.readyFiles.length}</dd>
-              </div>
+          <div className="work-summary-body">
+            {result.historyPersistenceWarning === undefined ? null : (
+              <InlineAlert tone="error">
+                <strong>완료 내역이 저장되지 않았습니다</strong>
+                <p>{result.historyPersistenceWarning}</p>
+              </InlineAlert>
             )}
-          </dl>
-          <p className="result-output-path">
-            <strong>라벨 폴더</strong>
-            {result.outputPath === null
-              ? "이번 작업에서 수정한 라벨이 없습니다."
-              : formatDisplayPath(result.outputPath)}
-          </p>
+            {result.correction === undefined ? null : (
+              <InlineAlert tone={result.correction.status === "applied" ? "success" : "warning"}>
+                <strong>
+                  {result.correction.status === "applied"
+                    ? "요청한 이력번호 반영 확인"
+                    : "요청한 이력번호가 반영되지 않았습니다"}
+                </strong>
+                <p>
+                  {result.correction.relativePath} · 요청 {result.correction.requestedHistoryNumber}{" "}
+                  · 출력 {result.correction.appliedHistoryNumber ?? "발행 안 됨"}
+                </p>
+              </InlineAlert>
+            )}
+            {allExcluded ? (
+              <InlineAlert tone="error">
+                <strong>수정된 라벨이 없습니다</strong>
+                <p>
+                  {result.failedFiles.length > 0
+                    ? "안전 기준을 통과하지 못해 모든 라벨이 제외되었습니다."
+                    : "선택한 범위에 수정할 라벨이 없어 기존 파일을 그대로 두었습니다."}
+                </p>
+                <ul className="result-highlight-list result-path-list">
+                  {highlightedFailures.map((failure) => (
+                    <li key={failure.relativePath}>{failure.relativePath}</li>
+                  ))}
+                </ul>
+                {result.failedFiles.length > highlightedFailures.length ? (
+                  <small>외 {result.failedFiles.length - highlightedFailures.length}개</small>
+                ) : null}
+              </InlineAlert>
+            ) : highlightedNotices.length > 0 ? (
+              <InlineAlert tone="warning">
+                <strong>이력번호 교체 시점을 확인하세요</strong>
+                <ul className="result-highlight-list">
+                  {highlightedNotices.map((notice) => (
+                    <li key={`${notice.historyNumber}-${notice.practicalExpiry}`}>
+                      <span className="result-highlight-product">
+                        {notice.partName} <code>{notice.historyNumber}</code>
+                      </span>
+                      <span>
+                        최대 소비기한{" "}
+                        <span className="result-highlight-days">
+                          <span className="result-highlight-number">
+                            {Math.abs(notice.daysRemaining)}
+                          </span>
+                          {notice.daysRemaining < 0 ? "일 지남" : "일 남음"}
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                {result.replacementList.length > highlightedNotices.length ? (
+                  <small>외 {result.replacementList.length - highlightedNotices.length}건</small>
+                ) : null}
+              </InlineAlert>
+            ) : null}
+            <dl aria-label="검증 처리 수" className="work-summary-counts">
+              <div data-tone={result.modifiedFiles.length > 0 ? "ok" : undefined}>
+                <dt>
+                  <BadgeCheck aria-hidden="true" />
+                  검증 완료
+                </dt>
+                <dd>{result.modifiedFiles.length}</dd>
+              </div>
+              <div>
+                <dt>DB 기준·정정 반영</dt>
+                <dd>{adoptionCount}</dd>
+              </div>
+              <div>
+                <dt>외부 수정 자동 반영</dt>
+                <dd>{externalCount}</dd>
+              </div>
+              <div>
+                <dt>라벨 번호 검증 사용</dt>
+                <dd>{embeddedCount}</dd>
+              </div>
+              <div>
+                <dt>검증 실패</dt>
+                <dd>{result.failedFiles.length}</dd>
+              </div>
+              <div>
+                <dt>수동 제외</dt>
+                <dd data-value={result.excludedLabelPaths === undefined ? "missing" : undefined}>
+                  {result.excludedLabelPaths?.length ?? "기록 없음"}
+                </dd>
+              </div>
+              {result.readyFiles === undefined ? null : (
+                <div>
+                  <dt>이번 작업 검증 완료</dt>
+                  <dd>{result.readyFiles.length}</dd>
+                </div>
+              )}
+            </dl>
+            <p className="result-output-path">
+              <span className="result-output-label">라벨 폴더</span>
+              {result.outputPath === null ? (
+                <span className="result-output-empty">이번 작업에서 수정한 라벨이 없습니다.</span>
+              ) : (
+                <span className="result-output-value">{formatDisplayPath(result.outputPath)}</span>
+              )}
+            </p>
+          </div>
         </section>
       )}
 

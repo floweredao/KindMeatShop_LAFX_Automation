@@ -102,9 +102,6 @@ export function ValidationView({
   return (
     <section className="product-page validation-page" data-mode={mode}>
       <header className="page-heading product-heading">
-        <p className="eyebrow">
-          {mode === "bulk" ? "Label safety · Folder" : "Label safety · Single"}
-        </p>
         <h1 tabIndex={-1}>{mode === "bulk" ? "전체 라벨 수정" : "개별 라벨 수정"}</h1>
         <p className="page-description">
           선택한 라벨을 검증하고 백업한 뒤, 같은 파일의 날짜와 이력번호를 수정합니다.
@@ -122,52 +119,39 @@ export function ValidationView({
 
       <div className="validation-page-layout">
         <section className="validation-workbench" aria-labelledby="validation-workbench-title">
-          <div className="results-column">
-            <div className="validation-results">
-              {completed ? (
-                <>
-                  <CompletedResults result={completed} />
-                  {completed.outputPath !== null && completed.completionEntryId !== undefined ? (
-                    <button
-                      className="secondary-button"
-                      type="button"
-                      onClick={() => onOpenHistoryOutput(completed.completionEntryId ?? "")}
-                    >
-                      <FolderOpen aria-hidden="true" />
-                      이번 출력 폴더 열기
-                    </button>
-                  ) : null}
-                </>
-              ) : (
-                <section
-                  aria-label="이번 작업 결과"
-                  className="completed-results"
-                  data-empty="true"
-                >
-                  <section className="work-summary" aria-labelledby="work-summary-title">
-                    <header className="work-summary-header">
-                      <span className="work-summary-empty-mark" aria-hidden="true">
-                        <ClipboardList />
-                      </span>
-                      <div>
-                        <h2 id="work-summary-title">이번 작업 요약</h2>
-                        <p>수정을 시작하면 이곳에 처리 결과와 파일별 내역이 표시됩니다.</p>
-                      </div>
-                    </header>
-                  </section>
+          <div className="validation-results panel">
+            {completed ? (
+              <>
+                <CompletedResults result={completed} />
+                {completed.outputPath !== null && completed.completionEntryId !== undefined ? (
+                  <button
+                    className="secondary-button result-output-open"
+                    type="button"
+                    onClick={() => onOpenHistoryOutput(completed.completionEntryId ?? "")}
+                  >
+                    <FolderOpen aria-hidden="true" />
+                    이번 출력 폴더 열기
+                  </button>
+                ) : null}
+              </>
+            ) : (
+              <section aria-label="이번 작업 결과" className="completed-results" data-empty="true">
+                <section className="work-summary" aria-labelledby="work-summary-title">
+                  <header className="work-summary-header work-summary-empty">
+                    <span className="work-summary-empty-mark" aria-hidden="true">
+                      <ClipboardList />
+                    </span>
+                    <div>
+                      <h2 id="work-summary-title">이번 작업 요약</h2>
+                      <p>수정을 시작하면 이곳에 처리 결과와 파일별 내역이 표시됩니다.</p>
+                    </div>
+                  </header>
                 </section>
-              )}
-            </div>
-            <CompletionHistory
-              clearDisabled={validationRunning}
-              entries={completionHistory}
-              error={completionHistoryError}
-              onClear={onClearHistory}
-              onOpenOutput={onOpenHistoryOutput}
-            />
+              </section>
+            )}
           </div>
 
-          <div className="run-column">
+          <div className="run-column panel">
             <HistoryCorrectionHeader
               disabled={
                 validationRunning ||
@@ -302,6 +286,14 @@ export function ValidationView({
               ) : null}
             </div>
           </div>
+
+          <CompletionHistory
+            clearDisabled={validationRunning}
+            entries={completionHistory}
+            error={completionHistoryError}
+            onClear={onClearHistory}
+            onOpenOutput={onOpenHistoryOutput}
+          />
         </section>
       </div>
       {review === null ? null : (

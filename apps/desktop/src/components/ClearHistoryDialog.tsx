@@ -29,7 +29,7 @@ export function ClearHistoryDialog({
       aria-describedby="clear-history-description clear-history-warning"
       aria-labelledby="clear-history-title"
       aria-busy={pending}
-      className="result-details-dialog"
+      className="result-details-dialog dialog-compact"
       onCancel={(event) => {
         event.preventDefault()
         if (!pending) onCancel()

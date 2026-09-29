@@ -7,32 +7,29 @@ dialog::backdrop {
 }
 
 .result-details-dialog,
-.history-workflow-dialog,
-.dialog-preview {
-  width: min(960px, calc(100vw - 32px));
-  max-width: none;
-  max-height: min(88dvh, 920px);
+.history-workflow-dialog {
+  inline-size: min(60rem, 100vw - 2rem);
+  max-inline-size: none;
+  max-block-size: min(88dvh, 57.5rem);
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--ink);
-  border-radius: var(--radius-surface);
-  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-dialog);
+  background: var(--panel);
   box-shadow: var(--shadow-dialog);
 }
 
-.result-details-dialog[open],
-.history-workflow-dialog[open] {
+.dialog-compact {
+  inline-size: min(35rem, 100vw - 2rem);
+}
+
+.result-details-dialog[open] {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  animation: dialog-enter var(--motion-panel) var(--ease-out);
 }
 
-.history-correction-dialog,
-.dialog-preview {
-  width: min(560px, calc(100vw - 32px));
-}
-
-.history-correction-dialog[open] {
+.history-workflow-dialog[open] {
+  display: grid;
   grid-template-rows: auto minmax(0, 1fr);
 }
 
@@ -40,69 +37,54 @@ dialog::backdrop {
   grid-template-rows: minmax(0, 1fr);
 }
 
-@keyframes dialog-enter {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
+.history-workflow-dialog > form {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+}
 
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+.history-workflow-dialog > .history-review-form {
+  grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
 .result-details-header {
   position: relative;
   z-index: 2;
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--space-4);
-  padding: var(--space-5) var(--space-6);
-  border-bottom: 1px solid var(--rule-strong);
-  background: var(--sheet);
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-5) var(--space-6) var(--space-4);
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
 }
 
 .result-details-header > div {
   display: grid;
+  flex: 1 1 0;
   gap: var(--space-1);
   min-width: 0;
 }
 
 .result-details-header h2 {
-  display: grid;
-  gap: var(--space-1);
   margin: 0;
-  font-size: var(--font-section);
+  font-size: var(--text-heading);
   font-weight: var(--weight-strong);
-  line-height: var(--line-section);
-}
-
-.result-details-header h2::before {
-  color: var(--spot);
-  content: "Label workbench" / "";
-  font-family: var(--font-mono);
-  font-size: var(--font-label);
-  font-weight: var(--weight-medium);
-  letter-spacing: var(--tracking-eyebrow);
-  line-height: var(--line-label);
-  text-transform: uppercase;
-}
-
-.result-details-header h2:focus {
-  outline: none;
+  line-height: var(--leading-heading);
 }
 
 .result-details-header p {
   margin: 0;
-  color: var(--ink-dim);
-  font-size: var(--font-caption);
-  line-height: var(--line-caption);
+  color: var(--ink-2);
 }
 
 .result-details-header > .secondary-button {
   flex: none;
+}
+
+.result-details-header > .history-field {
+  flex: 1 0 100%;
 }
 
 .result-details-content,
@@ -112,7 +94,7 @@ dialog::backdrop {
   align-content: start;
   gap: var(--space-4);
   min-height: 0;
-  padding: var(--space-6);
+  padding: var(--space-5) var(--space-6) var(--space-6);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -124,62 +106,41 @@ dialog::backdrop {
 
 .result-details-content > section > h3 {
   margin: 0 0 var(--space-2);
-  font-size: var(--font-body);
+  font-size: var(--text-body);
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-body);
+}
+
+.result-details-content > section > p {
+  margin: 0;
+  color: var(--ink-2);
 }
 
 .result-details-content > section > ul {
   display: grid;
   gap: var(--space-1);
-  font-family: var(--font-mono);
-  font-size: var(--font-caption);
+  font-family: var(--font-num);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
 }
 
 .result-details-dialog > .dialog-actions,
-.history-workflow-footer,
-.history-workflow-dialog form > .dialog-actions {
+.history-workflow-dialog > form > .dialog-actions {
   padding: var(--space-4) var(--space-6);
-  border-top: 1px solid var(--rule-strong);
-  background: var(--paper);
+  border-top: 1px solid var(--line);
+  background: var(--panel);
 }
 
-.history-review-form,
-.history-correction-form,
-.history-workflow-dialog > form {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  min-height: 0;
-}
-
-.history-correction-form,
-.history-workflow-dialog > form:not(.history-review-form) {
-  grid-template-rows: minmax(0, 1fr) auto;
-}
-
-.history-field {
+:is(.result-details-dialog, .history-workflow-dialog) .history-field {
   display: grid;
   gap: var(--space-1);
-  font-size: var(--font-caption);
-  font-weight: var(--weight-medium);
-  line-height: var(--line-caption);
+  min-width: 0;
 }
 
-.history-field:has(> input[type="checkbox"]),
-.history-field:has(> input[type="radio"]) {
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: var(--space-3);
-  min-height: var(--control-min);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--rule-strong);
-  border-radius: var(--radius-surface);
-  background: var(--sheet);
+:is(.result-details-dialog, .history-workflow-dialog) .history-field > span:first-child {
+  font-size: var(--text-caption);
   font-weight: var(--weight-medium);
-  cursor: pointer;
-}
-
-.history-field:has(> input:checked) {
-  border-color: var(--ink);
-  background: var(--spot-wash);
+  line-height: var(--leading-caption);
 }
 
 .history-input-shell {
@@ -187,21 +148,33 @@ dialog::backdrop {
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: var(--space-2);
-  padding-left: var(--space-3);
-  border: 1px solid var(--rule-strong);
+  padding-inline-start: var(--space-3);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-control);
-  background: var(--sheet);
+  background: var(--panel);
+  transition: border-color var(--motion-fast) var(--ease-out);
 }
 
-.history-input-shell:focus-within {
-  border-color: var(--ink);
+.history-input-shell > svg {
+  color: var(--ink-2);
 }
 
 .history-input-shell input {
+  padding-inline-start: 0;
   border: 0;
-  font-family: var(--font-mono);
-  font-size: 18px;
-  letter-spacing: 0.04em;
+  font-family: var(--font-num);
+  font-size: var(--text-heading);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--leading-heading);
+}
+
+.history-input-shell input::placeholder {
+  font-family: var(--font-ui);
+  font-size: var(--text-body);
+}
+
+.history-input-shell:focus-within {
+  border-color: var(--focus);
 }
 
 .history-input-shell input:focus-visible {
@@ -214,283 +187,248 @@ dialog::backdrop {
   outline-offset: 2px;
 }
 
-.history-workflow-body fieldset {
-  display: grid;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  border: 0;
+.history-input-shell:has(input:disabled) {
+  border-color: var(--line);
+  background: var(--panel-sunk);
 }
 
-.history-workflow-body fieldset legend {
-  margin-bottom: var(--space-2);
-  padding: 0;
-  font-family: var(--font-mono);
-  font-size: var(--font-caption);
-  font-weight: var(--weight-strong);
+.history-input-shell:hover:not(:focus-within, :has(input:disabled)) {
+  border-color: var(--ink-2);
 }
 
-.history-review-list {
-  display: grid;
-  gap: var(--space-4);
-  counter-reset: review-item;
-}
-
-.history-review-list > li > article {
-  display: grid;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-surface);
-  background: var(--paper);
-}
-
-.history-review-list article > h3 {
-  display: flex;
-  gap: var(--space-3);
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: var(--font-caption);
-  line-height: var(--line-caption);
-}
-
-.history-review-list article > h3::before {
-  counter-increment: review-item;
-  content: counter(review-item, decimal-leading-zero) / "";
-  color: var(--spot);
-}
-
-.history-review-list dl {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
-  margin: 0;
-}
-
-.history-review-list dl > div {
-  display: grid;
-  gap: 2px;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-control);
-  background: var(--sheet);
-}
-
-.history-review-list dt {
-  color: var(--ink-dim);
-  font-size: var(--font-label);
-}
-
-.history-review-list dd {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  user-select: text;
-}
-
-.history-review-list fieldset {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.history-review-list fieldset legend {
-  grid-column: 1 / -1;
-  margin-bottom: var(--space-2);
-  padding: 0;
-  font-size: var(--font-caption);
-  font-weight: var(--weight-medium);
-}
-
-.history-review-list fieldset label {
+.history-option {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: var(--space-3);
   min-height: var(--control-min);
   padding: var(--space-3);
-  border: 1px solid var(--rule-strong);
-  border-radius: var(--radius-surface);
-  background: var(--sheet);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--panel);
   cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out);
 }
 
-.history-review-list fieldset label:has(input:checked) {
-  border-color: var(--ink);
-  background: var(--spot-wash);
+.history-option input {
+  margin: 0;
 }
 
-.history-review-list fieldset label:has(input:disabled) {
-  color: var(--ink-dim);
+.history-option > span {
+  min-width: 0;
+}
+
+.history-option > .history-recommendation {
+  grid-column: 3;
+  justify-self: end;
+}
+
+.history-option input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.history-option:has(input:disabled) {
+  border-color: var(--line);
+  background: var(--panel-sunk);
+  color: var(--ink-2);
   cursor: not-allowed;
 }
 
-.history-review-list fieldset label > span {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  font-family: var(--font-mono);
-  font-size: var(--font-caption);
+.history-option:has(input:checked) {
+  padding: calc(var(--space-3) - 1px);
+  border: 2px solid var(--accent);
 }
 
-.history-recommendation {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-round);
-  background: var(--success-wash);
-  color: var(--success);
-  font-family: var(--font-interface);
-  font-size: var(--font-label);
+.history-option:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.history-option:hover:not(:has(input:disabled)) {
+  background: var(--hover);
+}
+
+.history-option:active:not(:has(input:disabled)) {
+  background: var(--press);
+}
+
+.history-review-list article {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.history-review-list > li + li > article {
+  margin-top: var(--space-5);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--line);
+}
+
+.history-review-list article > h3 {
+  margin: 0;
+  font-family: var(--font-num);
+  font-size: var(--text-body);
+  font-weight: var(--weight-strong);
+  letter-spacing: 0;
+  line-height: var(--leading-body);
+}
+
+.history-review-list fieldset,
+.history-workflow-body > fieldset {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.history-review-list fieldset {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--space-4);
+}
+
+.history-workflow-body > fieldset + fieldset {
+  margin-top: var(--space-2);
+}
+
+.history-review-list legend {
+  margin-bottom: var(--space-1);
+  padding: 0;
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-caption);
+}
+
+.history-workflow-body > fieldset > legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  font-family: var(--font-num);
   font-weight: var(--weight-strong);
 }
 
-.history-recommendation svg {
-  width: 14px;
-  height: 14px;
-}
-
-.history-field:has(> input[type="radio"]) span {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
-
-.result-details-dialog .mapping-candidate-list {
+.history-review-list dl {
   display: grid;
-  gap: var(--space-2);
-}
-
-.result-details-dialog .mapping-candidate-list > li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--space-3);
-  align-items: center;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--rule-strong);
-  border-radius: var(--radius-surface);
-  background: var(--sheet);
-}
-
-.result-details-dialog .mapping-candidate-list > li:hover {
-  background: var(--paper);
-}
-
-.result-details-dialog .mapping-candidate-list dl {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2) var(--space-4);
   margin: 0;
 }
 
-.result-details-dialog .mapping-candidate-list dt {
-  color: var(--ink-dim);
-  font-size: var(--font-label);
-}
-
-.result-details-dialog .mapping-candidate-list dd {
-  margin: 0;
-  font-weight: var(--weight-medium);
-}
-
-.result-details-dialog .mapping-candidate-list dd:last-child {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
-
-.result-details-dialog .result-details-content > .notice-grid {
-  margin: 0;
-}
-
-.dialog-preview[open] {
+.history-review-list dl > div,
+.mapping-candidate-list dl > div {
   display: grid;
-  gap: var(--space-3);
-  padding: var(--space-6);
-  animation: dialog-enter var(--motion-panel) var(--ease-out);
+  align-content: start;
+  gap: var(--space-1);
+  min-width: 0;
 }
 
-.dialog-preview > svg {
-  width: 28px;
-  height: 28px;
-  color: var(--info);
+.history-review-list dt,
+.mapping-candidate-list dt {
+  color: var(--ink-2);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-label);
 }
 
-.dialog-preview[data-tone="destructive"] > svg,
-.dialog-preview[data-tone="destructive"] h2 {
-  color: var(--forbidden);
-}
-
-.dialog-preview h2 {
+.history-review-list dd,
+.mapping-candidate-list dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
   margin: 0;
-  font-size: var(--font-section);
-  line-height: var(--line-section);
 }
 
-.dialog-preview p {
+.mapping-candidate-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.5fr) auto;
+  column-gap: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+}
+
+.mapping-candidate-list > li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+}
+
+.mapping-candidate-list > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.mapping-candidate-list dl {
+  display: grid;
+  grid-column: 1 / 5;
+  grid-template-columns: subgrid;
   margin: 0;
-  color: var(--ink-dim);
 }
 
-.dialog-preview .dialog-actions button:not(.dialog-primary) {
-  min-height: var(--control-min);
-  padding: var(--space-2) var(--space-4);
-  border: 1px solid var(--rule-strong);
-  border-radius: var(--radius-control);
-  background: var(--sheet);
+.mapping-candidate-list button {
+  grid-column: 5;
 }
 
 @media (max-width: 767px) {
   .result-details-dialog,
-  .history-workflow-dialog,
-  .dialog-preview {
-    width: calc(100vw - 16px);
-    max-height: calc(100dvh - 16px);
+  .history-workflow-dialog {
+    inline-size: calc(100vw - 1rem);
+    max-block-size: calc(100dvh - 1rem);
   }
 
-  .result-details-header,
+  .result-details-header {
+    padding: var(--space-4) var(--space-4) var(--space-3);
+  }
+
   .result-details-content,
   .history-workflow-body,
-  .history-review-body,
-  .result-details-dialog > .dialog-actions,
-  .history-workflow-footer,
-  .history-workflow-dialog form > .dialog-actions {
-    padding-inline: var(--space-4);
+  .history-review-body {
+    padding: var(--space-4);
   }
 
-  .history-review-list dl,
-  .result-details-dialog .mapping-candidate-list > li {
+  .result-details-dialog > .dialog-actions,
+  .history-workflow-dialog > form > .dialog-actions {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  :is(.result-details-dialog, .history-workflow-dialog) .dialog-actions > button {
+    flex: 1 1 auto;
+  }
+
+  .history-review-list fieldset {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .dialog-actions > button {
-    flex: 1 1 auto;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .result-details-dialog[open],
-  .history-workflow-dialog[open],
-  .dialog-preview[open] {
-    animation-name: dialog-fade;
-  }
-}
-
-@keyframes dialog-fade {
-  from {
-    opacity: 0;
+  .mapping-candidate-list {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  to {
-    opacity: 1;
+  .mapping-candidate-list > li {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--space-3);
+  }
+
+  .mapping-candidate-list dl {
+    grid-column: auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2) var(--space-4);
+  }
+
+  .mapping-candidate-list button {
+    grid-column: auto;
   }
 }
 
 @media (forced-colors: active) {
-  .history-field:has(> input:checked),
-  .history-review-list fieldset label:has(input:checked) {
-    border: 2px solid Highlight;
+  .history-option:has(input:checked) {
+    border-color: Highlight;
+  }
+
+  .history-input-shell:has(input:focus-visible),
+  .history-option:has(input:focus-visible) {
+    outline-color: Highlight;
   }
 }

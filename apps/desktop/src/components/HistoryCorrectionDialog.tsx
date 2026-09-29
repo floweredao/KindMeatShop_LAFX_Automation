@@ -72,7 +72,7 @@ export function HistoryCorrectionDialog({
       aria-busy={pending}
       aria-describedby="history-correction-description"
       aria-labelledby="history-correction-title"
-      className="history-workflow-dialog history-correction-dialog"
+      className="history-workflow-dialog history-correction-dialog dialog-compact"
       onCancel={(event) => {
         event.preventDefault()
         if (!pending) onCancel()
@@ -122,7 +122,7 @@ export function HistoryCorrectionDialog({
             </select>
           </label>
           {excluded ? (
-            <label className="history-field">
+            <label className="history-option">
               <input
                 type="checkbox"
                 checked={exclusionOverride}
@@ -217,17 +217,19 @@ export function HistoryCorrectionHeader({
   }
 
   return (
-    <header className="validation-workbench-header">
-      <h2 id="validation-workbench-title">수정 범위와 준비 상태</h2>
-      <button
-        className="secondary-button"
-        disabled={disabled}
-        onClick={() => setOpen(true)}
-        ref={triggerRef}
-        type="button"
-      >
-        현장 이력번호 정정
-      </button>
+    <>
+      <header className="validation-workbench-header">
+        <h2 id="validation-workbench-title">수정 범위와 준비 상태</h2>
+        <button
+          className="secondary-button"
+          disabled={disabled}
+          onClick={() => setOpen(true)}
+          ref={triggerRef}
+          type="button"
+        >
+          현장 이력번호 정정
+        </button>
+      </header>
       {open ? (
         <HistoryCorrectionDialog
           error={error}
@@ -240,6 +242,6 @@ export function HistoryCorrectionHeader({
           relativePaths={relativePaths}
         />
       ) : null}
-    </header>
+    </>
   )
 }

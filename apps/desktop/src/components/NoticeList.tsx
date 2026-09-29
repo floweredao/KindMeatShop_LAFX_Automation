@@ -35,7 +35,7 @@ export function NoticeList({ emptyMessage, items, loading = false, title }: Noti
           <Clock3 aria-hidden="true" />
           <h2>{title}</h2>
         </span>
-        <strong>
+        <strong className="notice-count">
           {items.length}
           <span className="sr-only">개</span>
         </strong>
@@ -64,7 +64,10 @@ export function NoticeList({ emptyMessage, items, loading = false, title }: Noti
                     </strong>
                     <code>{item.historyNumber}</code>
                   </span>
-                  <span className="notice-severity">
+                  <span
+                    className="notice-severity status-badge"
+                    data-tone={item.severity === "expired" ? "forbidden" : "warning"}
+                  >
                     {item.severity === "expired" ? "기한 지남" : "교체 필요"}
                   </span>
                 </div>

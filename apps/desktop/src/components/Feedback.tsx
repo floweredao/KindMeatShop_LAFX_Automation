@@ -26,6 +26,13 @@ export type ProgressStep = {
   readonly state: "complete" | "current" | "failed" | "pending"
 }
 
+const progressStateCopy: Record<ProgressStep["state"], string> = {
+  complete: "완료",
+  current: "진행 중",
+  failed: "실패",
+  pending: "대기",
+}
+
 export function ProgressSteps({ steps }: { readonly steps: readonly ProgressStep[] }) {
   return (
     <ol className="progress-steps" aria-label="검증 진행 상태">
@@ -47,6 +54,7 @@ export function ProgressSteps({ steps }: { readonly steps: readonly ProgressStep
             )}
           </span>
           {step.label}
+          <small className="progress-state">{progressStateCopy[step.state]}</small>
         </li>
       ))}
     </ol>
@@ -84,10 +92,14 @@ export function ConfirmDialogPreview() {
     <div className="dialog-showcase">
       <p>확인과 금지 경고를 열어 Esc 키와 닫기 동작을 확인합니다.</p>
       <div className="dialog-trigger-row">
-        <button type="button" onClick={() => setMode("confirm")}>
+        <button className="secondary-button" type="button" onClick={() => setMode("confirm")}>
           확인 대화상자 열기
         </button>
-        <button type="button" onClick={() => setMode("destructive")}>
+        <button
+          className="secondary-button destructive-trigger"
+          type="button"
+          onClick={() => setMode("destructive")}
+        >
           금지 경고 열기
         </button>
       </div>
@@ -109,7 +121,7 @@ export function ConfirmDialogPreview() {
             : "원본 라벨은 수정하지 않고, 검증된 Excel 데이터만 새로 만듭니다."}
         </p>
         <div className="dialog-actions">
-          <button type="button" onClick={() => setMode(null)}>
+          <button className="secondary-button" type="button" onClick={() => setMode(null)}>
             {destructive ? "닫기" : "취소"}
           </button>
           {destructive ? null : (

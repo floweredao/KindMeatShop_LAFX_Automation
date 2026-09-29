@@ -1,5 +1,6 @@
-import { FileSpreadsheet, FolderOpen, RotateCcw, TriangleAlert } from "lucide-react"
+import { FileSpreadsheet, FolderOpen, TriangleAlert } from "lucide-react"
 import { formatDisplayPath } from "../display-path.ts"
+import { StatusBadge } from "./Status.tsx"
 
 type FileSettingFieldProps = {
   readonly disabled?: boolean
@@ -30,34 +31,41 @@ export function FileSettingField({
 
   return (
     <div className="file-setting-field" data-state={state}>
-      <div className="file-setting-label">
-        <Icon aria-hidden="true" />
-        <span>
-          <span className="file-setting-title">
-            <strong>{label}</strong>
-            {required ? <em>필수</em> : null}
-          </span>
-          <small>{path ? formatDisplayPath(path) : "아직 선택하지 않았습니다"}</small>
+      <Icon aria-hidden="true" className="settings-row-icon" />
+      <span className="settings-row-text">
+        <span className="file-setting-title">
+          <strong>{label}</strong>
+          {required ? (
+            <span className="status-badge" data-tone="neutral">
+              필수
+            </span>
+          ) : null}
+          {state === "changed" ? <StatusBadge tone="warning">저장 전</StatusBadge> : null}
         </span>
-      </div>
+        {path ? (
+          <span className="settings-path">{formatDisplayPath(path)}</span>
+        ) : (
+          <span className="file-setting-empty">아직 선택하지 않았습니다</span>
+        )}
+        <small id={`${resolvedFieldId}-hint`} className={invalid ? "field-error" : "field-hint"}>
+          {invalid ? <TriangleAlert aria-hidden="true" /> : null}
+          {invalid
+            ? "경로를 읽을 수 없습니다. 다시 선택하세요."
+            : state === "changed"
+              ? "저장되지 않은 변경 사항입니다."
+              : hint}
+        </small>
+      </span>
       <button
         aria-describedby={`${resolvedFieldId}-hint`}
         aria-label={`${label} ${path ? "다시 선택" : "선택"}`}
+        className="secondary-button"
         disabled={disabled}
         onClick={onChoose}
         type="button"
       >
-        {state === "changed" ? <RotateCcw aria-hidden="true" /> : null}
-        {invalid ? <TriangleAlert aria-hidden="true" /> : null}
         {path ? "다시 선택" : "선택"}
       </button>
-      <small id={`${resolvedFieldId}-hint`} className={invalid ? "field-error" : "field-hint"}>
-        {invalid
-          ? "경로를 읽을 수 없습니다. 다시 선택하세요."
-          : state === "changed"
-            ? "저장되지 않은 변경 사항입니다."
-            : hint}
-      </small>
     </div>
   )
 }

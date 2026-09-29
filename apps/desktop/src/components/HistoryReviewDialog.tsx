@@ -104,16 +104,18 @@ export function HistoryReviewDialog({
                     <dl aria-label={`${item.relativePath} 이력번호 후보`}>
                       <div>
                         <dt>현재 라벨</dt>
-                        <dd>{current ?? "번호 없음"}</dd>
+                        <dd>{current === null ? "번호 없음" : <code>{current}</code>}</dd>
                       </div>
                       <div>
                         <dt>XLSX</dt>
-                        <dd>{xlsx ?? "번호 없음"}</dd>
+                        <dd>{xlsx === null ? "번호 없음" : <code>{xlsx}</code>}</dd>
                       </div>
                     </dl>
                     <fieldset disabled={pending}>
-                      <legend>{item.relativePath} · 사용할 이력번호</legend>
-                      <label>
+                      <legend>
+                        <span className="sr-only">{item.relativePath} · </span>사용할 이력번호
+                      </legend>
+                      <label className="history-option">
                         <input
                           checked={choices[item.relativePath] === "current"}
                           disabled={current === null}
@@ -133,7 +135,7 @@ export function HistoryReviewDialog({
                             : `현재 라벨 · ${current}`}
                         </span>
                       </label>
-                      <label>
+                      <label className="history-option">
                         <input
                           checked={choices[item.relativePath] === "xlsx"}
                           disabled={xlsx === null}
@@ -148,18 +150,14 @@ export function HistoryReviewDialog({
                           value="xlsx"
                         />
                         <span>
-                          {xlsx === null ? (
-                            "번호 없음 · 선택할 수 없음"
-                          ) : (
-                            <>
-                              XLSX 기준 · {xlsx}
-                              <span className="history-recommendation">
-                                <BadgeCheck aria-hidden="true" />
-                                추천
-                              </span>
-                            </>
-                          )}
+                          {xlsx === null ? "번호 없음 · 선택할 수 없음" : `XLSX 기준 · ${xlsx}`}
                         </span>
+                        {xlsx === null ? null : (
+                          <span className="status-badge history-recommendation" data-tone="ready">
+                            <BadgeCheck aria-hidden="true" />
+                            추천
+                          </span>
+                        )}
                       </label>
                     </fieldset>
                   </article>

@@ -23,8 +23,9 @@ export function HistoryChoiceDialog({
   return (
     <dialog
       ref={dialogRef}
-      className="history-workflow-dialog"
+      className="history-workflow-dialog dialog-compact"
       aria-labelledby="history-choice-title"
+      aria-describedby="history-choice-description"
       aria-busy={pending}
       onCancel={(event) => {
         event.preventDefault()
@@ -40,7 +41,7 @@ export function HistoryChoiceDialog({
       <header className="result-details-header">
         <div>
           <h2 id="history-choice-title">XLSX 이력번호 선택</h2>
-          <p>
+          <p id="history-choice-description">
             도축기간이 같거나 겹칩니다. 이번 작업에 사용할 번호를 선택하세요. 저장된 상품 연결은
             바뀌지 않습니다.
           </p>
@@ -64,7 +65,7 @@ export function HistoryChoiceDialog({
             <fieldset key={item.relativePath} disabled={pending}>
               <legend>{item.relativePath}</legend>
               {item.options.map((option) => (
-                <label className="history-field" key={option.historyNumber}>
+                <label className="history-option" key={option.historyNumber}>
                   <input
                     type="radio"
                     name={item.relativePath}
@@ -79,8 +80,14 @@ export function HistoryChoiceDialog({
                     }
                   />
                   <span>
-                    {option.historyNumber} · 도축 {option.slaughterStartDate}
-                    {option.slaughterEndDate === null ? "" : ` ~ ${option.slaughterEndDate}`}
+                    <code>{option.historyNumber}</code> · 도축{" "}
+                    <time className="history-chip">{option.slaughterStartDate}</time>
+                    {option.slaughterEndDate === null ? null : (
+                      <>
+                        {" ~ "}
+                        <time className="history-chip">{option.slaughterEndDate}</time>
+                      </>
+                    )}
                   </span>
                 </label>
               ))}
