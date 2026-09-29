@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises"
 import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, type Mock, test, vi } from "vitest"
@@ -8,6 +7,7 @@ import type {
   KindMeatDesktopApi,
 } from "../electron/contracts.ts"
 import { ProductApp } from "../src/ProductApp.tsx"
+import { readRendererStyles } from "./renderer-styles.ts"
 
 const snapshot: DesktopSnapshot = {
   connection: { kind: "connected" },
@@ -425,10 +425,7 @@ describe("G004 correction and review workflow", () => {
     // Given
     const user = userEvent.setup()
     const style = document.createElement("style")
-    style.textContent = `${await readFile("apps/desktop/src/styles/tokens.css", "utf8")}\n${await readFile(
-      "apps/desktop/src/styles/product.css",
-      "utf8",
-    )}`
+    style.textContent = await readRendererStyles()
     document.head.append(style)
     const api = createApi(vi.fn(async () => reviewRequired))
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })

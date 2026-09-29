@@ -1,29 +1,75 @@
 :root {
   color-scheme: light;
-  --canvas: #fff;
-  --surface: #fff;
-  --surface-muted: #f1e5d6;
-  --text: #2b211b;
-  --text-muted: #6d5d52;
-  --border: #ddcbbb;
-  --primary: #c23a00;
-  --primary-hover: #a93200;
-  --primary-soft: #ffeadf;
-  --primary-contrast: #fffaf5;
-  --forbidden: #b4232c;
-  --forbidden-soft: #fcebed;
-  --warning: #9a5a00;
-  --warning-soft: #fff0d5;
-  --success: #23704a;
-  --success-soft: #e9f4ec;
-  --focus: #7a2d00;
-  --scrim: rgb(43 33 27 / 56%);
-  --font-interface: "Segoe UI Variable", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
-  --font-mono: "Cascadia Mono", "Consolas", monospace;
-  --weight-medium: 600;
-  --weight-strong: 650;
-  --weight-bold: 700;
+
+  --paper: #f5f0e8;
+  --paper-inset: #ece4d7;
+  --sheet: #fffcf7;
+  --ink: #1d1714;
+  --ink-dim: #5c5048;
+  --rule: rgb(29 23 20 / 16%);
+  --rule-strong: rgb(29 23 20 / 42%);
+  --hover-wash: rgb(29 23 20 / 5%);
+  --press-wash: rgb(29 23 20 / 9%);
+
+  --spot: #c23a00;
+  --spot-hover: #a33000;
+  --spot-wash: #fbe3d5;
+  --spot-contrast: #fffaf5;
+  --brand: #fe5000;
+
+  --forbidden: #b0202a;
+  --forbidden-wash: #f9e3e4;
+  --warning: #8a5000;
+  --warning-wash: #fbebcb;
+  --success: #1e6a44;
+  --success-wash: #e2f0e6;
+  --info: #285a86;
+  --info-wash: #e3edf6;
+
+  --focus: #1d1714;
+  --focus-inner: #fffcf7;
+  --scrim: rgb(29 23 20 / 58%);
+  --shadow-dialog: 0 24px 64px rgb(29 23 20 / 28%);
+
+  /* v1 aliases kept for compatibility with older selectors and tests */
+  --canvas: var(--paper);
+  --surface: var(--sheet);
+  --surface-muted: var(--paper-inset);
+  --text: var(--ink);
+  --text-muted: var(--ink-dim);
+  --border: var(--rule);
+  --primary: var(--spot);
+  --primary-hover: var(--spot-hover);
+  --primary-soft: var(--spot-wash);
+  --primary-contrast: var(--spot-contrast);
+  --forbidden-soft: var(--forbidden-wash);
+  --warning-soft: var(--warning-wash);
+  --success-soft: var(--success-wash);
   --shadow-shell: none;
+
+  --font-interface:
+    "Segoe UI Variable Text", "Segoe UI Variable", "Malgun Gothic", "Noto Sans KR", system-ui,
+    sans-serif;
+  --font-mono: "Cascadia Mono", "Consolas", "D2Coding", ui-monospace, monospace;
+  --weight-medium: 600;
+  --weight-strong: 700;
+  --weight-bold: 700;
+  --font-label: 12px;
+  --font-caption: 14px;
+  --font-body: 16px;
+  --font-section: 20px;
+  --font-title: 40px;
+  --font-title-narrow: 30px;
+  --font-count: 32px;
+  --tracking-title: -0.03em;
+  --tracking-eyebrow: 0.1em;
+  --line-label: 16px;
+  --line-caption: 20px;
+  --line-body: 24px;
+  --line-section: 28px;
+  --line-title: 44px;
+  --line-title-narrow: 36px;
+
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -34,31 +80,34 @@
   --space-10: 40px;
   --space-12: 48px;
   --space-16: 64px;
-  --radius-control: 4px;
-  --radius-surface: 8px;
+  --radius-control: 2px;
+  --radius-surface: 4px;
   --radius-round: 999px;
-  --font-caption: 14px;
-  --font-body: 16px;
-  --font-section: 20px;
-  --font-title: 36px;
-  --font-title-narrow: 28px;
-  --tracking-title: -0.035em;
-  --tracking-eyebrow: 0.08em;
-  --line-caption: 20px;
-  --line-body: 24px;
-  --line-section: 28px;
-  --line-title: 44px;
-  --line-title-narrow: 36px;
   --control-min: 44px;
+  --control-primary: 52px;
   --control-mode-tab: 76px;
-  --brand-mark-size: 72px;
+  --brand-mark-size: 48px;
+  --command-bar-height: 72px;
+  --content-max: 1320px;
+  --gutter: 32px;
+  --run-column: 400px;
+  --settings-index: 200px;
+  --settings-content-max: 820px;
   --exclusion-list-max-height: 320px;
+  --perforation-notch: 14px;
+
   --motion-fast: 120ms;
   --motion-state: 180ms;
-  --motion-panel: 240ms;
+  --motion-panel: 220ms;
   --motion-spin: 1s;
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-linear: linear;
+}
+
+@media (max-width: 767px) {
+  :root {
+    --gutter: 16px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

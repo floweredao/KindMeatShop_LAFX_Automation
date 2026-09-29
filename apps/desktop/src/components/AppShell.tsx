@@ -28,6 +28,12 @@ const statusCopy = {
   settings_required: { detail: "파일 위치 설정 필요", title: "설정 필요" },
 } as const
 
+const navigation = [
+  { icon: Files, label: "전체 라벨 수정", view: "bulk" },
+  { icon: FileText, label: "개별 라벨 수정", view: "individual" },
+  { icon: Settings, label: "설정", view: "settings" },
+] as const
+
 export function AppShell({
   activeView,
   children,
@@ -40,53 +46,35 @@ export function AppShell({
 
   return (
     <div className="app-shell">
-      <aside className="nav-rail" aria-label="주요 메뉴">
+      <aside className="command-bar nav-rail" aria-label="주요 메뉴">
         <div className="brand-lockup">
           <span className="brand-mark">
             <img alt="친절정육점 로고" src="./brand/kind-meat-shop-original-square.png" />
           </span>
-          <span>
+          <span className="brand-name">
             <strong>친절정육점 라벨 관리 프로그램</strong>
+            <small aria-hidden="true">Label Workbench</small>
           </span>
         </div>
         <nav className="nav-items">
-          <button
-            className="nav-item"
-            data-active={activeView === "bulk"}
-            aria-current={activeView === "bulk" ? "page" : undefined}
-            type="button"
-            disabled={disabledViews.includes("bulk")}
-            onClick={() => onNavigate?.("bulk")}
-          >
-            <Files aria-hidden="true" />
-            <span>전체 라벨 수정</span>
-          </button>
-          <button
-            className="nav-item"
-            data-active={activeView === "individual"}
-            aria-current={activeView === "individual" ? "page" : undefined}
-            type="button"
-            disabled={disabledViews.includes("individual")}
-            onClick={() => onNavigate?.("individual")}
-          >
-            <FileText aria-hidden="true" />
-            <span>개별 라벨 수정</span>
-          </button>
-          <button
-            className="nav-item"
-            data-active={activeView === "settings"}
-            aria-current={activeView === "settings" ? "page" : undefined}
-            type="button"
-            disabled={disabledViews.includes("settings")}
-            onClick={() => onNavigate?.("settings")}
-          >
-            <Settings aria-hidden="true" />
-            <span>설정</span>
-          </button>
+          {navigation.map(({ icon: Icon, label, view }) => (
+            <button
+              className="nav-item"
+              data-active={activeView === view}
+              aria-current={activeView === view ? "page" : undefined}
+              disabled={disabledViews.includes(view)}
+              key={view}
+              onClick={() => onNavigate?.(view)}
+              type="button"
+            >
+              <Icon aria-hidden="true" />
+              <span>{label}</span>
+            </button>
+          ))}
         </nav>
         <div className="nav-bottom">
           {splitFolderAction === undefined ? null : (
-            <>
+            <div className="nav-split-folder-group">
               <button
                 className="secondary-button split-folder-button nav-split-folder"
                 disabled={splitFolderAction.disabled}
@@ -107,7 +95,7 @@ export function AppShell({
                   {splitFolderAction.feedback.message}
                 </p>
               )}
-            </>
+            </div>
           )}
           <div className="nav-footer" data-status={status}>
             <span className="connection-dot" aria-hidden="true" />

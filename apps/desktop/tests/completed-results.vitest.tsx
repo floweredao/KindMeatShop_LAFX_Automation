@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises"
 import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, test, vi } from "vitest"
@@ -8,6 +7,7 @@ import type {
   KindMeatDesktopApi,
 } from "../electron/contracts.ts"
 import { ProductApp } from "../src/ProductApp.tsx"
+import { readRendererStyles } from "./renderer-styles.ts"
 
 const configuredSnapshot: DesktopSnapshot = {
   connection: { kind: "connected" },
@@ -196,7 +196,7 @@ describe("completed work results", () => {
     // Given
     const user = userEvent.setup()
     const style = document.createElement("style")
-    style.textContent = await readFile("apps/desktop/src/styles/product.css", "utf8")
+    style.textContent = await readRendererStyles()
     document.head.append(style)
     const longResult: DesktopValidationResult = {
       ...completedResult,

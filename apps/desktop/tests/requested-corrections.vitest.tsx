@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises"
 import { render, screen, within } from "@testing-library/react"
+import { readRendererStyles } from "./renderer-styles.ts"
 import "@testing-library/jest-dom/vitest"
 import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, test, vi } from "vitest"
@@ -138,7 +139,7 @@ describe("requested 0.5.0 corrections", () => {
   test("shows one divider and a full-width completed summary", async () => {
     const user = userEvent.setup()
     const style = document.createElement("style")
-    style.textContent = await readFile("apps/desktop/src/styles/product.css", "utf8")
+    style.textContent = await readRendererStyles()
     document.head.append(style)
     const api = createApi()
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
@@ -269,7 +270,7 @@ describe("requested 0.5.0 corrections", () => {
   test("keeps_api_settings_in_normal_flow_and_save_action_last", async () => {
     const user = userEvent.setup()
     const style = document.createElement("style")
-    style.textContent = await readFile("apps/desktop/src/styles/product.css", "utf8")
+    style.textContent = await readRendererStyles()
     document.head.append(style)
     const api = createApi()
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })

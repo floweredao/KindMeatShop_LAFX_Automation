@@ -5,9 +5,12 @@ import { resolveRendererRoute } from "./routing.ts"
 import { PrimitiveShowcase } from "./showcase/PrimitiveShowcase.tsx"
 import "./styles/tokens.css"
 import "./styles/base.css"
-import "./styles/components.css"
-import "./styles/responsive.css"
-import "./styles/product.css"
+import "./styles/primitives.css"
+import "./styles/shell.css"
+import "./styles/validation.css"
+import "./styles/settings.css"
+import "./styles/dialogs.css"
+import "./styles/showcase.css"
 
 if (import.meta.env.DEV && import.meta.env.VITE_DISABLE_REACT_DEVTOOLS !== "1") {
   void import("react-grab")

@@ -151,7 +151,9 @@ export function CompletedResults({ result, detailsOnly = false, onClose }: Compl
             </div>
             <div>
               <dt>수동 제외</dt>
-              <dd>{result.excludedLabelPaths?.length ?? "기록 없음"}</dd>
+              <dd data-value={result.excludedLabelPaths === undefined ? "missing" : undefined}>
+                {result.excludedLabelPaths?.length ?? "기록 없음"}
+              </dd>
             </div>
             {result.readyFiles === undefined ? null : (
               <div>

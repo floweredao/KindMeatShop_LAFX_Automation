@@ -11,18 +11,23 @@ body,
 
 body {
   overflow: hidden;
-  background: var(--canvas);
-  color: var(--text);
+  background: var(--paper);
+  color: var(--ink);
   font-family: var(--font-interface);
   font-size: var(--font-body);
+  font-feature-settings: "tnum" 0;
   line-break: strict;
   line-height: var(--line-body);
   overflow-wrap: anywhere;
   text-rendering: optimizeLegibility;
   word-break: keep-all;
+  -webkit-font-smoothing: antialiased;
 }
 
-button {
+button,
+input,
+select,
+textarea {
   color: inherit;
   font: inherit;
 }
@@ -31,10 +36,19 @@ button:not(:disabled) {
   cursor: pointer;
 }
 
-button:focus-visible,
-[tabindex="0"]:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 3px;
+:is(button, a, input, select, textarea, summary, [tabindex="0"]):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--focus-inner);
+}
+
+[tabindex="-1"]:focus {
+  outline: none;
+}
+
+a {
+  color: var(--spot);
+  text-underline-offset: 3px;
 }
 
 .skip-link {
@@ -45,8 +59,9 @@ button:focus-visible,
   padding: var(--space-3) var(--space-4);
   transform: translateY(-160%);
   border-radius: var(--radius-control);
-  background: var(--text);
-  color: var(--surface);
+  background: var(--ink);
+  color: var(--sheet);
+  font-weight: var(--weight-medium);
 }
 
 .skip-link:focus {
@@ -67,19 +82,51 @@ button:focus-visible,
 
 h1,
 h2,
+h3,
 p {
   margin-top: 0;
 }
 
-svg {
-  width: 1.25rem;
-  height: 1.25rem;
-  stroke-width: 1.8;
+h2,
+h3 {
+  letter-spacing: -0.01em;
 }
 
-code {
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  stroke-width: 1.75;
+}
+
+code,
+kbd,
+samp {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
   word-break: normal;
+}
+
+small {
+  font-size: var(--font-caption);
+  line-height: var(--line-caption);
+}
+
+::selection {
+  background: var(--spot-wash);
+  color: var(--ink);
+}
+
+@media (forced-colors: active) {
+  :is(button, a, input, select, textarea, [tabindex="0"]):focus-visible {
+    outline-color: Highlight;
+  }
 }

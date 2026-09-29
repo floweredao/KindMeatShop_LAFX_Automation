@@ -274,7 +274,7 @@ describe("UI and accessibility regressions", () => {
   })
 
   test("does not size the app shell with the scrollbar-inclusive viewport", async () => {
-    const css = await readFile("apps/desktop/src/styles/components.css", "utf8")
+    const css = await readFile("apps/desktop/src/styles/shell.css", "utf8")
 
     expect(css).not.toMatch(/\.app-shell\s*\{[^}]*width:\s*100vw/su)
   })

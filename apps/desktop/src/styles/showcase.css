@@ -1,0 +1,124 @@
+.showcase-page {
+  display: grid;
+  gap: var(--space-10);
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: var(--space-10) var(--gutter) var(--space-16);
+}
+
+.showcase-section {
+  display: grid;
+  gap: var(--space-4);
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--ink);
+}
+
+.page-heading + .showcase-section {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.showcase-section > h2 {
+  margin: 0;
+  font-size: var(--font-section);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-section);
+}
+
+.showcase-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.showcase-event {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-surface);
+  background: var(--spot-wash);
+  color: var(--spot-hover);
+  font-size: var(--font-caption);
+  font-weight: var(--weight-strong);
+}
+
+.showcase-row > .primary-action,
+.disabled-action-example,
+.transition-action-example {
+  display: grid;
+  gap: var(--space-2);
+  width: min(320px, 100%);
+}
+
+.disabled-action-example small,
+.transition-action-example small {
+  color: var(--ink-dim);
+}
+
+.file-field-grid,
+.feedback-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.file-field-grid .file-setting-field {
+  padding-inline: var(--space-4);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-surface);
+  background: var(--sheet);
+}
+
+.overlay-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 0.7fr);
+  align-items: start;
+  gap: var(--space-5);
+}
+
+.dialog-showcase {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-surface);
+  background: var(--sheet);
+}
+
+.dialog-showcase > p {
+  margin: 0;
+  color: var(--ink-dim);
+}
+
+.dialog-trigger-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.dialog-trigger-row button {
+  min-height: var(--control-min);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  font-weight: var(--weight-medium);
+}
+
+.dialog-trigger-row button:last-child {
+  color: var(--forbidden);
+}
+
+.toast-stack {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+}
+
+@media (max-width: 767px) {
+  .file-field-grid,
+  .feedback-grid,
+  .overlay-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
