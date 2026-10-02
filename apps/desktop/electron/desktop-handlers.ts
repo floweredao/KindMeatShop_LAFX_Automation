@@ -93,7 +93,7 @@ export const provenanceWorkspaceMigration: WorkspaceMigrationHelper = (input) =>
   })
 
 const missingWorkspaceMessage =
-  "설정에서 원본 라벨 폴더를 선택하면 작업공간별 예외 파일과 상품 연결을 관리할 수 있습니다."
+  "설정에서 라벨 폴더를 선택하면 예외 파일과 상품 연결을 관리할 수 있습니다."
 const unreadableWorkspaceMessage =
   "원본 라벨 폴더를 찾을 수 없어 작업공간을 확인할 수 없습니다. 설정에서 라벨 폴더를 다시 선택하세요."
 const historyPersistenceWarning =
