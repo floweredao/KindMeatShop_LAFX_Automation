@@ -87,13 +87,13 @@ test("bulk_session_verifies_matched_blank_unmatched_and_cold_labels", async () =
     ).toEqual({
       historyNumber: "이력번호: 915047900063",
       manufacturingDate: "2026.09.01",
-      practicalExpiry: "2027.03.01",
+      practicalExpiry: "2027.02.28",
     })
     for (const relativePath of ["돼지고기/가브리살500g.lafx", "돼지고기/엑셀없는살500g.lafx"]) {
       expect(await editableValues(join(result.output.currentPath, relativePath))).toEqual({
         historyNumber: "이력번호: 951089200145",
         manufacturingDate: "2026.09.01",
-        practicalExpiry: "2027.03.01",
+        practicalExpiry: "2027.02.28",
       })
     }
     expect(await editableValues(join(result.output.currentPath, "냉장/냉장등심500g.lafx"))).toEqual(
@@ -291,7 +291,7 @@ test("cold_only_session_without_xlsx_verifies_embedded_history_before_publicatio
     ).toMatchObject({
       historyNumber: `이력번호: ${embeddedHistoryNumber}`,
       manufacturingDate: "2026.09.01",
-      practicalExpiry: "2027.03.01",
+      practicalExpiry: "2027.02.28",
     })
     expect(await fixture.sourceHashes()).toEqual(sourceHashes)
   } finally {
@@ -417,7 +417,7 @@ test("cold_forequarter_without_xlsx_verifies_embedded_history_before_publication
     expect(await editableValues(join(result.output.currentPath, relativePath))).toMatchObject({
       historyNumber: `이력번호: ${embeddedHistoryNumber}`,
       manufacturingDate: "2026.09.01",
-      practicalExpiry: "2027.03.01",
+      practicalExpiry: "2027.02.28",
     })
     expect(await fixture.sourceHashes()).toEqual(sourceHashes)
   } finally {
@@ -466,7 +466,7 @@ test("cold_legacy_history_heading_is_looked_up_before_date_editing", async () =>
     expect(await editableValues(join(result.output.currentPath, relativePath))).toEqual({
       historyNumber: `이력번호(묶음번호):${historyNumber}`,
       manufacturingDate: "2026.09.01",
-      practicalExpiry: "2027.03.01",
+      practicalExpiry: "2027.02.28",
     })
     expect(await fixture.sourceHashes()).toEqual(sourceHashes)
   } finally {

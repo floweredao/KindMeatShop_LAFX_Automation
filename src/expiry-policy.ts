@@ -39,15 +39,21 @@ export type ExpiryDecision = {
   readonly writable: boolean
 }
 
+/**
+ * Store labels end a month period the day before the corresponding calendar day
+ * (05.13 + 6 months -> 11.12); without a corresponding day it ends on the month's last day.
+ */
+function monthPeriodEnd(start: Temporal.PlainDate, months: number): Temporal.PlainDate {
+  const corresponding = start.add({ months }, { overflow: "constrain" })
+  return corresponding.day === start.day ? corresponding.subtract({ days: 1 }) : corresponding
+}
+
 export function classifyExpiry(window: ExpiryWindow): ExpiryDecision {
   const practicalCandidate =
     window.printedDuration.unit === "days"
       ? // Packaging is day one: the existing printed 7-day convention remains +6 days.
         window.manufacturingDate.add({ days: window.printedDuration.value - 1 })
-      : window.manufacturingDate.add(
-          { months: window.printedDuration.value },
-          { overflow: "constrain" },
-        )
+      : monthPeriodEnd(window.manufacturingDate, window.printedDuration.value)
   const maximumExpiry = window.slaughterStartDate.add(
     { years: MAXIMUM_EXPIRY_YEARS },
     { overflow: "constrain" },

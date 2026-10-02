@@ -34,6 +34,16 @@ describe("classifyExpiry", () => {
     expect(nearMaximum.writable).toBe(true)
   })
 
+  test("printed_months_end_the_day_before_the_corresponding_calendar_day", () => {
+    const sixMonths = policyDecision({ unit: "months", value: 6 }, "2026-05-13", "2026-05-01")
+    const october = policyDecision({ unit: "months", value: 6 }, "2026-10-02", "2026-09-20")
+    const year = policyDecision({ unit: "months", value: 12 }, "2026-03-01", "2026-02-20")
+
+    expect(sixMonths.practicalExpiry.toString()).toBe("2026-11-12")
+    expect(october.practicalExpiry.toString()).toBe("2027-04-01")
+    expect(year.practicalExpiry.toString()).toBe("2027-02-28")
+  })
+
   test("manufacturing_before_slaughter_is_rejected", () => {
     const decision = policyDecision({ unit: "months", value: 6 }, "2026-09-01", "2026-09-02")
 
@@ -72,7 +82,7 @@ describe("classifyExpiry", () => {
     const decision = decisionFor("2026-09-01", "2027-12-31")
 
     expect(decision.status).toBe(EXPIRY_STATUS.normal)
-    expect(decision.practicalExpiry.toString()).toBe("2027-03-01")
+    expect(decision.practicalExpiry.toString()).toBe("2027-02-28")
     expect(decision.writable).toBe(true)
   })
 

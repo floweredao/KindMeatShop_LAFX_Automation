@@ -99,7 +99,7 @@ describe("writeLabelDataWorkbook", () => {
           expect(sheet.getCell("J1").text).toBe("소비기한")
           expect(sheet.getCell("K1").text).toBe("상태")
           expect(sheet.getCell("I2").text).toBe("2026.09.01")
-          expect(sheet.getCell("J2").text).toBe("2027.03.01")
+          expect(sheet.getCell("J2").text).toBe("2027.02.28")
           expect([sheet.getCell("H2").text, sheet.getCell("H3").text].sort()).toEqual([
             "912009700435",
             "915047900063",
