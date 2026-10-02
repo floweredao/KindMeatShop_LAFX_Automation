@@ -201,6 +201,31 @@ describe("readInventoryWorkbook", () => {
     }
   })
 
+  test("xlsx_reader_ignores_an_emptied_merged_title_cell", async () => {
+    // Given: the store cleared the merged title above the header row.
+    const directory = await mkdtemp(join(tmpdir(), "kindmeat-merged-xlsx-"))
+    const path = join(directory, "merged.xlsx")
+    const workbook = new ExcelJS.Workbook()
+    const sheet = workbook.addWorksheet("이력번호")
+    sheet.addRow([null, null, null, null])
+    sheet.mergeCells("A1:D1")
+    sheet.addRow(["품목", "상품명", "원산지", "이력번호"])
+    sheet.addRow(["수입 돼지고기", "수입 삼겹살", "독일", "915047900063"])
+    await workbook.xlsx.writeFile(path)
+
+    try {
+      // When
+      const result = await readInventoryWorkbook(path)
+
+      // Then
+      expect(result.ok).toBe(true)
+      if (!result.ok) throw new Error(JSON.stringify(result))
+      expect(result.rows.map((row) => String(row.historyNumber))).toEqual(["915047900063"])
+    } finally {
+      await removeWorkbook(path)
+    }
+  })
+
   test("xlsx_reader_rejects_corrupt_xlsx", async () => {
     // Given
     const directory = await mkdtemp(join(tmpdir(), "kindmeat-corrupt-xlsx-"))

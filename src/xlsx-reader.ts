@@ -161,7 +161,8 @@ export async function readInventoryWorkbook(input: unknown): Promise<InventoryWo
         while (values.length < Number(cell.col) - 1) {
           values.push(null)
         }
-        values.push(cell.text)
+        // A merged range whose master cell is empty has no text; ExcelJS throws on `.text`.
+        values.push(cell.value === null || cell.value === undefined ? null : cell.text)
       })
       table.push(values)
     })
