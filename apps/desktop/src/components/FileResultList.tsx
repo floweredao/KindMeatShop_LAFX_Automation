@@ -6,18 +6,30 @@ import { StatusBadge } from "./Status.tsx"
 const historySourceLabels: Readonly<Record<DesktopHistorySource["source"], string>> = {
   adoption: "DB 기준·정정 번호",
   embedded: "라벨 번호 검증",
-  external: "외부 수정 자동 반영",
+  external: "직원이 넣은 번호 반영",
   xlsx: "XLSX 확인",
 }
 
 const failureReasonLabels: Readonly<Record<DesktopFileFailure["reason"], string>> = {
+  ambiguous_slaughter_dates:
+    "이력번호 후보들의 도축일이 같거나 겹쳐 최신 번호를 고를 수 없어 수정하지 않았습니다",
   editable_fields_not_unique: "수정할 날짜·이력번호 위치를 하나씩 확인할 수 없습니다",
-  history_lookup_failed: "외부 이력 조회에 실패해 이 파일을 수정하지 않았습니다",
+  history_lookup_failed: "이력 조회에서 이 번호의 정보를 받지 못해 수정하지 않았습니다",
   history_number_not_registered: "MeatWatch에 등록되지 않은 이력번호입니다",
-  invalid_history_number: "라벨의 이력번호 제목과 숫자 값을 확인하세요",
+  history_number_other_product:
+    "라벨에 손으로 넣은 이력번호가 관리대장에서 다른 상품의 번호라 수정하지 않았습니다",
+  invalid_history_number: "라벨에서 이력번호 칸을 찾지 못했거나 번호 형식이 맞지 않습니다",
   invalid_source: "지원되는 LAFX 구조로 확인할 수 없습니다",
+  label_content_changed:
+    "날짜·이력번호 말고 다른 문구·배치·그림이 바뀐 라벨이라 수정하지 않았습니다",
+  label_deleted: "라벨 폴더에서 지워진 파일이라 다시 만들지 않았습니다",
+  label_history_scope_changed: "이전 수정 기록과 라벨 구조가 달라 수정하지 않았습니다",
+  label_not_registered: "처음 등록한 뒤 새로 넣은 라벨이라 수정하지 않았습니다",
+  label_read_only: "읽기 전용 파일이라 수정하지 않았습니다",
+  label_species_conflict: "라벨의 소·돼지 구분과 이력번호의 축종이 달라 수정하지 않았습니다",
   manufacturing_before_slaughter: "가공일이 도축일보다 빨라 이 파일을 수정하지 않았습니다",
-  maximum_expiry_too_close: "최대 소비기한 7일 전의 미래 날짜를 만들 수 없습니다",
+  maximum_expiry_too_close:
+    "이 이력번호의 고기는 도축일이 오래돼 새 소비기한을 만들 수 없습니다. 새 이력번호가 필요합니다",
   post_edit_validation_failed: "수정 후 안전 검사를 통과하지 못했습니다",
   printed_duration_missing: "라벨에 인쇄된 소비기한 기간이 없습니다",
   printed_duration_malformed: "라벨에 인쇄된 소비기한 기간을 해석할 수 없습니다",
@@ -31,7 +43,13 @@ function failureReasonLabel(file: DesktopFileFailure): string {
       ? "Mtrace에 등록되지 않은 이력번호입니다"
       : "MeatWatch에 등록되지 않은 이력번호입니다"
   }
-  return failureReasonLabels[file.reason]
+  const reason = failureReasonLabels[file.reason]
+  const numbered =
+    file.historyNumber === undefined ? reason : `${reason} (이력번호 ${file.historyNumber})`
+  return file.historySource === "embedded" &&
+    (file.reason === "maximum_expiry_too_close" || file.reason === "manufacturing_before_slaughter")
+    ? `${numbered}. 관리대장에서 이 상품을 찾지 못해 라벨에 적힌 번호로 계산했습니다. 설정의 상품 연결을 확인하세요`
+    : numbered
 }
 
 function FailureReason({ reason }: { readonly reason: string }) {
@@ -67,6 +85,13 @@ export function FileResultList({
 }: FileResultListProps) {
   const titleId = useId()
   const sourceByPath = new Map(historySources.map((item) => [item.relativePath, item.source]))
+  const replacedByPath = new Map(
+    historySources.flatMap((item) =>
+      item.replacedManualHistoryNumber === undefined
+        ? []
+        : [[item.relativePath, item.replacedManualHistoryNumber] as const],
+    ),
+  )
 
   return (
     <section className="file-result-ledger" aria-labelledby={titleId}>
@@ -90,12 +115,18 @@ export function FileResultList({
             <ul>
               {modifiedFiles.map((file) => {
                 const source = sourceByPath.get(file)
+                const replaced = replacedByPath.get(file)
                 return (
                   <li key={file}>
                     <span className="file-result-path">{file}</span>
                     <StatusBadge tone={source === undefined ? "warning" : "ready"}>
                       {source === undefined ? "검증 출처 확인 필요" : historySourceLabels[source]}
                     </StatusBadge>
+                    {replaced === undefined ? null : (
+                      <small className="file-result-reason">
+                        직원이 넣은 이력번호 {replaced}보다 최신 번호가 있어 바꿨습니다
+                      </small>
+                    )}
                   </li>
                 )
               })}

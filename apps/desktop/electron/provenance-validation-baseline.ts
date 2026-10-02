@@ -7,13 +7,35 @@ export function recordBaselineObservations(
   request: ProvenanceValidationRequest,
   scope: DecisionScope,
   baseline: LedgerBaseline | null,
+  omittedLabelKeys: readonly string[] = [],
 ): void {
   const priorFields = new Map(
     baseline?.observations
       .filter((item) => item.role === "field_current")
       .map((item) => [item.labelKey, item]),
   )
+  const priorOriginals = new Map(
+    baseline?.observations
+      .filter((item) => item.role === "original")
+      .map((item) => [item.labelKey, item]),
+  )
   const observations: LedgerObservationInput[] = []
+  // A label staff deleted keeps its template evidence so a later restore is still verifiable.
+  for (const labelKey of omittedLabelKeys) {
+    for (const prior of [priorOriginals.get(labelKey), priorFields.get(labelKey)]) {
+      if (prior === undefined) continue
+      observations.push({
+        byteLength: prior.byteLength,
+        contentSha256: prior.contentSha256,
+        historyNumber: prior.historyNumber,
+        labelKey: prior.labelKey,
+        productMappingKey: prior.productMappingKey,
+        relativePath: prior.relativePath,
+        role: prior.role,
+        structuralFingerprint: prior.structuralFingerprint,
+      })
+    }
+  }
   for (const entry of scope.entries) {
     const current = entry.observation
     observations.push({

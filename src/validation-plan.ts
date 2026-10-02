@@ -33,6 +33,8 @@ export type ValidationSelection =
 
 export type LabelHistorySource = {
   readonly relativePath: string
+  /** A number typed into the label by hand that a newer verified number replaced. */
+  readonly replacedManualHistoryNumber?: string
   readonly source: "adoption" | "embedded" | "external" | "xlsx"
 }
 
@@ -44,6 +46,7 @@ export type EffectiveHistoryDecision =
   | {
       readonly historyNumber: string
       readonly kind: "resolved"
+      readonly replacedManualHistoryNumber?: string
       readonly source: LabelHistorySource["source"]
     }
   | {
@@ -62,12 +65,26 @@ export type ValidationNotice = {
   readonly sourceRow?: number
 }
 
+/** Per-label provenance verdicts that skip one label instead of blocking the run. */
+export type LabelSkipReason =
+  | "ambiguous_slaughter_dates"
+  | "history_lookup_failed"
+  | "history_number_other_product"
+  | "label_content_changed"
+  | "label_deleted"
+  | "label_history_scope_changed"
+  | "label_not_registered"
+  | "label_read_only"
+  | "label_species_conflict"
+
 export type ValidationFileFailure = {
+  readonly historyNumber?: string
+  readonly historySource?: LabelHistorySource["source"]
   readonly provider?: HistoryProvider
   readonly reason:
+    | LabelSkipReason
     | PatchedLabelEditFailureReason
     | PrintedDurationFailureReason
-    | "history_lookup_failed"
     | "history_number_not_registered"
     | "manufacturing_before_slaughter"
     | "maximum_expiry_too_close"

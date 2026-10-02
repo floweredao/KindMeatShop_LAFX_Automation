@@ -14,6 +14,12 @@ type CompletedResultsProps = {
   readonly onClose?: () => void
 }
 
+const correctionStatusLabels = {
+  applied: "반영함",
+  not_applied: "반영하지 않음",
+  not_published: "라벨에 저장하지 못함",
+} as const
+
 export function CompletedResults({ result, detailsOnly = false, onClose }: CompletedResultsProps) {
   const summaryTitleId = useId()
   const detailsTitleId = useId()
@@ -61,7 +67,9 @@ export function CompletedResults({ result, detailsOnly = false, onClose }: Compl
         <section className="work-summary" aria-labelledby={summaryTitleId}>
           <header className="work-summary-header panel-header">
             <div>
-              <h2 id={summaryTitleId}>이번 작업 요약</h2>
+              <h2 id={summaryTitleId}>
+                {result.correction === undefined ? "이번 작업 요약" : "현장 이력번호 정정 결과"}
+              </h2>
               <p>처리 결과를 확인하고, 파일별 내역은 상세 보기에서 확인하세요.</p>
             </div>
             <button className="secondary-button" onClick={() => setDetailsOpen(true)} type="button">
@@ -144,7 +152,7 @@ export function CompletedResults({ result, detailsOnly = false, onClose }: Compl
                 <dd>{adoptionCount}</dd>
               </div>
               <div>
-                <dt>외부 수정 자동 반영</dt>
+                <dt>직원이 넣은 번호 반영</dt>
                 <dd>{externalCount}</dd>
               </div>
               <div>
@@ -232,7 +240,7 @@ export function CompletedResults({ result, detailsOnly = false, onClose }: Compl
           </section>
           {result.correction === undefined ? null : (
             <p>
-              정정 결과: {result.correction.status} · 요청{" "}
+              정정 결과: {correctionStatusLabels[result.correction.status]} · 요청{" "}
               {result.correction.requestedHistoryNumber} · 출력{" "}
               {result.correction.appliedHistoryNumber ?? "발행 안 됨"}
             </p>

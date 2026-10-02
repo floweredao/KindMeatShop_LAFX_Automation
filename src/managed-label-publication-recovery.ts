@@ -1,4 +1,4 @@
-import { link, rename, unlink } from "node:fs/promises"
+import { chmod, link, lstat, rename, unlink } from "node:fs/promises"
 import { dirname, join, resolve } from "node:path"
 import { z } from "zod"
 import {
@@ -170,6 +170,8 @@ export async function executeManagedPublication(
       const expected = direction === "before" ? label.after : label.before
       requireManaged(expected !== null, "replacement preimage is absent")
       await managedReadImage(path, expected)
+      // The staged image is created owner-only; the replaced label keeps its own permissions.
+      await chmod(temporaryPath, (await lstat(path)).mode & 0o7777)
       // No unlink-first fallback: if rename fails, the live file and durable preimage remain.
       await rename(temporaryPath, path)
     }

@@ -270,6 +270,7 @@ export type DesktopNotice = {
 
 export type DesktopHistorySource = {
   readonly relativePath: string
+  readonly replacedManualHistoryNumber?: string
   readonly source: "adoption" | "embedded" | "external" | "xlsx"
 }
 
@@ -306,11 +307,21 @@ export type DesktopProductLinkPrompt = {
 }
 
 export type DesktopFileFailure = {
+  readonly historyNumber?: string
+  readonly historySource?: DesktopHistorySource["source"]
   readonly provider?: "meatwatch_import" | "mtrace_domestic"
   readonly reason:
+    | "ambiguous_slaughter_dates"
     | "editable_fields_not_unique"
     | "history_lookup_failed"
     | "history_number_not_registered"
+    | "history_number_other_product"
+    | "label_content_changed"
+    | "label_deleted"
+    | "label_history_scope_changed"
+    | "label_not_registered"
+    | "label_read_only"
+    | "label_species_conflict"
     | "invalid_history_number"
     | "invalid_source"
     | "manufacturing_before_slaughter"

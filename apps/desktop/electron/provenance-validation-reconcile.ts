@@ -2,7 +2,7 @@ import type { LabelFile } from "../../../src/label-inventory.ts"
 import type { SlaughterPeriod } from "../../../src/meatwatch-gateway.ts"
 import type { InventoryHistoryChoice } from "../../../src/product-mapping.ts"
 import { reconcileProvenance } from "../../../src/provenance-reconciliation.ts"
-import type { EffectiveHistoryDecision } from "../../../src/validation-plan.ts"
+import type { EffectiveHistoryDecision, LabelSkipReason } from "../../../src/validation-plan.ts"
 import type { LedgerAdoption, LedgerObservation } from "./provenance-ledger.ts"
 import type { LedgerHistoryCandidate } from "./provenance-ledger-contracts.ts"
 import type { ProvenanceReviewItem } from "./provenance-validation-contract.ts"
@@ -55,6 +55,13 @@ export type LabelDecision =
       readonly kind: "skipped"
       readonly reason: "history_number_not_registered" | "invalid_history_number"
     }
+  | {
+      /** The run-level verdict a fail-closed (legacy output) run reports instead. */
+      readonly blocked: ProvenanceBlockedReason
+      readonly issue?: ProvenanceSafetyIssue
+      readonly kind: "excluded"
+      readonly reason: LabelSkipReason
+    }
   | { readonly item: ProvenanceReviewItem; readonly kind: "review" }
   | {
       readonly decision: ResolvedHistoryDecision
@@ -76,29 +83,40 @@ const EFFECTIVE_SOURCE = {
   xlsx: "xlsx",
 } as const satisfies Record<string, ResolvedHistoryDecision["source"]>
 
-/** Record-level verdicts stay per label so one bad number cannot fail the batch. */
-function runLevelBlock(
-  reason:
-    | "adoption_scope_changed"
-    | "ambiguous_slaughter_dates"
-    | "ambiguous_product_identity"
-    | "inconsistent_byte_audit"
-    | "membership_mismatch"
-    | "missing_history_number"
-    | "missing_product_identity"
-    | "partial_observation"
-    | "provider_invalid"
-    | "provider_unavailable"
-    | "source_race"
-    | "unsafe_byte_scope"
-    | "wrong_root",
-): ProvenanceBlockedReason | null {
+type ReconciliationBlockedReason =
+  | "adoption_scope_changed"
+  | "ambiguous_slaughter_dates"
+  | "ambiguous_product_identity"
+  | "inconsistent_byte_audit"
+  | "membership_mismatch"
+  | "missing_history_number"
+  | "missing_product_identity"
+  | "partial_observation"
+  | "provider_invalid"
+  | "provider_unavailable"
+  | "source_race"
+  | "unsafe_byte_scope"
+  | "wrong_root"
+
+/** Record-level verdicts stay per label so one bad label or number cannot fail the batch. */
+function labelLevelVerdict(
+  reason: ReconciliationBlockedReason,
+): LabelSkipReason | "history_number_not_registered" | "invalid_history_number" | null {
   switch (reason) {
     case "missing_history_number":
+      return "invalid_history_number"
     case "provider_invalid":
-      return null
+      return "history_number_not_registered"
+    case "provider_unavailable":
+      return "history_lookup_failed"
+    case "unsafe_byte_scope":
+      return "label_content_changed"
+    case "adoption_scope_changed":
+      return "label_history_scope_changed"
+    case "ambiguous_slaughter_dates":
+      return "ambiguous_slaughter_dates"
     default:
-      return reason
+      return null
   }
 }
 
@@ -107,12 +125,13 @@ export function decideLabel(context: DecisionContext): LabelDecision {
   const observation = entry.observation
   if (observation.structuralFingerprint === null) {
     return {
+      blocked: "unsafe_byte_scope",
       issue: observation.safetyIssue ?? {
         changeKind: "structure_changed",
         relativePath: observation.relativePath,
       },
-      kind: "blocked",
-      reason: "unsafe_byte_scope",
+      kind: "excluded",
+      reason: "label_content_changed",
     }
   }
   const adoption = entry.adoption
@@ -208,21 +227,17 @@ export function decideLabel(context: DecisionContext): LabelDecision {
         productMappingKey: outcome.productMappingKey,
       }
     case "blocked": {
-      const runLevel = runLevelBlock(outcome.reason)
-      return runLevel === null
-        ? {
-            kind: "skipped",
-            reason:
-              outcome.reason === "provider_invalid"
-                ? "history_number_not_registered"
-                : "invalid_history_number",
-          }
+      const verdict = labelLevelVerdict(outcome.reason)
+      if (verdict === null) return { kind: "blocked", reason: outcome.reason }
+      return verdict === "history_number_not_registered" || verdict === "invalid_history_number"
+        ? { kind: "skipped", reason: verdict }
         : {
-            ...(runLevel === "unsafe_byte_scope" && observation.safetyIssue !== null
+            blocked: outcome.reason,
+            ...(outcome.reason === "unsafe_byte_scope" && observation.safetyIssue !== null
               ? { issue: observation.safetyIssue }
               : {}),
-            kind: "blocked",
-            reason: runLevel,
+            kind: "excluded",
+            reason: verdict,
           }
     }
     case "review_required":

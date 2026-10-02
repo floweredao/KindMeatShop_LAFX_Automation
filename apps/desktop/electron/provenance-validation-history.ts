@@ -55,7 +55,12 @@ export async function verifyHistories(
   periods: Map<string, SlaughterPeriod>,
 ): Promise<
   | { readonly kind: "invalid" | "verified" }
-  | { readonly failure: HistoryProviderFailure; readonly kind: "unavailable" }
+  | {
+      readonly failure: HistoryProviderFailure
+      readonly kind: "unavailable"
+      /** `record`: the provider answered, but not usably for this one number. */
+      readonly scope: "provider" | "record"
+    }
 > {
   let verification: "invalid" | "verified" = "verified"
   for (const candidate of candidates) {
@@ -76,6 +81,11 @@ export async function verifyHistories(
           reason: lookupFailureReason(lookup.error),
         },
         kind: "unavailable",
+        scope:
+          lookup.error.kind === "malformed_response" ||
+          lookup.error.kind === "unsupported_domestic_record"
+            ? "record"
+            : "provider",
       }
     }
     verification = "invalid"

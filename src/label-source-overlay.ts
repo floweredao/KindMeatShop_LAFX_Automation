@@ -127,6 +127,7 @@ async function copyOverlayFiles(
     const source =
       candidate.currentLabel === null ? OVERLAY_SOURCE.original : OVERLAY_SOURCE.current
     const label = candidate.currentLabel ?? candidate.originalLabel
+    if (label === null) throw new Error("Overlay candidate has no source label")
     const relativePath = candidate.relativePath
     const destination = join(stagingRootPath, ...relativePath.split("/"))
     if (destination === stagingRootPath || !pathIsWithin(stagingRootPath, destination)) {
@@ -188,7 +189,7 @@ async function copyOverlayFiles(
     }
     files.push({
       currentSha256: candidate.currentLabel?.sha256 ?? null,
-      originalSha256: candidate.originalLabel.sha256,
+      originalSha256: candidate.originalLabel?.sha256 ?? null,
       relativePath,
       selectedSha256: label.sha256,
       selectedSize: label.size,
@@ -213,6 +214,7 @@ function buildOverlay(
     },
     manifest: {
       files: staged.files,
+      omittedOriginalPaths: sources.omittedOriginalPaths,
       rootIdentities: {
         current: currentRoot?.rootIdentity ?? null,
         original: input.original.rootIdentity,

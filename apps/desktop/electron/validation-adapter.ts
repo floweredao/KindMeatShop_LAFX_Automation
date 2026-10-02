@@ -24,7 +24,12 @@ import { runManagedDesktopValidation } from "./managed-label-validation.ts"
 import type { ProvenanceLedger } from "./provenance-ledger.ts"
 import { provenancePublicationContext } from "./provenance-publication-workspace.ts"
 import type { ProvenanceReadySession } from "./provenance-validation-contract.ts"
-import { stagedValidationRequest, withProvenanceRun } from "./provenance-validation-desktop.ts"
+import {
+  skippedLabelPlan,
+  stagedValidationRequest,
+  withProvenanceRun,
+  withSkippedLabels,
+} from "./provenance-validation-desktop.ts"
 
 export type DesktopValidationDependencies = {
   readonly managed?: { readonly dataRoot: string; readonly appStatePath: string }
@@ -167,13 +172,15 @@ export async function runDesktopValidation(
         stagingParentPath: dependencies.provenance.stagingParentPath,
       },
       async (session) => {
+        const plan = skippedLabelPlan(request, settings.labelFolder, session.skippedLabels)
+        if (plan.kind === "skip") return { publishedPath: null, result: plan.result }
         const stagedRequest = {
-          ...stagedValidationRequest(request, settings.labelFolder, session.labelFolder),
+          ...stagedValidationRequest(plan.request, settings.labelFolder, session.labelFolder),
           ...(request.historyChoices === undefined
             ? {}
             : { historyChoices: request.historyChoices }),
         }
-        const result = await runDesktopValidation(settings, stagedRequest, {
+        const staged = await runDesktopValidation(settings, stagedRequest, {
           historyGateway: session.historyGateway,
           manufacturingDate: dependencies.manufacturingDate,
           ...(dependencies.mappingBindings === undefined
@@ -183,6 +190,7 @@ export async function runDesktopValidation(
           publication: { ...publication, workspaceId: session.workspaceId },
           sessionId: dependencies.sessionId,
         })
+        const result = withSkippedLabels(staged, session.skippedLabels)
         return {
           publishedPath: result.kind === "completed" ? result.outputPath : null,
           result,

@@ -172,7 +172,12 @@ test("expired_history_is_red_and_the_label_is_excluded_from_output", async () =>
       expect(result.output).toBeNull()
       expect(result.modifiedFiles).toEqual([])
       expect(result.failedFiles).toEqual([
-        { reason: "maximum_expiry_too_close", relativePath: "갈비살500g.lafx" },
+        {
+          historyNumber: "803003009023",
+          historySource: "xlsx",
+          reason: "maximum_expiry_too_close",
+          relativePath: "갈비살500g.lafx",
+        },
       ])
       expect(result.replacementList).toEqual([
         expect.objectContaining({

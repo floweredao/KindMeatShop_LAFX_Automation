@@ -89,12 +89,23 @@ const KnownWorkspaceSchema = z.strictObject({
   lastSeenAt: z.iso.datetime(),
   workspaceId: WorkspaceIdSchema,
 })
+const HistorySourceKindSchema = z.enum(["adoption", "embedded", "external", "xlsx"])
 const FailureSchema = z.strictObject({
+  historyNumber: z.string().min(1).max(100).optional(),
+  historySource: HistorySourceKindSchema.optional(),
   provider: z.enum(["meatwatch_import", "mtrace_domestic"]).optional(),
   reason: z.enum([
+    "ambiguous_slaughter_dates",
     "editable_fields_not_unique",
     "history_lookup_failed",
     "history_number_not_registered",
+    "history_number_other_product",
+    "label_content_changed",
+    "label_deleted",
+    "label_history_scope_changed",
+    "label_not_registered",
+    "label_read_only",
+    "label_species_conflict",
     "invalid_history_number",
     "invalid_source",
     "manufacturing_before_slaughter",
@@ -109,7 +120,8 @@ const FailureSchema = z.strictObject({
 })
 const HistorySourceSchema = z.strictObject({
   relativePath: PathSchema,
-  source: z.enum(["adoption", "embedded", "external", "xlsx"]),
+  replacedManualHistoryNumber: z.string().min(1).max(100).optional(),
+  source: HistorySourceKindSchema,
 })
 const NoticeSchema = z.strictObject({
   daysRemaining: z.number().int().safe(),

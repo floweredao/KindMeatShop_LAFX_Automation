@@ -23,6 +23,7 @@ import type { ValidationSessionError } from "./validation-session.ts"
 type ResolvedLabelHistory = {
   readonly historyNumber: HistoryNumber
   readonly label: LabelFile
+  readonly replacedManualHistoryNumber?: string
   readonly source: LabelHistorySource["source"]
   readonly sourceRow?: number
 }
@@ -84,7 +85,14 @@ export async function createValidationPatchPlan(
       case "resolved": {
         const historyNumber = parseHistoryNumber(decision.historyNumber)
         if (historyNumber !== null) {
-          effective.push({ historyNumber, label, source: decision.source })
+          effective.push({
+            historyNumber,
+            label,
+            source: decision.source,
+            ...(decision.replacedManualHistoryNumber === undefined
+              ? {}
+              : { replacedManualHistoryNumber: decision.replacedManualHistoryNumber }),
+          })
         } else {
           failedFiles.push({ reason: "invalid_history_number", relativePath: label.relativePath })
         }
@@ -122,7 +130,16 @@ export async function createValidationPatchPlan(
     }
     const historyNumber = parseHistoryNumber(decision.historyNumber)
     const selected =
-      historyNumber === null ? item : { ...item, historyNumber, source: decision.source }
+      historyNumber === null
+        ? item
+        : {
+            ...item,
+            historyNumber,
+            source: decision.source,
+            ...(decision.replacedManualHistoryNumber === undefined
+              ? {}
+              : { replacedManualHistoryNumber: decision.replacedManualHistoryNumber }),
+          }
     if (
       !effective.some(
         (existing) =>
@@ -309,6 +326,8 @@ export async function createValidationPatchPlan(
         Temporal.PlainDate.compare(input.manufacturingDate, slaughterPeriod.endDate) < 0)
     ) {
       failedFiles.push({
+        historyNumber,
+        historySource: item.source,
         reason: "manufacturing_before_slaughter",
         relativePath: item.label.relativePath,
       })
@@ -332,6 +351,8 @@ export async function createValidationPatchPlan(
     }
     if (!decision.writable) {
       failedFiles.push({
+        historyNumber,
+        historySource: item.source,
         reason: "maximum_expiry_too_close",
         relativePath: item.label.relativePath,
       })
@@ -346,7 +367,13 @@ export async function createValidationPatchPlan(
         practicalExpiry: decision.practicalExpiry,
       },
     })
-    historySources.push({ relativePath: item.label.relativePath, source: item.source })
+    historySources.push({
+      relativePath: item.label.relativePath,
+      source: item.source,
+      ...(item.replacedManualHistoryNumber === undefined
+        ? {}
+        : { replacedManualHistoryNumber: item.replacedManualHistoryNumber }),
+    })
   }
 
   return {

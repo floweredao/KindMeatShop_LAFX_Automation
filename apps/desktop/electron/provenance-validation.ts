@@ -7,7 +7,7 @@ import {
 } from "../../../src/label-source-overlay.ts"
 import type { LabelSourceOverlay } from "../../../src/label-source-overlay-contract.ts"
 import { readStandardLabelData, type StandardLabelMatches } from "../../../src/validation-data.ts"
-import { selectValidationLabels } from "../../../src/validation-plan.ts"
+import { selectValidationLabels, type ValidationFileFailure } from "../../../src/validation-plan.ts"
 import type {
   ProvenanceReviewToken,
   ProvenanceValidationRequest,
@@ -119,6 +119,9 @@ export async function prepareProvenanceValidation(
   const created = await createLabelSourceOverlay({
     allowCurrentInsideOutputRoot: workspace.value.current !== null,
     ...(workspace.value.current === null ? {} : { current: workspace.value.current }),
+    ...(request.roots.currentMembership === undefined
+      ? {}
+      : { currentMembership: request.roots.currentMembership }),
     original: workspace.value.original,
     outputRootPaths: [request.roots.outputRoot],
     resolveRootIdentity,
@@ -196,6 +199,19 @@ async function reconcileOverlay(
   )
   if (!selected.ok) return await blocked(selected.reason)
   const selectedPaths = new Set(selected.labels.map((label) => label.relativePath))
+  const unregisteredPaths = new Set(
+    overlay.manifest.files
+      .filter((file) => file.originalSha256 === null)
+      .map((file) => file.relativePath),
+  )
+  const skipped: ValidationFileFailure[] =
+    request.selection?.kind === "individual"
+      ? []
+      : overlay.manifest.omittedOriginalPaths.map((relativePath) => ({
+          reason: "label_deleted" as const,
+          relativePath,
+        }))
+  let historyOwners: ReadonlyMap<string, ReadonlySet<string>> = new Map()
   let matching: StandardLabelMatches = {
     ok: true,
     matches: [],
@@ -206,10 +222,18 @@ async function reconcileOverlay(
   }
   // Source safety precedes product routing: a changed protected product name
   // must not turn tampering into an innocuous unmatched-product dialog.
+  // A label edited outside its fields, or one without a registered original, is excluded here
+  // and never reaches product routing or patching.
   for (const label of staged.labels) {
+    if (unregisteredPaths.has(label.relativePath)) {
+      if (selectedPaths.delete(label.relativePath))
+        skipped.push({ reason: "label_not_registered", relativePath: label.relativePath })
+      continue
+    }
     const entry = await observeEntry(label, workspace.original.rootPath, matching)
     if (entry === null) return await blocked("source_race")
-    if (entry.observation.byteAudit === "unsafe") {
+    if (entry.observation.byteAudit !== "unsafe") continue
+    if (request.roots.currentMembership !== "authoritative") {
       await overlay.cleanup()
       return {
         kind: "blocked",
@@ -217,7 +241,10 @@ async function reconcileOverlay(
         ...(entry.observation.safetyIssue === null ? {} : { issue: entry.observation.safetyIssue }),
       }
     }
+    if (selectedPaths.delete(label.relativePath))
+      skipped.push({ reason: "label_content_changed", relativePath: label.relativePath })
   }
+  const trackedLabels = staged.labels.filter((label) => !unregisteredPaths.has(label.relativePath))
   if (selectedPaths.size > 0 && request.sources.inventoryWorkbook.trim() === "") {
     const fallback = matchLabelsToInventory(
       staged.labels.filter((label) => selectedPaths.has(label.relativePath)),
@@ -243,6 +270,7 @@ async function reconcileOverlay(
       )
     }
     matching = standard.matching
+    historyOwners = standard.historyOwners
   }
   if (matching.mappingRequired.length > 0) {
     await overlay.cleanup()
@@ -251,7 +279,7 @@ async function reconcileOverlay(
   enrollWorkspace(request.ledger, workspace, request.roots.outputRoot)
   const gateway = memoizeHistoryGateway(request.sources.historyGateway)
   const entries: LabelEntry[] = []
-  for (const label of staged.labels) {
+  for (const label of trackedLabels) {
     const observed = await observeEntry(label, workspace.original.rootPath, matching)
     if (observed === null) {
       return await blocked("source_race")
@@ -275,7 +303,9 @@ async function reconcileOverlay(
   return await applyDecisions(request, workspace, overlay, {
     entries,
     gateway,
+    historyOwners,
     matching,
     selectedPaths,
+    skipped,
   })
 }

@@ -27,6 +27,11 @@ export type CreateLabelSourceOverlayInput = {
   readonly beforeRead?: OverlayReadHook
   readonly beforeWrite?: OverlayReadHook
   readonly current?: OverlaySourceRoot
+  /**
+   * `authoritative`: the current root is the live label folder. Files only it has are staged
+   * without an original, and originals it no longer has are omitted instead of resurrected.
+   */
+  readonly currentMembership?: "authoritative"
   readonly original: OverlaySourceRoot
   readonly outputRootPaths: readonly string[]
   readonly resolveRootIdentity: RootIdentityResolver
@@ -35,7 +40,7 @@ export type CreateLabelSourceOverlayInput = {
 
 export type OverlayFileSelection = {
   readonly currentSha256: string | null
-  readonly originalSha256: string
+  readonly originalSha256: string | null
   readonly relativePath: string
   readonly selectedSha256: string
   readonly selectedSize: number
@@ -44,6 +49,7 @@ export type OverlayFileSelection = {
 
 export type OverlayManifest = {
   readonly files: readonly OverlayFileSelection[]
+  readonly omittedOriginalPaths: readonly string[]
   readonly rootIdentities: {
     readonly current: string | null
     readonly original: string

@@ -16,14 +16,21 @@ import {
 
 const PathSchema = z.string().trim().min(1)
 
-export type OverlayCandidate = {
-  readonly currentLabel: LabelFile | null
-  readonly originalLabel: LabelFile
-  readonly relativePath: string
-}
+export type OverlayCandidate =
+  | {
+      readonly currentLabel: LabelFile | null
+      readonly originalLabel: LabelFile
+      readonly relativePath: string
+    }
+  | {
+      readonly currentLabel: LabelFile
+      readonly originalLabel: null
+      readonly relativePath: string
+    }
 
 export type ResolvedOverlaySources = {
   readonly candidates: readonly OverlayCandidate[]
+  readonly omittedOriginalPaths: readonly string[]
   readonly currentLabels: readonly LabelFile[]
   readonly originalLabels: readonly LabelFile[]
 }
@@ -110,29 +117,51 @@ async function scanOverlayRoot(
     : { ok: false, error: { cause: scan.error, kind: "source_scan_failed", source } }
 }
 
+const byKoreanPath = (left: string, right: string) => left.localeCompare(right, "ko-KR")
+
 function selectOverlayCandidates(
   originalLabels: readonly LabelFile[],
   currentLabels: readonly LabelFile[],
+  authoritativeCurrent: boolean,
 ):
-  | { readonly candidates: readonly OverlayCandidate[]; readonly ok: true }
+  | {
+      readonly candidates: readonly OverlayCandidate[]
+      readonly omittedOriginalPaths: readonly string[]
+      readonly ok: true
+    }
   | { readonly error: LabelSourceOverlayError; readonly ok: false } {
   const originalByPath = new Map(originalLabels.map((label) => [label.relativePath, label]))
   const currentByPath = new Map(currentLabels.map((label) => [label.relativePath, label]))
-  const currentOnlyPath = [...currentByPath.keys()]
-    .filter((path) => !originalByPath.has(path))
-    .sort((left, right) => left.localeCompare(right, "ko-KR"))
+  const currentOnlyLabels = currentLabels.filter((label) => !originalByPath.has(label.relativePath))
+  const currentOnlyPath = currentOnlyLabels
+    .map((label) => label.relativePath)
+    .sort(byKoreanPath)
     .at(0)
-  if (currentOnlyPath !== undefined) {
+  if (currentOnlyPath !== undefined && !authoritativeCurrent) {
     return { ok: false, error: { kind: "current_only_file", relativePath: currentOnlyPath } }
   }
-  const candidates = originalLabels
-    .map((originalLabel) => ({
+  const retainedOriginals = authoritativeCurrent
+    ? originalLabels.filter((label) => currentByPath.has(label.relativePath))
+    : originalLabels
+  const candidates: OverlayCandidate[] = [
+    ...retainedOriginals.map((originalLabel) => ({
       currentLabel: currentByPath.get(originalLabel.relativePath) ?? null,
       originalLabel,
       relativePath: originalLabel.relativePath,
-    }))
-    .sort((left, right) => left.relativePath.localeCompare(right.relativePath, "ko-KR"))
-  return { candidates, ok: true }
+    })),
+    ...currentOnlyLabels.map((currentLabel) => ({
+      currentLabel,
+      originalLabel: null,
+      relativePath: currentLabel.relativePath,
+    })),
+  ].sort((left, right) => byKoreanPath(left.relativePath, right.relativePath))
+  const omittedOriginalPaths = authoritativeCurrent
+    ? originalLabels
+        .filter((label) => !currentByPath.has(label.relativePath))
+        .map((label) => label.relativePath)
+        .sort(byKoreanPath)
+    : []
+  return { candidates, omittedOriginalPaths, ok: true }
 }
 
 export async function resolveOverlaySources(
@@ -162,7 +191,11 @@ export async function resolveOverlaySources(
     }
     currentLabels = current.labels
   }
-  const selection = selectOverlayCandidates(original.labels, currentLabels)
+  const selection = selectOverlayCandidates(
+    original.labels,
+    currentLabels,
+    input.current !== undefined && input.currentMembership === "authoritative",
+  )
   if (!selection.ok) {
     return selection
   }
@@ -170,6 +203,7 @@ export async function resolveOverlaySources(
     ok: true,
     sources: {
       candidates: selection.candidates,
+      omittedOriginalPaths: selection.omittedOriginalPaths,
       currentLabels,
       originalLabels: original.labels,
     },

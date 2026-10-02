@@ -12,7 +12,7 @@ import type {
   MeatWatchLookupError,
   SlaughterPeriod,
 } from "./meatwatch-gateway.ts"
-import type { ProductMappingBinding } from "./product-mapping.ts"
+import { inventoryProductIdentityKey, type ProductMappingBinding } from "./product-mapping.ts"
 import type { InventoryWorkbookError } from "./xlsx-reader.ts"
 import { readInventoryWorkbook } from "./xlsx-reader.ts"
 
@@ -23,6 +23,8 @@ export type StandardLabelMatches = Extract<
 
 export type StandardLabelDataResult =
   | {
+      /** Every XLSX product identity that lists each history number. */
+      readonly historyOwners: ReadonlyMap<string, ReadonlySet<string>>
       readonly inventoryHash: string
       readonly matching: StandardLabelMatches
       readonly ok: true
@@ -45,8 +47,14 @@ export async function readStandardLabelData(
     return { ok: false, error: { cause: inventory.error, kind: "inventory_workbook_failed" } }
   }
   const matching = matchLabelsToInventory(labels, inventory.rows, bindings, workspaceId)
+  const historyOwners = new Map<string, Set<string>>()
+  for (const row of inventory.rows) {
+    const owners = historyOwners.get(String(row.historyNumber)) ?? new Set<string>()
+    owners.add(inventoryProductIdentityKey(row))
+    historyOwners.set(String(row.historyNumber), owners)
+  }
   return matching.ok
-    ? { inventoryHash: inventory.sha256, matching, ok: true }
+    ? { historyOwners, inventoryHash: inventory.sha256, matching, ok: true }
     : { ok: false, error: { cause: matching.error, kind: "label_matching_failed" } }
 }
 

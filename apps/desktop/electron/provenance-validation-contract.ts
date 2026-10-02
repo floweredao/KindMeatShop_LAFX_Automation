@@ -9,6 +9,7 @@ import type {
   EffectiveHistoryDecision,
   HistoryCandidateChoice,
   HistoryChoiceRequired,
+  ValidationFileFailure,
   ValidationSelection,
 } from "../../../src/validation-plan.ts"
 import type { ProvenanceLedger } from "./provenance-ledger.ts"
@@ -24,6 +25,8 @@ import type {
 
 export type ProvenanceRoots = {
   readonly workspaceId?: string
+  /** Managed mode: the current root is the live folder whose membership staff controls. */
+  readonly currentMembership?: "authoritative"
   readonly currentRoot: string | null
   readonly originalRoot: string
   readonly outputRoot: string
@@ -88,6 +91,8 @@ export type ProvenanceReadySession = {
   readonly labelFolder: string
   readonly observeOutputPhase: OutputPhaseObserver
   readonly settle: (outcome: ProvenanceRunOutcome) => Promise<ProvenanceSettlement>
+  /** Labels left untouched for a per-label reason; the staged run must not read them. */
+  readonly skippedLabels: readonly ValidationFileFailure[]
   readonly verifyExternalSources: () => Promise<SourceSnapshotVerification>
   readonly verifySources: () => Promise<ProvenanceSourceVerification>
   readonly workspaceId: string

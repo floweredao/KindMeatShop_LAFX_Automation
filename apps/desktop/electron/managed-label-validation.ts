@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto"
+import { lstat } from "node:fs/promises"
 import { join, relative } from "node:path"
 import type {
   PatchedLabelOutputResult,
@@ -22,9 +23,18 @@ import {
 } from "./managed-label-backups.ts"
 import { openManagedLabelStore } from "./managed-label-store.ts"
 import { prepareProvenanceValidation } from "./provenance-validation.ts"
-import { stagedValidationRequest } from "./provenance-validation-desktop.ts"
+import {
+  skippedLabelPlan,
+  stagedValidationRequest,
+  withSkippedLabels,
+} from "./provenance-validation-desktop.ts"
 import { provenanceBlockedMessage } from "./provenance-validation-lifecycle.ts"
 import type { DesktopValidationDependencies } from "./validation-adapter.ts"
+
+/** A label staff marked read-only (no owner write bit; the Windows read-only attribute) is left alone. */
+async function isReadOnlyLabel(path: string): Promise<boolean> {
+  return ((await lstat(path)).mode & 0o200) === 0
+}
 
 export async function runManagedDesktopValidation(
   settings: DesktopSettings,
@@ -65,6 +75,7 @@ export async function runManagedDesktopValidation(
       ledger: provenance.ledger,
       roots: {
         workspaceId: store.workspaceId,
+        currentMembership: "authoritative",
         originalRoot: store.templateRoot,
         currentRoot: store.activeRoot,
         outputRoot: join(store.storeRoot, "output"),
@@ -122,11 +133,22 @@ export async function runManagedDesktopValidation(
         message: "도축기간이 같거나 겹치는 XLSX 이력번호를 선택하세요.",
       }
     let published = false
+    const readOnlyFailures: {
+      readonly reason: "label_read_only"
+      readonly relativePath: string
+    }[] = []
     const publishVerifiedPlan = async (
       plan: WritePatchedLabelDirectoryInput,
     ): Promise<PatchedLabelOutputResult> => {
-      const prepared = await preparePatchedLabels(plan)
-      if (!prepared.ok) return prepared
+      const preparedPlan = await preparePatchedLabels(plan)
+      if (!preparedPlan.ok) return preparedPlan
+      const writable: (typeof preparedPlan.labels)[number][] = []
+      for (const label of preparedPlan.labels) {
+        if (await isReadOnlyLabel(join(store.activeRoot, ...label.relativePath.split("/"))))
+          readOnlyFailures.push({ reason: "label_read_only", relativePath: label.relativePath })
+        else writable.push(label)
+      }
+      const prepared = { ...preparedPlan, labels: writable }
       if (prepared.labels.length === 0)
         return {
           ok: true,
@@ -206,25 +228,37 @@ export async function runManagedDesktopValidation(
       }
     }
     try {
-      const staged = stagedValidationRequest(request, settings.labelFolder, session.labelFolder)
-      const result = await runStaged(
-        { ...settings, archiveDirectory: "", outputDirectory: store.storeRoot },
-        {
-          ...staged,
-          ...(request.historyChoices === undefined
-            ? {}
-            : { historyChoices: request.historyChoices }),
-        },
-        {
-          historyGateway: session.historyGateway,
-          manufacturingDate: dependencies.manufacturingDate,
-          sessionId: dependencies.sessionId,
-          provenanceSession: session,
-          publishVerifiedPlan,
-          ...(dependencies.mappingBindings === undefined
-            ? {}
-            : { mappingBindings: dependencies.mappingBindings }),
-        },
+      const plan = skippedLabelPlan(request, settings.labelFolder, session.skippedLabels)
+      const staged = stagedValidationRequest(
+        plan.kind === "run" ? plan.request : request,
+        settings.labelFolder,
+        session.labelFolder,
+      )
+      const stagedResult =
+        plan.kind === "skip"
+          ? plan.result
+          : await runStaged(
+              { ...settings, archiveDirectory: "", outputDirectory: store.storeRoot },
+              {
+                ...staged,
+                ...(request.historyChoices === undefined
+                  ? {}
+                  : { historyChoices: request.historyChoices }),
+              },
+              {
+                historyGateway: session.historyGateway,
+                manufacturingDate: dependencies.manufacturingDate,
+                sessionId: dependencies.sessionId,
+                provenanceSession: session,
+                publishVerifiedPlan,
+                ...(dependencies.mappingBindings === undefined
+                  ? {}
+                  : { mappingBindings: dependencies.mappingBindings }),
+              },
+            )
+      const result = withSkippedLabels(
+        plan.kind === "skip" ? stagedResult : withSkippedLabels(stagedResult, readOnlyFailures),
+        plan.kind === "skip" ? [] : session.skippedLabels,
       )
       if (!published && provenance.ledger.getRun(runId)?.status === "pending") {
         const settled = await session.settle({

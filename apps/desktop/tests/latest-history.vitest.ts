@@ -177,7 +177,10 @@ describe("latest slaughter history", { timeout: 60_000 }, () => {
       ok: true,
       modifiedFiles: [],
       failedFiles: expect.arrayContaining([
-        { relativePath: labelPath, reason: "manufacturing_before_slaughter" },
+        expect.objectContaining({
+          relativePath: labelPath,
+          reason: "manufacturing_before_slaughter",
+        }),
       ]),
     })
     expect(f.adoption(first.workspaceId)).toEqual(previous)

@@ -10,6 +10,7 @@ import type { StandardLabelMatches } from "../../../src/validation-data.ts"
 import type {
   EffectiveHistoryDecision,
   HistoryChoiceRequired,
+  ValidationFileFailure,
 } from "../../../src/validation-plan.ts"
 import type { LedgerAdoptionInput } from "./provenance-ledger-contracts.ts"
 import { recordBaselineObservations } from "./provenance-validation-baseline.ts"
@@ -19,6 +20,7 @@ import type {
   ProvenanceValidationSession,
 } from "./provenance-validation-contract.ts"
 import { candidateHistories, verifyHistories } from "./provenance-validation-history.ts"
+import { labelKeyFor } from "./provenance-validation-observations.ts"
 import { decideLabel, type LabelEntry } from "./provenance-validation-reconcile.ts"
 import { buildReview } from "./provenance-validation-review.ts"
 import {
@@ -33,8 +35,22 @@ import type { ResolvedWorkspace } from "./provenance-validation-workspace.ts"
 export type DecisionScope = {
   readonly entries: readonly LabelEntry[]
   readonly gateway: RoutedHistoryGateway
+  /** XLSX product identities per history number; empty when no workbook is configured. */
+  readonly historyOwners: ReadonlyMap<string, ReadonlySet<string>>
   readonly matching: StandardLabelMatches
   readonly selectedPaths: ReadonlySet<string>
+  /** Labels already excluded before product routing (new, edited outside fields, deleted). */
+  readonly skipped: readonly ValidationFileFailure[]
+}
+
+/** A hand-typed number another XLSX product lists, and this product does not, is not adopted. */
+function belongsToAnotherProduct(
+  owners: ReadonlyMap<string, ReadonlySet<string>>,
+  historyNumber: string,
+  productMappingKey: string,
+): boolean {
+  const listed = owners.get(historyNumber)
+  return listed !== undefined && listed.size > 0 && !listed.has(productMappingKey)
 }
 
 export function adoptionRecord(
@@ -71,6 +87,11 @@ export async function applyDecisions(
   const periods = new Map<string, SlaughterPeriod>()
   const ambiguous = new Set(scope.matching.mappingRequired.map((mapping) => mapping.relativePath))
   const baseline = request.ledger.getActiveBaseline(workspace.workspaceId)
+  const omittedKeys = overlay.manifest.omittedOriginalPaths.map((path) => labelKeyFor(path))
+  if (baseline === null && omittedKeys.length > 0) {
+    await overlay.cleanup()
+    return { kind: "blocked", reason: "membership_mismatch" }
+  }
   if (baseline !== null) {
     const immutableOriginals = new Map(
       baseline.observations
@@ -78,8 +99,9 @@ export async function applyDecisions(
         .map((item) => [item.labelKey, item]),
     )
     if (
-      immutableOriginals.size !== scope.entries.length ||
-      scope.entries.some((entry) => !immutableOriginals.has(entry.observation.labelKey))
+      immutableOriginals.size !== scope.entries.length + omittedKeys.length ||
+      scope.entries.some((entry) => !immutableOriginals.has(entry.observation.labelKey)) ||
+      omittedKeys.some((key) => !immutableOriginals.has(key))
     ) {
       await overlay.cleanup()
       return { kind: "blocked", reason: "membership_mismatch" }
@@ -98,29 +120,30 @@ export async function applyDecisions(
       return { kind: "blocked", reason: "source_race" }
     }
   }
-  const unsafe = scope.entries.find((entry) => entry.observation.byteAudit === "unsafe")
-  if (unsafe !== undefined) {
-    await overlay.cleanup()
-    return {
-      ...(unsafe.observation.safetyIssue === null ? {} : { issue: unsafe.observation.safetyIssue }),
-      kind: "blocked",
-      reason: "unsafe_byte_scope",
-    }
-  }
-  const selectedEntries = scope.entries.filter((entry) =>
-    scope.selectedPaths.has(entry.label.relativePath),
+  // Only the managed live folder skips per label; legacy separate output stays fail-closed.
+  const perLabel = request.roots.currentMembership === "authoritative"
+  const skippedLabels: ValidationFileFailure[] = [...scope.skipped]
+  const eligibleEntries = scope.entries.filter(
+    (entry) =>
+      scope.selectedPaths.has(entry.label.relativePath) && entry.observation.byteAudit !== "unsafe",
+  )
+  const speciesConflicts = eligibleEntries.filter((entry) =>
+    candidateHistories(
+      entry,
+      request.sources.appCorrections?.get(entry.label.relativePath) ?? null,
+    ).some((history) => !historyMatchesLabelSpecies(entry.label, history)),
   )
   if (
-    selectedEntries.some((entry) =>
-      candidateHistories(
-        entry,
-        request.sources.appCorrections?.get(entry.label.relativePath) ?? null,
-      ).some((history) => !historyMatchesLabelSpecies(entry.label, history)),
+    speciesConflicts.some(
+      (entry) => !perLabel || request.sources.appCorrections?.has(entry.label.relativePath),
     )
   ) {
     await overlay.cleanup()
     return { kind: "blocked", reason: "label_species_conflict" }
   }
+  for (const entry of speciesConflicts)
+    skippedLabels.push({ reason: "label_species_conflict", relativePath: entry.label.relativePath })
+  const selectedEntries = eligibleEntries.filter((entry) => !speciesConflicts.includes(entry))
   const providers = [
     ...new Set(
       selectedEntries
@@ -156,13 +179,32 @@ export async function applyDecisions(
       candidateHistories(entry, correction),
       periods,
     )
+    if (providerVerification.kind === "unavailable") {
+      if (!perLabel || providerVerification.scope === "provider") {
+        await overlay.cleanup()
+        return {
+          failures: [providerVerification.failure],
+          kind: "blocked",
+          reason: "provider_unavailable",
+        }
+      }
+      const { historyNumber, provider } = providerVerification.failure
+      skippedLabels.push({
+        ...(historyNumber === undefined ? {} : { historyNumber }),
+        provider,
+        reason: "history_lookup_failed",
+        relativePath,
+      })
+      continue
+    }
+    const baselineField =
+      baseline?.observations.find(
+        (item) => item.labelKey === entry.observation.labelKey && item.role === "field_current",
+      ) ?? null
     const requestedHistoryChoice = request.sources.xlsxHistoryChoices?.get(relativePath)
     const decided = decideLabel({
       ambiguous: ambiguous.has(relativePath),
-      baseline:
-        baseline?.observations.find(
-          (item) => item.labelKey === entry.observation.labelKey && item.role === "field_current",
-        ) ?? null,
+      baseline: baselineField,
       correction,
       entry,
       periods,
@@ -200,12 +242,21 @@ export async function applyDecisions(
       await overlay.cleanup()
       return {
         ...(decided.issue === undefined ? {} : { issue: decided.issue }),
-        ...(decided.reason === "provider_unavailable" && providerVerification.kind === "unavailable"
-          ? { failures: [providerVerification.failure] }
-          : {}),
         kind: "blocked",
         reason: decided.reason,
       }
+    }
+    if (decided.kind === "excluded") {
+      if (!perLabel) {
+        await overlay.cleanup()
+        return {
+          ...(decided.issue === undefined ? {} : { issue: decided.issue }),
+          kind: "blocked",
+          reason: decided.blocked,
+        }
+      }
+      skippedLabels.push({ reason: decided.reason, relativePath })
+      continue
     }
     if (decided.kind === "skipped") {
       effectiveHistories.set(relativePath, { kind: "blocked", reason: decided.reason })
@@ -215,7 +266,32 @@ export async function applyDecisions(
       reviewItems.push(decided.item)
       continue
     }
-    effectiveHistories.set(relativePath, decided.decision)
+    if (
+      decided.reconciledSource === "external_edit" &&
+      belongsToAnotherProduct(
+        scope.historyOwners,
+        decided.decision.historyNumber,
+        entry.observation.productMappingKey,
+      )
+    ) {
+      skippedLabels.push({
+        historyNumber: decided.decision.historyNumber,
+        reason: "history_number_other_product",
+        relativePath,
+      })
+      continue
+    }
+    const printedNumber = entry.observation.historyNumber
+    const handTyped =
+      printedNumber !== null &&
+      entry.observation.byteAudit === "editable_fields_only" &&
+      printedNumber !== (baselineField?.historyNumber ?? entry.original.historyNumber)
+    effectiveHistories.set(
+      relativePath,
+      handTyped && printedNumber !== decided.decision.historyNumber
+        ? { ...decided.decision, replacedManualHistoryNumber: printedNumber }
+        : decided.decision,
+    )
     const period = periods.get(decided.decision.historyNumber)
     const alreadyAdopted =
       entry.adoption !== null &&
@@ -251,7 +327,7 @@ export async function applyDecisions(
     parentRunId: baseline?.run.id ?? null,
     workspaceId: workspace.workspaceId,
   })
-  recordBaselineObservations(request, scope, baseline)
+  recordBaselineObservations(request, scope, baseline, omittedKeys)
   const context: ProvenanceSessionContext = {
     absorptionAdoptionIds,
     ledger: request.ledger,
@@ -268,6 +344,7 @@ export async function applyDecisions(
     labelFolder: overlay.stagingRootPath,
     observeOutputPhase: createPublicationObserver(context),
     settle: createSettlement(context),
+    skippedLabels,
     verifyExternalSources: createExternalSourceVerifier(context),
     verifySources: createSourceVerifier(context),
     workspaceId: workspace.workspaceId,

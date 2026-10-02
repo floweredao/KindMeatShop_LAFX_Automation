@@ -7,11 +7,13 @@ import {
   maximumLabelFolderEntries,
 } from "../../../src/label-inventory.ts"
 import { workspacePublicationPaths } from "../../../src/patched-label-daily.ts"
+import type { ValidationFileFailure } from "../../../src/validation-plan.ts"
 import type { ValidationSessionError } from "../../../src/validation-session.ts"
 import type {
   DesktopHistoryReviewDecision,
   DesktopHistoryReviewResult,
   DesktopValidationRequest,
+  DesktopValidationResult,
 } from "./contracts.ts"
 import { historyProviderFailureMessage } from "./history-provider-error.ts"
 import { parseHistoryReviewDecisions } from "./ipc-contract.ts"
@@ -131,6 +133,76 @@ export async function acceptDesktopHistoryReviews(
     acceptedRelativePaths.push(decision.token.relativePath)
   }
   return { acceptedRelativePaths, kind: "accepted" }
+}
+
+function portableRelativePath(labelFolder: string, labelPath: string): string | null {
+  const usesWindowsPath = (value: string) =>
+    path.win32.isAbsolute(value) && !path.posix.isAbsolute(value)
+  const pathApi =
+    usesWindowsPath(labelFolder) || usesWindowsPath(labelPath) ? path.win32 : path.posix
+  const relative = pathApi.relative(pathApi.resolve(labelFolder), pathApi.resolve(labelPath))
+  return relative.startsWith("..") || pathApi.isAbsolute(relative)
+    ? null
+    : relative.split(pathApi.sep).join("/")
+}
+
+/**
+ * Provenance already decided these labels must stay untouched. A bulk run excludes them from the
+ * staged session; an individual run of a skipped label needs no staged session at all.
+ */
+export function skippedLabelPlan(
+  request: DesktopValidationRequest,
+  labelFolder: string,
+  skipped: readonly ValidationFileFailure[],
+):
+  | { readonly kind: "run"; readonly request: DesktopValidationRequest }
+  | { readonly kind: "skip"; readonly result: DesktopValidationResult } {
+  if (request.mode === "individual") {
+    const selected = portableRelativePath(labelFolder, request.labelPath)
+    const failures = skipped.filter((failure) => failure.relativePath === selected)
+    return failures.length === 0
+      ? { kind: "run", request }
+      : {
+          kind: "skip",
+          result: {
+            archivedCount: 0,
+            archivedOutputs: [],
+            archivedPath: null,
+            editedCount: 0,
+            failedFiles: failures,
+            historySources: [],
+            kind: "completed",
+            modifiedFiles: [],
+            outputPath: null,
+            replacementList: [],
+          },
+        }
+  }
+  const listed = new Set(request.listedLabelPaths)
+  const excluded = new Set(request.excludedLabelPaths)
+  const additional = skipped
+    .map((failure) => failure.relativePath)
+    .filter((relativePath) => listed.has(relativePath) && !excluded.has(relativePath))
+  return {
+    kind: "run",
+    request: {
+      ...request,
+      excludedLabelPaths: [...request.excludedLabelPaths, ...new Set(additional)],
+    },
+  }
+}
+
+export function withSkippedLabels(
+  result: DesktopValidationResult,
+  skipped: readonly ValidationFileFailure[],
+): DesktopValidationResult {
+  if (result.kind !== "completed" || skipped.length === 0) return result
+  const skippedPaths = new Set(skipped.map((failure) => failure.relativePath))
+  return {
+    ...result,
+    failedFiles: [...skipped, ...result.failedFiles],
+    historySources: result.historySources.filter((item) => !skippedPaths.has(item.relativePath)),
+  }
 }
 
 /** Re-roots an individual selection onto the staged copy the session reads from. */
