@@ -270,16 +270,35 @@ describe("provenance reconciliation adversarial paths", () => {
       expect(result).toMatchObject({ kind: "blocked", reason: "provider_unavailable" })
   })
 
-  test("newer_correction_cannot_bypass_the_db_product_scope", () => {
-    // Given
+  test("a_relinked_label_ignores_the_previous_product_adoption", () => {
+    // Given: the adoption was recorded while the label was linked to another product.
     const input = facts({
       activeAdoption: { ...activeAdoption, productMappingKey: "beef:rib" },
       appCorrection: { historyNumber: "951089200145" },
     })
     // When
     const result = reconcileProvenance(input)
+    // Then: the old product's adopted number is not a candidate; the verified correction wins.
+    expect(result).toMatchObject({
+      kind: "resolved",
+      effectiveHistoryNumber: "951089200145",
+      effectiveSource: "app_recorded",
+    })
+  })
+
+  test("a_relinked_label_keeps_its_xlsx_number_over_the_previous_product_adoption", () => {
+    // Given
+    const input = facts({
+      activeAdoption: { ...activeAdoption, productMappingKey: "beef:rib" },
+    })
+    // When
+    const result = reconcileProvenance(input)
     // Then
-    expect(result).toMatchObject({ kind: "blocked", reason: "adoption_scope_changed" })
+    expect(result).toMatchObject({
+      kind: "resolved",
+      effectiveHistoryNumber: "915047900063",
+      effectiveSource: "xlsx",
+    })
   })
 
   test("a_legacy_published_candidate_must_match_product_and_structure", () => {

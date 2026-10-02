@@ -160,8 +160,35 @@ function resolved(
   }
 }
 
+/**
+ * Adoptions and publications recorded under another product identity describe what the label
+ * used to be linked to. After an explicit relink or an XLSX rename they are not evidence for the
+ * current product, so they are dropped; the label's own printed number stays a candidate.
+ */
+function withoutStaleProductFacts(
+  facts: z.output<typeof ReconciliationInputSchema>,
+): z.output<typeof ReconciliationInputSchema> {
+  const product = facts.current.productMappingKey
+  return {
+    ...facts,
+    activeAdoption:
+      facts.activeAdoption?.productMappingKey === product ? facts.activeAdoption : null,
+    latestPublished:
+      facts.latestPublished === null || facts.latestPublished.productMappingKey === product
+        ? facts.latestPublished
+        : null,
+  }
+}
+
 export function reconcileProvenance(input: ProvenanceReconciliationInput): ReconciliationResult {
-  const facts = ReconciliationInputSchema.parse(input)
+  const parsed = ReconciliationInputSchema.parse(input)
+  const facts = withoutStaleProductFacts(parsed)
+  const staleProductHistories = [
+    facts.activeAdoption === parsed.activeAdoption
+      ? null
+      : parsed.activeAdoption?.adoptedHistoryNumber,
+    facts.latestPublished === parsed.latestPublished ? null : parsed.latestPublished?.historyNumber,
+  ]
   if (facts.workspace.kind === "wrong_root") return blocked(facts, "wrong_root")
   if (facts.sourceConsistency === "partial") return blocked(facts, "partial_observation")
   if (facts.sourceConsistency === "membership_mismatch")
@@ -180,12 +207,18 @@ export function reconcileProvenance(input: ProvenanceReconciliationInput): Recon
     return blocked(facts, "inconsistent_byte_audit")
   }
 
+  // A hand-typed number that the ledger recorded for the previous product is that product's number.
+  if (
+    facts.byteAudit === "editable_fields_only" &&
+    facts.current.historyNumber !== null &&
+    facts.current.historyNumber !== facts.baseline?.historyNumber &&
+    staleProductHistories.includes(facts.current.historyNumber)
+  ) {
+    return blocked(facts, "adoption_scope_changed")
+  }
   if (facts.activeAdoption !== null) {
     const adoption = facts.activeAdoption
-    if (
-      adoption.structuralFingerprint !== facts.current.structuralFingerprint ||
-      adoption.productMappingKey !== facts.current.productMappingKey
-    ) {
+    if (adoption.structuralFingerprint !== facts.current.structuralFingerprint) {
       return blocked(facts, "adoption_scope_changed")
     }
   }
@@ -197,8 +230,7 @@ export function reconcileProvenance(input: ProvenanceReconciliationInput): Recon
   }
   if (
     facts.latestPublished?.historyNumber != null &&
-    (facts.latestPublished.productMappingKey !== facts.current.productMappingKey ||
-      facts.latestPublished.structuralFingerprint !== facts.current.structuralFingerprint)
+    facts.latestPublished.structuralFingerprint !== facts.current.structuralFingerprint
   ) {
     return blocked(facts, "adoption_scope_changed")
   }
