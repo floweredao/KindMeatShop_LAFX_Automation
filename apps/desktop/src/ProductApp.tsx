@@ -574,26 +574,26 @@ export function ProductApp({ scenario }: ProductAppProps) {
         />
       ) : (
         <SettingsView
+          templatePanel={
+            <TemplateRegistrationSettings
+              api={api}
+              disabled={saving || draftSettings.labelFolder !== snapshot.settings.labelFolder}
+              labelFolder={snapshot.settings.labelFolder}
+              onBusyChange={(busy) => setSettingsUi((current) => ({ ...current, saving: busy }))}
+            />
+          }
           backupPanel={
-            <>
-              <TemplateRegistrationSettings
-                api={api}
-                disabled={saving || draftSettings.labelFolder !== snapshot.settings.labelFolder}
-                labelFolder={snapshot.settings.labelFolder}
-                onBusyChange={(busy) => setSettingsUi((current) => ({ ...current, saving: busy }))}
-              />
-              <LabelBackupSettings
-                api={api}
-                disabled={saving || draftSettings.labelFolder !== snapshot.settings.labelFolder}
-                labelFolder={snapshot.settings.labelFolder}
-                onBusyChange={(busy) => setSettingsUi((current) => ({ ...current, saving: busy }))}
-                onRestored={async () => {
-                  const next = await api.getSnapshot()
-                  setSettingsUi((current) => ({ ...current, snapshot: next }))
-                  resetValidation()
-                }}
-              />
-            </>
+            <LabelBackupSettings
+              api={api}
+              disabled={saving || draftSettings.labelFolder !== snapshot.settings.labelFolder}
+              labelFolder={snapshot.settings.labelFolder}
+              onBusyChange={(busy) => setSettingsUi((current) => ({ ...current, saving: busy }))}
+              onRestored={async () => {
+                const next = await api.getSnapshot()
+                setSettingsUi((current) => ({ ...current, snapshot: next }))
+                resetValidation()
+              }}
+            />
           }
           workspacePanel={
             <WorkspaceSettings

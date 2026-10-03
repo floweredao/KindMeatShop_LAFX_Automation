@@ -17,6 +17,7 @@ type PathSettingKey = "archiveDirectory" | "inventoryWorkbook" | "labelFolder" |
 
 type SettingsViewProps = {
   readonly backupPanel?: ReactNode
+  readonly templatePanel?: ReactNode
   readonly workspacePanel?: ReactNode
   readonly connection: DesktopConnection
   readonly excludedLabelPaths: readonly string[]
@@ -103,6 +104,7 @@ function useCurrentSection(sectionIds: readonly string[]) {
 
 export function SettingsView({
   backupPanel,
+  templatePanel,
   connection,
   workspacePanel,
   excludedLabelPaths,
@@ -135,6 +137,9 @@ export function SettingsView({
     { id: "connection-heading", label: "이력 조회 설정" },
     ...(workspacePanel && labelFolderSaved
       ? [{ id: "settings-workspace-section", label: "엑셀 상품 연결" }]
+      : []),
+    ...(templatePanel && labelFolderSaved
+      ? [{ id: "settings-template-section", label: "새 라벨·디자인 등록" }]
       : []),
     ...(backupPanel && labelFolderSaved
       ? [{ id: "settings-backup-section", label: "자동 백업" }]
@@ -322,6 +327,7 @@ export function SettingsView({
             </section>
 
             {workspacePanel ? <div id="settings-workspace-section">{workspacePanel}</div> : null}
+            {templatePanel ? <div id="settings-template-section">{templatePanel}</div> : null}
             {backupPanel ? <div id="settings-backup-section">{backupPanel}</div> : null}
             <ExclusionLabelList
               disabled={saving || settings.labelFolder !== savedSettings.labelFolder}
