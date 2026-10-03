@@ -241,6 +241,7 @@ export async function runDesktopValidation(
         ? {}
         : {
             effectiveHistories: dependencies.provenanceSession.effectiveHistories,
+            templatePeriodRules: dependencies.provenanceSession.templatePeriodRules,
             observeOutputPhase: dependencies.provenanceSession.observeOutputPhase,
             verifyExternalSources: dependencies.provenanceSession.verifyExternalSources,
             workspaceId: dependencies.provenanceSession.workspaceId,

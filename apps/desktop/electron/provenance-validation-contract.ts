@@ -2,6 +2,7 @@ import type {
   HistoryProviderFailure,
   RoutedHistoryGateway,
 } from "../../../src/history-provider-routing.ts"
+import type { LabelPeriodRule } from "../../../src/label-period-rule.ts"
 import type { OutputPhaseObserver } from "../../../src/patched-label-output-contract.ts"
 import type { MappingRequired, ProductMappingBinding } from "../../../src/product-mapping.ts"
 import type { SourceSnapshotVerification } from "../../../src/source-integrity.ts"
@@ -93,6 +94,8 @@ export type ProvenanceReadySession = {
   readonly settle: (outcome: ProvenanceRunOutcome) => Promise<ProvenanceSettlement>
   /** Labels left untouched for a per-label reason; the staged run must not read them. */
   readonly skippedLabels: readonly ValidationFileFailure[]
+  /** Expiry period rules printed in each label's immutable template. */
+  readonly templatePeriodRules: ReadonlyMap<string, LabelPeriodRule>
   readonly verifyExternalSources: () => Promise<SourceSnapshotVerification>
   readonly verifySources: () => Promise<ProvenanceSourceVerification>
   readonly workspaceId: string

@@ -269,6 +269,10 @@ export type DesktopNotice = {
 }
 
 export type DesktopHistorySource = {
+  readonly expiryRule?: {
+    readonly note: "default_rule" | "template_rule_over_label"
+    readonly periodEnd: "day_before" | "same_day"
+  }
   readonly relativePath: string
   readonly replacedManualHistoryNumber?: string
   readonly source: "adoption" | "embedded" | "external" | "xlsx"

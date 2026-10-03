@@ -3,6 +3,7 @@ import {
   classifyHistoryProvider,
   type RoutedHistoryGateway,
 } from "../../../src/history-provider-routing.ts"
+import type { LabelPeriodRule } from "../../../src/label-period-rule.ts"
 import type { LabelSourceOverlay } from "../../../src/label-source-overlay-contract.ts"
 import { historyMatchesLabelSpecies } from "../../../src/label-species.ts"
 import type { SlaughterPeriod } from "../../../src/meatwatch-gateway.ts"
@@ -41,6 +42,7 @@ export type DecisionScope = {
   readonly selectedPaths: ReadonlySet<string>
   /** Labels already excluded before product routing (new, edited outside fields, deleted). */
   readonly skipped: readonly ValidationFileFailure[]
+  readonly templatePeriodRules: ReadonlyMap<string, LabelPeriodRule>
 }
 
 /** A hand-typed number another XLSX product lists, and this product does not, is not adopted. */
@@ -345,6 +347,7 @@ export async function applyDecisions(
     observeOutputPhase: createPublicationObserver(context),
     settle: createSettlement(context),
     skippedLabels,
+    templatePeriodRules: scope.templatePeriodRules,
     verifyExternalSources: createExternalSourceVerifier(context),
     verifySources: createSourceVerifier(context),
     workspaceId: workspace.workspaceId,

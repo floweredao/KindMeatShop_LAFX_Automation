@@ -119,6 +119,12 @@ const FailureSchema = z.strictObject({
   relativePath: PathSchema,
 })
 const HistorySourceSchema = z.strictObject({
+  expiryRule: z
+    .strictObject({
+      note: z.enum(["default_rule", "template_rule_over_label"]),
+      periodEnd: z.enum(["day_before", "same_day"]),
+    })
+    .optional(),
   relativePath: PathSchema,
   replacedManualHistoryNumber: z.string().min(1).max(100).optional(),
   source: HistorySourceKindSchema,

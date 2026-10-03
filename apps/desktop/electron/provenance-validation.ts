@@ -1,6 +1,7 @@
 import { join } from "node:path"
 import { type LabelFile, scanLabelFolder } from "../../../src/label-inventory.ts"
 import { matchLabelsToInventory } from "../../../src/label-matching.ts"
+import { inferLabelPeriodEnd, type LabelPeriodRule } from "../../../src/label-period-rule.ts"
 import {
   createLabelSourceOverlay,
   verifyOverlaySources,
@@ -300,7 +301,16 @@ async function reconcileOverlay(
         : null,
     })
   }
+  const templatePeriodRules = new Map<string, LabelPeriodRule>()
+  for (const label of trackedLabels) {
+    const template = await readLabelBytes(
+      join(workspace.original.rootPath, ...label.relativePath.split("/")),
+    )
+    const rule = template === null ? null : inferLabelPeriodEnd(template)
+    if (rule !== null) templatePeriodRules.set(label.relativePath, rule)
+  }
   return await applyDecisions(request, workspace, overlay, {
+    templatePeriodRules,
     entries,
     gateway,
     historyOwners,

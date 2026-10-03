@@ -72,6 +72,17 @@ function FailureReason({ reason }: { readonly reason: string }) {
   )
 }
 
+const periodEndLabels = {
+  day_before: "가공일을 첫날로 셈",
+  same_day: "가공 다음 날부터 셈",
+} as const
+
+function expiryRuleNote(rule: NonNullable<DesktopHistorySource["expiryRule"]>): string {
+  return rule.note === "default_rule"
+    ? `라벨 날짜로 기한 계산 방식을 알 수 없어 기본 방식(${periodEndLabels[rule.periodEnd]})으로 계산했습니다`
+    : `등록된 기준 라벨의 기한 계산 방식(${periodEndLabels[rule.periodEnd]})을 따랐습니다. 지금 라벨 날짜의 방식과 다릅니다`
+}
+
 type FileResultListProps = {
   readonly failedFiles: readonly DesktopFileFailure[]
   readonly historySources: readonly DesktopHistorySource[]
@@ -85,6 +96,11 @@ export function FileResultList({
 }: FileResultListProps) {
   const titleId = useId()
   const sourceByPath = new Map(historySources.map((item) => [item.relativePath, item.source]))
+  const expiryRuleByPath = new Map(
+    historySources.flatMap((item) =>
+      item.expiryRule === undefined ? [] : [[item.relativePath, item.expiryRule] as const],
+    ),
+  )
   const replacedByPath = new Map(
     historySources.flatMap((item) =>
       item.replacedManualHistoryNumber === undefined
@@ -116,6 +132,7 @@ export function FileResultList({
               {modifiedFiles.map((file) => {
                 const source = sourceByPath.get(file)
                 const replaced = replacedByPath.get(file)
+                const expiryRule = expiryRuleByPath.get(file)
                 return (
                   <li key={file}>
                     <span className="file-result-path">{file}</span>
@@ -126,6 +143,9 @@ export function FileResultList({
                       <small className="file-result-reason">
                         직원이 넣은 이력번호 {replaced}보다 최신 번호가 있어 바꿨습니다
                       </small>
+                    )}
+                    {expiryRule === undefined ? null : (
+                      <small className="file-result-reason">{expiryRuleNote(expiryRule)}</small>
                     )}
                   </li>
                 )
