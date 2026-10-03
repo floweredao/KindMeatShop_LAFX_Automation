@@ -165,6 +165,17 @@ export function makeHistoryOnlyLafxTestFixture(historyNumber = "951089200145"): 
   )
 }
 
+/** Manufacturing date 2026.01.07 with a chosen printed expiry, showing the label's period rule. */
+export function makeEditableLafxWithExpiryFixture(
+  practicalExpiry: string,
+  printedDuration: string,
+  historyNumber = "951089200145",
+): Buffer {
+  return makeLafxDocument(
+    editableEntities(practicalExpiry, "소비 기한", historyNumber, printedDuration),
+  )
+}
+
 export function makeEditableLafxWithLegacyCommaExpiryFixture(): Buffer {
   return makeLafxDocument(editableEntities("2027,02.06"))
 }

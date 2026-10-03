@@ -12,6 +12,7 @@ import {
   type MappingRequired,
   matchLabelsToInventory,
 } from "./label-matching.ts"
+import type { LabelPeriodRule } from "./label-period-rule.ts"
 import type { MeatWatchGateway, MeatWatchLookupError } from "./meatwatch-gateway.ts"
 import {
   type DailyLabelPublication,
@@ -64,6 +65,7 @@ type ValidationSessionDependencyBase = {
   ) => Promise<PatchedLabelOutputResult>
   readonly beforePublicationSourceVerification?: () => Promise<void>
   readonly effectiveHistories?: ReadonlyMap<string, EffectiveHistoryDecision>
+  readonly templatePeriodRules?: ReadonlyMap<string, LabelPeriodRule>
   readonly mappingBindings?: readonly ProductMappingBinding[]
   readonly matchingWorkspaceId?: string
   readonly workspaceId?: string
@@ -190,6 +192,9 @@ export async function runValidationSession(
       ? {}
       : { effectiveHistories: dependencies.effectiveHistories }),
     historyGateway: historyGatewayFor(dependencies),
+    ...(dependencies.templatePeriodRules === undefined
+      ? {}
+      : { templatePeriodRules: dependencies.templatePeriodRules }),
     ...(dependencies.historyChoices === undefined
       ? {}
       : { historyChoices: dependencies.historyChoices }),

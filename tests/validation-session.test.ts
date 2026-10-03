@@ -78,7 +78,11 @@ test("bulk_session_verifies_matched_blank_unmatched_and_cold_labels", async () =
     expect(result.failedFiles).toEqual([])
     expect(result.historySources).toEqual([
       { relativePath: "돼지고기/수입삼겹살500g.lafx", source: "xlsx" },
-      { relativePath: "냉장/냉장등심500g.lafx", source: "embedded" },
+      {
+        expiryRule: { note: "default_rule", periodEnd: "day_before" },
+        relativePath: "냉장/냉장등심500g.lafx",
+        source: "embedded",
+      },
       { relativePath: "돼지고기/가브리살500g.lafx", source: "embedded" },
       { relativePath: "돼지고기/엑셀없는살500g.lafx", source: "embedded" },
     ])
@@ -377,7 +381,13 @@ test("cold_label_uses_xlsx_before_embedded_history_when_exact_pork_row_exists", 
     if (!result.ok || result.output === null || result.output.currentPath === null) {
       throw new Error("Expected the matched refrigerated label to be published")
     }
-    expect(result.historySources).toEqual([{ relativePath, source: "xlsx" }])
+    expect(result.historySources).toEqual([
+      {
+        expiryRule: { note: "default_rule", periodEnd: "day_before" },
+        relativePath,
+        source: "xlsx",
+      },
+    ])
     expect(result.modifiedFiles).toEqual([relativePath])
     expect(result.failedFiles).toEqual([])
     expect(await fixture.sourceHashes()).toEqual(sourceHashes)

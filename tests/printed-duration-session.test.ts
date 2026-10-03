@@ -4,7 +4,10 @@ import { join } from "node:path"
 import { Temporal } from "@js-temporal/polyfill"
 import { locateLafxEditableFields } from "../src/lafx-editable-fields.ts"
 import { runValidationSession } from "../src/validation-session.ts"
-import { makeEditableLafxWithProductTextFixture } from "./lafx-test-fixture.ts"
+import {
+  makeEditableLafxWithExpiryFixture,
+  makeEditableLafxWithProductTextFixture,
+} from "./lafx-test-fixture.ts"
 import {
   createFixtureGateway,
   createSessionFixture,
@@ -50,6 +53,43 @@ for (const [relativePath, printedText, expectedExpiry] of cases) {
       expect(output.includes(Buffer.from(printedText, "utf16le"))).toBe(true)
       expect(await readFile(sourcePath)).toEqual(source)
       expect(await fixture.sourceHashes()).toEqual(sourceHashes)
+    } finally {
+      await removeSessionFixture(fixture)
+    }
+  })
+}
+
+for (const [printedExpiry, expectedExpiry] of [
+  ["2026.01.14", "2026.09.20"],
+  ["2026.01.13", "2026.09.19"],
+] as const) {
+  test(`a_seven_day_label_printed_${printedExpiry}_keeps_its_own_period_end`, async () => {
+    // Given: the label was packed 2026.01.07 and printed this expiry for 7 days.
+    const relativePath = "돼지고기/냉장/목살 500g.lafx"
+    const fixture = await createSessionFixture(
+      [["돼지고기", "목살", "국내산", "951089200145"]],
+      [relativePath],
+    )
+    try {
+      await writeFile(
+        join(fixture.labelFolder, relativePath),
+        makeEditableLafxWithExpiryFixture(printedExpiry, "소비기한:제조일로부터 7일"),
+      )
+      const { gateway } = createFixtureGateway({ "951089200145": "2026-09-01" })
+      // When
+      const result = await runValidationSession(
+        {
+          ...fixture,
+          manufacturingDate: Temporal.PlainDate.from("2026-09-13"),
+          sessionId: "label-period-rule",
+        },
+        { meatWatch: gateway },
+      )
+      // Then
+      if (!result.ok || !result.output?.currentPath) throw new Error(JSON.stringify(result))
+      expect(result.modifiedFiles).toEqual([relativePath])
+      const output = await readFile(join(result.output.currentPath, relativePath))
+      expect(locateLafxEditableFields(output)?.practicalExpiry.content.value).toBe(expectedExpiry)
     } finally {
       await removeSessionFixture(fixture)
     }

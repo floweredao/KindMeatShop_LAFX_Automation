@@ -44,6 +44,31 @@ describe("classifyExpiry", () => {
     expect(year.practicalExpiry.toString()).toBe("2027-02-28")
   })
 
+  test("a_same_day_label_ends_on_the_corresponding_day", () => {
+    const days = classifyExpiry({
+      manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
+      periodEnd: "same_day",
+      printedDuration: { unit: "days", value: 7 },
+      slaughterStartDate: Temporal.PlainDate.from("2026-08-20"),
+    })
+    const months = classifyExpiry({
+      manufacturingDate: Temporal.PlainDate.from("2026-05-13"),
+      periodEnd: "same_day",
+      printedDuration: { unit: "months", value: 6 },
+      slaughterStartDate: Temporal.PlainDate.from("2026-05-01"),
+    })
+    const capped = classifyExpiry({
+      manufacturingDate: Temporal.PlainDate.from("2026-09-01"),
+      periodEnd: "same_day",
+      printedDuration: { unit: "days", value: 7 },
+      slaughterStartDate: Temporal.PlainDate.from("2024-09-12"),
+    })
+
+    expect(days.practicalExpiry.toString()).toBe("2026-09-08")
+    expect(months.practicalExpiry.toString()).toBe("2026-11-13")
+    expect(capped.practicalExpiry.toString()).toBe("2026-09-05")
+  })
+
   test("manufacturing_before_slaughter_is_rejected", () => {
     const decision = policyDecision({ unit: "months", value: 6 }, "2026-09-01", "2026-09-02")
 

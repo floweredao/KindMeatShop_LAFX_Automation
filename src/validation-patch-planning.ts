@@ -1,12 +1,14 @@
 import { Temporal } from "@js-temporal/polyfill"
 import { validateEmbeddedHistories } from "./embedded-history-validation.ts"
+import type { PeriodEnd } from "./expiry-policy.ts"
 import { classifyExpiry } from "./expiry-policy.ts"
 import type { RoutedHistoryGateway } from "./history-provider-routing.ts"
 import { type HistoryNumber, parseHistoryNumber } from "./inventory-table.ts"
 import type { LabelFile } from "./label-inventory.ts"
 import type { LabelPatch } from "./label-patch.ts"
+import { type LabelPeriodRule, readLabelExpiryTerms } from "./label-period-rule.ts"
 import { historyMatchesLabelSpecies } from "./label-species.ts"
-import { type PrintedDuration, readLabelPrintedDuration } from "./printed-duration.ts"
+import type { PrintedDuration } from "./printed-duration.ts"
 import { inventoryProductIdentityKey, selectVerifiedHistoryCandidate } from "./product-mapping.ts"
 import { lookupSlaughterPeriods, type StandardLabelMatches } from "./validation-data.ts"
 import type {
@@ -30,6 +32,8 @@ type ResolvedLabelHistory = {
 
 type ValidationPatchPlanInput = {
   readonly effectiveHistories?: ReadonlyMap<string, EffectiveHistoryDecision>
+  /** Period rules read from each label's registered template (managed mode). */
+  readonly templatePeriodRules?: ReadonlyMap<string, LabelPeriodRule>
   readonly manufacturingDate: Temporal.PlainDate
   readonly matching: StandardLabelMatches
   readonly historyGateway: RoutedHistoryGateway
@@ -168,9 +172,13 @@ export async function createValidationPatchPlan(
     }
   }
 
-  const eligible: (ResolvedLabelHistory & { readonly printedDuration: PrintedDuration })[] = []
+  const eligible: (ResolvedLabelHistory & {
+    readonly expiryRule: LabelHistorySource["expiryRule"]
+    readonly periodEnd: PeriodEnd
+    readonly printedDuration: PrintedDuration
+  })[] = []
   for (const item of effective) {
-    const printed = await readLabelPrintedDuration(item.label)
+    const printed = await readLabelExpiryTerms(item.label)
     if (!printed.ok) {
       if (printed.reason === "source_changed") {
         return { ok: false, error: { kind: "source_changed", source: "labels" } }
@@ -178,7 +186,26 @@ export async function createValidationPatchPlan(
       failedFiles.push({ reason: printed.reason, relativePath: item.label.relativePath })
       continue
     }
-    eligible.push({ ...item, printedDuration: printed.duration })
+    // The template keeps the label's own rule even after a capped or hand-edited expiry.
+    const template = input.templatePeriodRules?.get(item.label.relativePath)
+    const templateRule =
+      template?.duration.unit === printed.duration.unit &&
+      template.duration.value === printed.duration.value
+        ? template.periodEnd
+        : null
+    const periodEnd = templateRule ?? printed.periodEnd ?? "day_before"
+    const note =
+      templateRule === null && printed.periodEnd === null
+        ? ("default_rule" as const)
+        : templateRule !== null && printed.periodEnd !== null && templateRule !== printed.periodEnd
+          ? ("template_rule_over_label" as const)
+          : null
+    eligible.push({
+      ...item,
+      expiryRule: note === null ? undefined : { note, periodEnd },
+      periodEnd,
+      printedDuration: printed.duration,
+    })
   }
 
   const lookup = await lookupSlaughterPeriods(
@@ -317,6 +344,7 @@ export async function createValidationPatchPlan(
     }
     const decision = classifyExpiry({
       manufacturingDate: input.manufacturingDate,
+      periodEnd: item.periodEnd,
       printedDuration: item.printedDuration,
       slaughterStartDate: slaughterPeriod.startDate,
     })
@@ -368,6 +396,7 @@ export async function createValidationPatchPlan(
       },
     })
     historySources.push({
+      ...(item.expiryRule === undefined ? {} : { expiryRule: item.expiryRule }),
       relativePath: item.label.relativePath,
       source: item.source,
       ...(item.replacedManualHistoryNumber === undefined

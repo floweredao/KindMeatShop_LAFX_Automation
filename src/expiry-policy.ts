@@ -23,8 +23,16 @@ export type ExpiryReplacementStatus =
 
 export type ExpiryRejectionReason = "manufacturing_before_slaughter" | null
 
+/**
+ * Where a printed period ends relative to the corresponding day after packaging. Store labels
+ * use both: `day_before` counts packaging as day one (7 days -> +6), `same_day` does not (+7).
+ */
+export type PeriodEnd = "day_before" | "same_day"
+
 export type ExpiryWindow = {
   readonly manufacturingDate: Temporal.PlainDate
+  /** The label's own period end; labels whose dates show no rule use `day_before`. */
+  readonly periodEnd?: PeriodEnd
   readonly printedDuration: PrintedDuration
   readonly slaughterStartDate: Temporal.PlainDate
 }
@@ -48,12 +56,24 @@ function monthPeriodEnd(start: Temporal.PlainDate, months: number): Temporal.Pla
   return corresponding.day === start.day ? corresponding.subtract({ days: 1 }) : corresponding
 }
 
+export function printedPeriodEnd(
+  start: Temporal.PlainDate,
+  duration: PrintedDuration,
+  periodEnd: PeriodEnd,
+): Temporal.PlainDate {
+  if (duration.unit === "days")
+    return start.add({ days: periodEnd === "day_before" ? duration.value - 1 : duration.value })
+  return periodEnd === "day_before"
+    ? monthPeriodEnd(start, duration.value)
+    : start.add({ months: duration.value }, { overflow: "constrain" })
+}
+
 export function classifyExpiry(window: ExpiryWindow): ExpiryDecision {
-  const practicalCandidate =
-    window.printedDuration.unit === "days"
-      ? // Packaging is day one: the existing printed 7-day convention remains +6 days.
-        window.manufacturingDate.add({ days: window.printedDuration.value - 1 })
-      : monthPeriodEnd(window.manufacturingDate, window.printedDuration.value)
+  const practicalCandidate = printedPeriodEnd(
+    window.manufacturingDate,
+    window.printedDuration,
+    window.periodEnd ?? "day_before",
+  )
   const maximumExpiry = window.slaughterStartDate.add(
     { years: MAXIMUM_EXPIRY_YEARS },
     { overflow: "constrain" },

@@ -1,6 +1,6 @@
 import { resolve } from "node:path"
 import type { Temporal } from "@js-temporal/polyfill"
-import type { ExpiryDecision } from "./expiry-policy.ts"
+import type { ExpiryDecision, PeriodEnd } from "./expiry-policy.ts"
 import { EXPIRY_REPLACEMENT_STATUS } from "./expiry-policy.ts"
 import type { HistoryProvider } from "./history-provider-routing.ts"
 import type { LabelFile } from "./label-inventory.ts"
@@ -32,6 +32,11 @@ export type ValidationSelection =
   | { readonly kind: "individual"; readonly labelPath: string }
 
 export type LabelHistorySource = {
+  /** Present only when the expiry period end did not come straight from the label's dates. */
+  readonly expiryRule?: {
+    readonly note: "default_rule" | "template_rule_over_label"
+    readonly periodEnd: PeriodEnd
+  }
   readonly relativePath: string
   /** A number typed into the label by hand that a newer verified number replaced. */
   readonly replacedManualHistoryNumber?: string
