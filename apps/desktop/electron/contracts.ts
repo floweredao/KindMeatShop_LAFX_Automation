@@ -162,6 +162,35 @@ export type DesktopLabelRestoreRequest = {
     | { readonly kind: "label"; readonly relativePath: string }
 }
 
+export type DesktopTemplateCandidate = {
+  readonly kind: "changed" | "new"
+  readonly relativePath: string
+  readonly sha256: string
+}
+
+export type DesktopTemplateCandidateList =
+  | {
+      readonly candidates: readonly DesktopTemplateCandidate[]
+      readonly kind: "ready"
+      readonly lastRegistration: {
+        readonly registeredAt: string
+        readonly relativePaths: readonly string[]
+      } | null
+    }
+  | { readonly kind: "unavailable"; readonly message: string }
+
+export type DesktopTemplateRegistrationRequest = {
+  readonly labels: readonly { readonly relativePath: string; readonly sha256: string }[]
+}
+
+export type DesktopTemplateRegistrationResult =
+  | {
+      readonly kind: "registered" | "undone"
+      readonly message: string
+      readonly relativePaths: readonly string[]
+    }
+  | { readonly kind: "blocked"; readonly message: string; readonly reason: string }
+
 export type DesktopLabelRestoreResult =
   | {
       readonly kind: "restored"
@@ -436,6 +465,11 @@ export type KindMeatDesktopApi = {
   readonly getConnection: (meatWatchSystemId: string) => Promise<DesktopConnection>
   readonly listLabelFiles: () => Promise<DesktopLabelListResult>
   readonly listLabelBackups?: () => Promise<DesktopLabelBackupList>
+  readonly listTemplateCandidates?: () => Promise<DesktopTemplateCandidateList>
+  readonly registerTemplateLabels?: (
+    request: DesktopTemplateRegistrationRequest,
+  ) => Promise<DesktopTemplateRegistrationResult>
+  readonly undoTemplateRegistration?: () => Promise<DesktopTemplateRegistrationResult>
   readonly restoreLabelBackup?: (
     request: DesktopLabelRestoreRequest,
   ) => Promise<DesktopLabelRestoreResult>

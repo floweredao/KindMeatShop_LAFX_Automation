@@ -129,12 +129,30 @@ const provenanceMigrations = [
     ],
     version: 4,
   },
+  {
+    statements: [
+      `CREATE TABLE managed_template_versions (
+        run_id TEXT PRIMARY KEY REFERENCES runs(id),
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+        original_root TEXT NOT NULL,
+        original_root_identity TEXT NOT NULL,
+        previous_original_root TEXT NOT NULL,
+        previous_original_root_identity TEXT NOT NULL,
+        registered_json TEXT NOT NULL,
+        previous_authority_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        undone_run_id TEXT REFERENCES runs(id)
+      ) STRICT`,
+    ],
+    version: 5,
+  },
 ] as const
 
 const requiredTables = [
   "managed_label_roots",
   "managed_label_authority",
   "managed_label_operations",
+  "managed_template_versions",
   "history_adoptions",
   "observations",
   "previous_backup_recovery",

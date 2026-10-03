@@ -1,7 +1,8 @@
 import { z } from "zod"
 import type { ManagedAuthoritySnapshot, ManagedOperation } from "./managed-label-authority.ts"
+import type { ManagedTemplateVersion } from "./managed-label-template-authority.ts"
 
-export const provenanceSchemaVersion = 4
+export const provenanceSchemaVersion = 5
 export const publicationPhaseRanks = {
   prepared: 1,
   published: 2,
@@ -226,6 +227,9 @@ export type ProvenanceLedger = {
   ) => ManagedAuthoritySnapshot
   readonly restoreLabelAuthority: (input: unknown) => void
   readonly enrollManagedWorkspace: (input: unknown) => void
+  readonly registerManagedTemplate: (input: unknown) => void
+  readonly undoManagedTemplate: (input: unknown) => void
+  readonly getLatestTemplateVersion: (workspaceId: string) => ManagedTemplateVersion | null
   readonly adoptHistory: (input: unknown) => LedgerAdoption
   readonly beginRun: (input: unknown) => LedgerRun
   readonly close: () => void

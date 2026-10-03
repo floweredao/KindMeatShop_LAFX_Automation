@@ -27,6 +27,126 @@ export {
   ManagedOperationSchema,
 } from "./managed-label-authority-schemas.ts"
 
+export function captureAuthority(
+  database: DatabaseSync,
+  workspaceId: string,
+  relativePaths: readonly string[],
+): ManagedAuthoritySnapshot {
+  const baseline = readBaselineRun(database, workspaceId)
+  const observations = baseline === null ? [] : readObservations(database, baseline.id)
+  return ManagedAuthoritySnapshotSchema.parse({
+    workspaceId,
+    labels: relativePaths.map((relativePath) => {
+      const entries = observations.filter((item) => item.relativePath === relativePath)
+      const labelKey = entries[0]?.labelKey ?? labelKeyFor(relativePath)
+      const adoptions = database
+        .prepare("SELECT id FROM history_adoptions WHERE workspace_id = ? AND label_key = ?")
+        .all(workspaceId, labelKey)
+        .map((row) => readAdoption(database, z.object({ id: z.string() }).parse(row).id))
+      return {
+        relativePath,
+        labelKey,
+        observations: entries.map(({ observedAt: _time, runId: _run, ...entry }) => entry),
+        latestPublished: readLatestPublishedHistory(database, workspaceId, labelKey),
+        adoptions,
+      }
+    }),
+  })
+}
+
+/**
+ * Writes the scoped labels' authority into a pending run and makes it the baseline. The caller
+ * owns the transaction. `current` keeps today's template anchors: a backup never moves the
+ * registered template. `snapshot` is only for undoing a template registration.
+ */
+export function applyAuthoritySnapshot(
+  database: DatabaseSync,
+  now: () => string,
+  input: {
+    readonly originals: "current" | "snapshot"
+    readonly relativePaths: readonly string[]
+    readonly runId: string
+    readonly snapshot: ManagedAuthoritySnapshot
+  },
+): void {
+  const { runId, snapshot, relativePaths } = input
+  const scope = new Set(relativePaths)
+  const run = readRun(database, runId)
+  if (run?.status !== "pending" || run.workspaceId !== snapshot.workspaceId)
+    throw new LedgerError("Restore run is not pending in this workspace")
+  const baseline = readBaselineRun(database, snapshot.workspaceId)
+  const current = baseline === null ? [] : readObservations(database, baseline.id)
+  const retained = current.filter((item) => !scope.has(item.relativePath))
+  const restored = snapshot.labels.filter((label) => scope.has(label.relativePath))
+  const anchors =
+    input.originals === "current"
+      ? current.filter((item) => item.role === "original" && scope.has(item.relativePath))
+      : []
+  const anchoredKeys = new Set(anchors.map((item) => item.labelKey))
+  const observations = [
+    ...retained,
+    ...restored.flatMap((label) =>
+      label.observations.filter(
+        (observation) => observation.role !== "original" || !anchoredKeys.has(observation.labelKey),
+      ),
+    ),
+    ...anchors,
+  ].filter((item) => item.role === "original" || item.role === "field_current")
+  for (const item of observations) {
+    database
+      .prepare(`INSERT INTO observations (
+      run_id, label_key, role, relative_path, content_sha256, byte_length,
+      structural_fingerprint, product_mapping_key, history_number, observed_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(
+        runId,
+        item.labelKey,
+        item.role,
+        item.relativePath,
+        item.contentSha256,
+        item.byteLength,
+        item.structuralFingerprint,
+        item.productMappingKey,
+        item.historyNumber,
+        now(),
+      )
+  }
+  for (const label of restored) {
+    database
+      .prepare(`INSERT INTO managed_label_authority (workspace_id, label_key, run_id, latest_json)
+      VALUES (?, ?, ?, ?) ON CONFLICT (workspace_id, label_key)
+      DO UPDATE SET run_id = excluded.run_id, latest_json = excluded.latest_json`)
+      .run(snapshot.workspaceId, label.labelKey, runId, JSON.stringify(label.latestPublished))
+    database
+      .prepare(`UPDATE history_adoptions SET status = 'invalidated', superseded_by_id = NULL
+      WHERE workspace_id = ? AND label_key = ?`)
+      .run(snapshot.workspaceId, label.labelKey)
+    for (const adoption of label.adoptions) {
+      if (adoption.workspaceId !== snapshot.workspaceId || adoption.labelKey !== label.labelKey)
+        throw new LedgerError("Adoption is outside the restore scope")
+      const changed = database
+        .prepare(`UPDATE history_adoptions
+        SET status = ?, supersedes_id = ?, superseded_by_id = ?
+        WHERE id = ? AND workspace_id = ? AND label_key = ?`)
+        .run(
+          adoption.status,
+          adoption.supersedesId,
+          adoption.supersededById,
+          adoption.id,
+          snapshot.workspaceId,
+          label.labelKey,
+        )
+      if (changed.changes !== 1) throw new LedgerError("Historical adoption is missing")
+    }
+  }
+  database
+    .prepare("UPDATE workspaces SET active_baseline_run_id = ? WHERE id = ?")
+    .run(runId, snapshot.workspaceId)
+  database
+    .prepare("UPDATE runs SET status = 'committed', settled_at = ? WHERE id = ?")
+    .run(now(), runId)
+}
+
 /** Restores authority in this workspace only. Historical verification dates are never rewritten. */
 export function createManagedAuthorityStore(database: DatabaseSync, now: () => string) {
   return {
@@ -89,28 +209,7 @@ export function createManagedAuthorityStore(database: DatabaseSync, now: () => s
     captureLabelAuthority: (
       workspaceId: string,
       relativePaths: readonly string[],
-    ): ManagedAuthoritySnapshot => {
-      const baseline = readBaselineRun(database, workspaceId)
-      const observations = baseline === null ? [] : readObservations(database, baseline.id)
-      return ManagedAuthoritySnapshotSchema.parse({
-        workspaceId,
-        labels: relativePaths.map((relativePath) => {
-          const entries = observations.filter((item) => item.relativePath === relativePath)
-          const labelKey = entries[0]?.labelKey ?? labelKeyFor(relativePath)
-          const adoptions = database
-            .prepare("SELECT id FROM history_adoptions WHERE workspace_id = ? AND label_key = ?")
-            .all(workspaceId, labelKey)
-            .map((row) => readAdoption(database, z.object({ id: z.string() }).parse(row).id))
-          return {
-            relativePath,
-            labelKey,
-            observations: entries.map(({ observedAt: _time, runId: _run, ...entry }) => entry),
-            latestPublished: readLatestPublishedHistory(database, workspaceId, labelKey),
-            adoptions,
-          }
-        }),
-      })
-    },
+    ): ManagedAuthoritySnapshot => captureAuthority(database, workspaceId, relativePaths),
     restoreLabelAuthority: (input: unknown): void => {
       const { runId, snapshot, relativePaths } = RestoreSchema.parse(input)
       const scope = new Set(relativePaths)
@@ -120,87 +219,12 @@ export function createManagedAuthorityStore(database: DatabaseSync, now: () => s
       )
         throw new LedgerError("Restore scope is not in the authority snapshot")
       inLedgerTransaction(database, () => {
-        const run = readRun(database, runId)
-        if (run?.status !== "pending" || run.workspaceId !== snapshot.workspaceId)
-          throw new LedgerError("Restore run is not pending in this workspace")
-        const baseline = readBaselineRun(database, snapshot.workspaceId)
-        const current = baseline === null ? [] : readObservations(database, baseline.id)
-        const retained = current.filter((item) => !scope.has(item.relativePath))
-        const restored = snapshot.labels.filter((label) => scope.has(label.relativePath))
-        // A pre-enrollment backup has no historical semantic authority. The private
-        // immutable template anchor is nevertheless retained, not invented as a verified field.
-        const immutableAnchors = current.filter(
-          (item) =>
-            item.role === "original" &&
-            scope.has(item.relativePath) &&
-            !restored.some((label) =>
-              label.observations.some(
-                (observation) =>
-                  observation.role === "original" && observation.labelKey === item.labelKey,
-              ),
-            ),
-        )
-        const observations = [
-          ...retained,
-          ...restored.flatMap((label) => label.observations),
-          ...immutableAnchors,
-        ].filter((item) => item.role === "original" || item.role === "field_current")
-        for (const item of observations) {
-          database
-            .prepare(`INSERT INTO observations (
-            run_id, label_key, role, relative_path, content_sha256, byte_length,
-            structural_fingerprint, product_mapping_key, history_number, observed_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-            .run(
-              runId,
-              item.labelKey,
-              item.role,
-              item.relativePath,
-              item.contentSha256,
-              item.byteLength,
-              item.structuralFingerprint,
-              item.productMappingKey,
-              item.historyNumber,
-              now(),
-            )
-        }
-        for (const label of restored) {
-          database
-            .prepare(`INSERT INTO managed_label_authority (workspace_id, label_key, run_id, latest_json)
-            VALUES (?, ?, ?, ?) ON CONFLICT (workspace_id, label_key)
-            DO UPDATE SET run_id = excluded.run_id, latest_json = excluded.latest_json`)
-            .run(snapshot.workspaceId, label.labelKey, runId, JSON.stringify(label.latestPublished))
-          database
-            .prepare(`UPDATE history_adoptions SET status = 'invalidated', superseded_by_id = NULL
-            WHERE workspace_id = ? AND label_key = ?`)
-            .run(snapshot.workspaceId, label.labelKey)
-          for (const adoption of label.adoptions) {
-            if (
-              adoption.workspaceId !== snapshot.workspaceId ||
-              adoption.labelKey !== label.labelKey
-            )
-              throw new LedgerError("Adoption is outside the restore scope")
-            const changed = database
-              .prepare(`UPDATE history_adoptions
-              SET status = ?, supersedes_id = ?, superseded_by_id = ?
-              WHERE id = ? AND workspace_id = ? AND label_key = ?`)
-              .run(
-                adoption.status,
-                adoption.supersedesId,
-                adoption.supersededById,
-                adoption.id,
-                snapshot.workspaceId,
-                label.labelKey,
-              )
-            if (changed.changes !== 1) throw new LedgerError("Historical adoption is missing")
-          }
-        }
-        database
-          .prepare("UPDATE workspaces SET active_baseline_run_id = ? WHERE id = ?")
-          .run(runId, snapshot.workspaceId)
-        database
-          .prepare("UPDATE runs SET status = 'committed', settled_at = ? WHERE id = ?")
-          .run(now(), runId)
+        applyAuthoritySnapshot(database, now, {
+          originals: "current",
+          relativePaths,
+          runId,
+          snapshot,
+        })
       })
     },
     enrollManagedWorkspace: (input: unknown): void => {

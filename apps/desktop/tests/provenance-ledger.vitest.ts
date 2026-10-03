@@ -381,6 +381,7 @@ describe("provenance ledger", () => {
     legacy.exec("DROP TABLE managed_label_roots")
     legacy.exec("DROP TABLE managed_label_authority")
     legacy.exec("DROP TABLE managed_label_operations")
+    legacy.exec("DROP TABLE managed_template_versions")
     legacy.exec("PRAGMA user_version = 1")
     legacy.close()
 

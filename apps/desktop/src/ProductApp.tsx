@@ -13,6 +13,7 @@ import { InlineAlert } from "./components/Feedback.tsx"
 import { HistoryChoiceDialog } from "./components/HistoryChoiceDialog.tsx"
 import { LabelBackupSettings } from "./components/LabelBackupSettings.tsx"
 import { ProductMappingDialog } from "./components/ProductMappingDialog.tsx"
+import { TemplateRegistrationSettings } from "./components/TemplateRegistrationSettings.tsx"
 import { WorkspaceSettings } from "./components/WorkspaceSettings.tsx"
 import {
   browserDesktopApi,
@@ -574,17 +575,25 @@ export function ProductApp({ scenario }: ProductAppProps) {
       ) : (
         <SettingsView
           backupPanel={
-            <LabelBackupSettings
-              api={api}
-              disabled={saving || draftSettings.labelFolder !== snapshot.settings.labelFolder}
-              labelFolder={snapshot.settings.labelFolder}
-              onBusyChange={(busy) => setSettingsUi((current) => ({ ...current, saving: busy }))}
-              onRestored={async () => {
-                const next = await api.getSnapshot()
-                setSettingsUi((current) => ({ ...current, snapshot: next }))
-                resetValidation()
-              }}
-            />
+            <>
+              <TemplateRegistrationSettings
+                api={api}
+                disabled={saving || draftSettings.labelFolder !== snapshot.settings.labelFolder}
+                labelFolder={snapshot.settings.labelFolder}
+                onBusyChange={(busy) => setSettingsUi((current) => ({ ...current, saving: busy }))}
+              />
+              <LabelBackupSettings
+                api={api}
+                disabled={saving || draftSettings.labelFolder !== snapshot.settings.labelFolder}
+                labelFolder={snapshot.settings.labelFolder}
+                onBusyChange={(busy) => setSettingsUi((current) => ({ ...current, saving: busy }))}
+                onRestored={async () => {
+                  const next = await api.getSnapshot()
+                  setSettingsUi((current) => ({ ...current, snapshot: next }))
+                  resetValidation()
+                }}
+              />
+            </>
           }
           workspacePanel={
             <WorkspaceSettings

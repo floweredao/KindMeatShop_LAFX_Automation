@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite"
 import { createManagedAuthorityStore } from "./managed-label-authority.ts"
+import { createTemplateAuthorityStore } from "./managed-label-template-authority.ts"
 import { insertAdoption } from "./provenance-ledger-adoptions.ts"
 import {
   AdoptionSettlementSchema,
@@ -88,6 +89,7 @@ export function createProvenanceStore(database: DatabaseSync, now: () => string)
 
   return {
     ...createManagedAuthorityStore(database, now),
+    ...createTemplateAuthorityStore(database, now),
     beginRun: (input: unknown): LedgerRun => {
       const run = RunInputSchema.parse(input)
       database

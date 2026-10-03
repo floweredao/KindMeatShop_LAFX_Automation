@@ -11,6 +11,8 @@ import type {
   DesktopSettings,
   DesktopSnapshot,
   DesktopSplitLabelFolderResult,
+  DesktopTemplateCandidateList,
+  DesktopTemplateRegistrationResult,
   DesktopValidationRequest,
   DesktopValidationResult,
   DesktopWorkspaceMigrationResult,
@@ -27,6 +29,12 @@ import {
   parseWorkspaceMigrationRequest,
 } from "./ipc-contract.ts"
 import { parseDesktopLabelRestoreRequest } from "./label-backup-ipc.ts"
+import {
+  listTemplateCandidateResult,
+  parseTemplateRegistrationRequest,
+  registerTemplateResult,
+  undoTemplateResult,
+} from "./label-template-ipc.ts"
 import {
   listManagedBackups,
   managedBlocked,
@@ -288,6 +296,63 @@ export function createDesktopHandlers(dependencies: DesktopHandlerDependencies) 
       } catch (error) {
         return { kind: "unavailable", message: managedBlocked(error).message }
       }
+    },
+    listTemplateCandidates: async (): Promise<DesktopTemplateCandidateList> => {
+      const ledger = dependencies.ledger()
+      if (ledger === null || dependencies.managedDataDirectory === undefined)
+        return { kind: "unavailable", message: "라벨 기준 저장소를 사용할 수 없습니다." }
+      try {
+        const current = await readDesktopSettings(dependencies.settingsPath, "readonly")
+        return await listTemplateCandidateResult(
+          await findManagedLabelStore({
+            activeRoot: current.labelFolder,
+            appStatePath: dependencies.appStatePath,
+            dataRoot: dependencies.managedDataDirectory,
+            ledger,
+          }),
+        )
+      } catch (error) {
+        return { kind: "unavailable", message: managedBlocked(error).message }
+      }
+    },
+    registerTemplateLabels: async (
+      rawRequest: unknown,
+    ): Promise<DesktopTemplateRegistrationResult> => {
+      const request = parseTemplateRegistrationRequest(rawRequest)
+      if (request === null)
+        return {
+          kind: "blocked",
+          reason: "invalid_request",
+          message: "등록 요청을 확인할 수 없습니다. 목록을 다시 불러오세요.",
+        }
+      if (dependencies.gate.running)
+        return {
+          kind: "blocked",
+          reason: "validation_in_progress",
+          message: "다른 라벨 작업이 진행 중입니다.",
+        }
+      return withConfigurationMutation(async () => {
+        try {
+          return await registerTemplateResult(await managedStore(), request)
+        } catch (error) {
+          return managedBlocked(error)
+        }
+      })
+    },
+    undoTemplateRegistration: async (): Promise<DesktopTemplateRegistrationResult> => {
+      if (dependencies.gate.running)
+        return {
+          kind: "blocked",
+          reason: "validation_in_progress",
+          message: "다른 라벨 작업이 진행 중입니다.",
+        }
+      return withConfigurationMutation(async () => {
+        try {
+          return await undoTemplateResult(await managedStore())
+        } catch (error) {
+          return managedBlocked(error)
+        }
+      })
     },
     restoreLabelBackup: async (rawRequest: unknown): Promise<DesktopLabelRestoreResult> => {
       const request = parseDesktopLabelRestoreRequest(rawRequest)

@@ -21,6 +21,10 @@ const desktopApi: KindMeatDesktopApi = {
   listLabelFiles: () => ipcRenderer.invoke("kindmeat:list-label-files"),
   listLabelBackups: () => ipcRenderer.invoke("kindmeat:list-label-backups"),
   restoreLabelBackup: (request) => ipcRenderer.invoke("kindmeat:restore-label-backup", request),
+  listTemplateCandidates: () => ipcRenderer.invoke("kindmeat:list-template-candidates"),
+  registerTemplateLabels: (request) =>
+    ipcRenderer.invoke("kindmeat:register-template-labels", request),
+  undoTemplateRegistration: () => ipcRenderer.invoke("kindmeat:undo-template-registration"),
   migrateWorkspace: (request) => ipcRenderer.invoke("kindmeat:migrate-workspace", request),
   openOutputFolder: (entryId) => ipcRenderer.invoke("kindmeat:open-output-folder", entryId),
   saveExcludedLabels: (paths) => ipcRenderer.invoke("kindmeat:save-excluded-labels", paths),
