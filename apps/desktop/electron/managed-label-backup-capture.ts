@@ -1,9 +1,10 @@
 import { mkdir, realpath } from "node:fs/promises"
-import { dirname, join } from "node:path"
+import { dirname, join, resolve } from "node:path"
 import { z } from "zod"
 import { type LabelFile, scanLabelFolder } from "../../../src/label-inventory.ts"
 import {
   managedDirectory,
+  managedExists,
   managedReadImage,
   syncManagedDirectory,
   writeManagedExclusive,
@@ -56,11 +57,18 @@ export class ManagedLabelError extends Error {
   }
 }
 
+/**
+ * The sync boundary comes from this path's own ancestors: Node 22+ on Windows returns mkdir's
+ * first created directory as `\\?\C:\...`, which never equals a plain `dirname` of the input.
+ */
 export async function createManagedDirectory(path: string): Promise<void> {
-  const firstCreated = await mkdir(path, { recursive: true, mode: 0o700 })
-  if (firstCreated === undefined) return
-  const boundary = dirname(firstCreated)
-  let cursor = path
+  const target = resolve(path)
+  let boundary = target
+  while (!(await managedExists(boundary)) && dirname(boundary) !== boundary)
+    boundary = dirname(boundary)
+  await mkdir(target, { recursive: true, mode: 0o700 })
+  if (boundary === target) return
+  let cursor = target
   while (true) {
     await syncManagedDirectory(cursor)
     if (cursor === boundary) return
