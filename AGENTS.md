@@ -71,6 +71,7 @@ components (20 named component exports).
 - Expected failures are discriminated result unions. Untrusted IPC/API/file data is parsed at boundaries.
 - Core tests are `tests/*.test.ts` with `bun:test`; desktop tests are `*.vitest.ts[x]` in jsdom.
 - Desktop adapters and tests intentionally import focused core modules directly, not only `src/index.ts`.
+- 한국어 문서 이름은 README-ko.md로 통일한다.
 
 ## ANTI-PATTERNS (THIS PROJECT)
 
