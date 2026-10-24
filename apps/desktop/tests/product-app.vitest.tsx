@@ -144,7 +144,7 @@ describe("ProductApp", () => {
     const runAction = await screen.findByRole("button", { name: "라벨 검증 및 수정" })
     const readinessHeading = screen.getByRole("heading", { name: "데이터 소스 준비 상태" })
     const actionBlock = runAction.closest<HTMLElement>(".validation-action")
-    const readinessPanel = readinessHeading.closest<HTMLElement>(".validation-command")
+    const readinessPanel = readinessHeading.closest<HTMLElement>(".readiness-disclosure")
     const workflow = runAction.closest<HTMLElement>(".validation-workbench")
 
     if (actionBlock === null || readinessPanel === null || workflow === null) {
@@ -600,6 +600,7 @@ describe("ProductApp", () => {
     await screen.findByRole("heading", { level: 1, name: "전체 라벨 수정" })
     await user.click(screen.getByRole("button", { name: "개별 라벨 수정" }))
     await user.click(screen.getByRole("button", { name: "개별 라벨 선택" }))
+    await user.click(screen.getByText("데이터 소스"))
     expect(screen.getByText("선택하지 않으면 라벨에 적힌 기존 이력번호를 사용합니다")).toBeVisible()
     expect(screen.queryByText(/MeatWatch API가 연결되었습니다/u)).not.toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
@@ -911,6 +912,7 @@ describe("ProductApp", () => {
     render(<ProductApp />)
 
     await screen.findByRole("heading", { name: "전체 라벨 수정" })
+    await user.click(screen.getByText("데이터 소스"))
     expect(screen.getByText("바탕 화면 › Shop › Labels")).toBeVisible()
     expect(screen.getByText("문서 › inventory.xlsx")).toBeVisible()
     expect(screen.queryByText("다운로드 › Output")).not.toBeInTheDocument()

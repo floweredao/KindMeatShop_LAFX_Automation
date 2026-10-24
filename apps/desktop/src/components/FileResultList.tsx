@@ -38,7 +38,7 @@ const failureReasonLabels: Readonly<Record<DesktopFileFailure["reason"], string>
   value_too_long: "기록할 값이 라벨 필드 길이를 넘습니다",
 }
 
-function failureReasonLabel(file: DesktopFileFailure): string {
+export function failureReasonLabel(file: DesktopFileFailure): string {
   if (file.reason === "history_number_not_registered") {
     return file.provider === "mtrace_domestic"
       ? "Mtrace에 등록되지 않은 이력번호입니다"
@@ -53,7 +53,7 @@ function failureReasonLabel(file: DesktopFileFailure): string {
     : numbered
 }
 
-function FailureReason({ reason }: { readonly reason: string }) {
+export function FailureReason({ reason }: { readonly reason: string }) {
   const protectedEnding = [
     "확인할 수 없습니다",
     "수정하지 않았습니다",

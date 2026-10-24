@@ -89,6 +89,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
     selectExcludedLabels,
     setValidationFailure,
     removeExcludedLabel,
+    validationProgress,
     validationRunning,
   } = useValidationWorkflow({
     api,
@@ -569,6 +570,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
           onOpenHistoryOutput={(entryId) => void openOutputFolder(entryId)}
           onRun={runValidation}
           onStartNewRun={resetValidation}
+          progress={validationProgress}
           result={result}
           settings={snapshot.settings}
         />

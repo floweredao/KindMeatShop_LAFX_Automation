@@ -405,7 +405,9 @@ describe("G004 correction and review workflow", () => {
     }
     for (const [label, count] of Object.entries(expectedCounts)) {
       expect(
-        within(counts).getByText(label, { selector: "dt" }).nextElementSibling,
+        within(screen.getByRole("region", { name: "이번 작업 결과" })).getByText(label, {
+          selector: "dt",
+        }).nextElementSibling,
       ).toHaveTextContent(count)
     }
 

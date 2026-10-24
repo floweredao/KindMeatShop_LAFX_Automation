@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from "react"
 import type { DesktopValidationResult } from "../../electron/contracts.ts"
 import { formatDisplayPath } from "../display-path.ts"
 import { InlineAlert } from "./Feedback.tsx"
-import { FileResultList } from "./FileResultList.tsx"
+import { FailureReason, FileResultList, failureReasonLabel } from "./FileResultList.tsx"
 import { NoticeList } from "./NoticeList.tsx"
 
 type CompletedValidation = Extract<DesktopValidationResult, { readonly kind: "completed" }>
@@ -36,6 +36,7 @@ export function CompletedResults({ result, detailsOnly = false, onClose }: Compl
   const allExcluded =
     result.editedCount === 0 && (result.readyFiles?.length === 0 || result.outputPath === null)
   const highlightedFailures = result.failedFiles.slice(0, 3)
+  const partialFailures = allExcluded ? [] : highlightedFailures
   const highlightedNotices = result.replacementList.slice(0, 3)
   const [detailsOpen, setDetailsOpen] = useState(detailsOnly)
   const dialogRef = useRef<HTMLDialogElement>(null)
@@ -147,19 +148,7 @@ export function CompletedResults({ result, detailsOnly = false, onClose }: Compl
                 </dt>
                 <dd>{result.modifiedFiles.length}</dd>
               </div>
-              <div>
-                <dt>DB 기준·정정 반영</dt>
-                <dd>{adoptionCount}</dd>
-              </div>
-              <div>
-                <dt>직원이 넣은 번호 반영</dt>
-                <dd>{externalCount}</dd>
-              </div>
-              <div>
-                <dt>라벨 번호 검증 사용</dt>
-                <dd>{embeddedCount}</dd>
-              </div>
-              <div>
+              <div data-tone={result.failedFiles.length > 0 ? "block" : undefined}>
                 <dt>검증 실패</dt>
                 <dd>{result.failedFiles.length}</dd>
               </div>
@@ -169,21 +158,57 @@ export function CompletedResults({ result, detailsOnly = false, onClose }: Compl
                   {result.excludedLabelPaths?.length ?? "기록 없음"}
                 </dd>
               </div>
-              {result.readyFiles === undefined ? null : (
-                <div>
-                  <dt>이번 작업 검증 완료</dt>
-                  <dd>{result.readyFiles.length}</dd>
-                </div>
-              )}
             </dl>
-            <p className="result-output-path">
-              <span className="result-output-label">라벨 폴더</span>
-              {result.outputPath === null ? (
-                <span className="result-output-empty">이번 작업에서 수정한 라벨이 없습니다.</span>
-              ) : (
-                <span className="result-output-value">{formatDisplayPath(result.outputPath)}</span>
-              )}
-            </p>
+            {partialFailures.length === 0 ? null : (
+              <section className="result-failures" aria-label="수정하지 못한 라벨">
+                <h3>수정하지 못한 라벨 {result.failedFiles.length}개</h3>
+                <ul>
+                  {partialFailures.map((failure) => (
+                    <li key={failure.relativePath}>
+                      <span className="file-result-path">{failure.relativePath}</span>
+                      <small className="file-result-reason">
+                        <FailureReason reason={failureReasonLabel(failure)} />
+                      </small>
+                    </li>
+                  ))}
+                </ul>
+                {result.failedFiles.length > partialFailures.length ? (
+                  <small>
+                    외 {result.failedFiles.length - partialFailures.length}개는 상세 보기에서
+                    확인하세요.
+                  </small>
+                ) : null}
+              </section>
+            )}
+            <details className="disclosure result-breakdown">
+              <summary>
+                <span className="disclosure-title">이력번호 출처와 라벨 폴더</span>
+              </summary>
+              <dl aria-label="이력번호 출처별 수" className="result-source-counts">
+                <div>
+                  <dt>DB 기준·정정 반영</dt>
+                  <dd>{adoptionCount}</dd>
+                </div>
+                <div>
+                  <dt>직원이 넣은 번호 반영</dt>
+                  <dd>{externalCount}</dd>
+                </div>
+                <div>
+                  <dt>라벨 번호 검증 사용</dt>
+                  <dd>{embeddedCount}</dd>
+                </div>
+              </dl>
+              <p className="result-output-path">
+                <span className="result-output-label">라벨 폴더</span>
+                {result.outputPath === null ? (
+                  <span className="result-output-empty">이번 작업에서 수정한 라벨이 없습니다.</span>
+                ) : (
+                  <span className="result-output-value">
+                    {formatDisplayPath(result.outputPath)}
+                  </span>
+                )}
+              </p>
+            </details>
           </div>
         </section>
       )}

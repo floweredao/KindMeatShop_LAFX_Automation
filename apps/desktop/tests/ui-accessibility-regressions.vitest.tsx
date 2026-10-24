@@ -190,8 +190,10 @@ describe("UI and accessibility regressions", () => {
   })
 
   test("shows the completed label location after validation", async () => {
+    const user = userEvent.setup()
     render(<ProductApp scenario="notices" />)
 
+    await user.click(await screen.findByText("이력번호 출처와 라벨 폴더"))
     expect(await screen.findByText("KindMeat › Output › 이력번호(라벨지)_26.08.17")).toBeVisible()
   })
 

@@ -4,6 +4,7 @@ import type {
   DesktopHistoryCorrection,
   DesktopLabelListResult,
   DesktopSnapshot,
+  DesktopValidationProgress,
   DesktopValidationRequest,
   DesktopValidationResult,
   KindMeatDesktopApi,
@@ -25,9 +26,27 @@ type ValidationWorkflowInput = {
   readonly snapshot: DesktopSnapshot
 }
 
+const progressStages: ReadonlySet<unknown> = new Set([
+  "preparing",
+  "checking",
+  "saving",
+  "recording",
+])
+
+function isValidationProgress(value: DesktopValidationProgress): boolean {
+  return (
+    progressStages.has(value.stage) &&
+    Number.isInteger(value.completed) &&
+    Number.isInteger(value.total) &&
+    value.completed >= 0 &&
+    value.completed <= Math.max(value.total, 0)
+  )
+}
+
 export function useValidationWorkflow({ api, initialResult, snapshot }: ValidationWorkflowInput) {
   const [actionState, setActionState] = useState<ActionState>("idle")
   const [result, setResult] = useState<DesktopValidationResult | null>(initialResult)
+  const [progress, setProgress] = useState<DesktopValidationProgress | null>(null)
   const [scope, setScope] = useState<ValidationScopeState>({
     excludedLabelPaths:
       snapshot.workspace?.kind === "ready"
@@ -116,7 +135,11 @@ export function useValidationWorkflow({ api, initialResult, snapshot }: Validati
     running.current = true
     lastRequest.current = request
     setActionState("loading")
+    setProgress(null)
     if (!preserveResult) setResult(null)
+    const unsubscribe = api.onValidationProgress?.((next) => {
+      if (isValidationProgress(next)) setProgress(next)
+    })
     try {
       const nextResult = await api.runValidation(request)
       setResult(nextResult)
@@ -141,6 +164,8 @@ export function useValidationWorkflow({ api, initialResult, snapshot }: Validati
       setActionState("error")
       return failure
     } finally {
+      unsubscribe?.()
+      setProgress(null)
       running.current = false
     }
   }
@@ -241,6 +266,7 @@ export function useValidationWorkflow({ api, initialResult, snapshot }: Validati
       }))
     },
     validationMode: scope.mode,
+    validationProgress: progress,
     validationRunning,
   }
 }

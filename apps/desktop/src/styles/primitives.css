@@ -815,3 +815,61 @@ input[type="radio"] {
     animation: none;
   }
 }
+
+.disclosure {
+  min-width: 0;
+}
+
+.disclosure > summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0 var(--space-2);
+  min-height: var(--control-min);
+  padding-block: var(--space-2);
+  color: var(--ink);
+  cursor: pointer;
+  list-style: none;
+  transition: color var(--motion-fast) var(--ease-out);
+}
+
+.disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.disclosure > summary::before {
+  grid-row: 1 / span 2;
+  width: 0;
+  height: 0;
+  border-block: 5px solid transparent;
+  border-inline-start: 7px solid currentColor;
+  content: "";
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+
+.disclosure[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.disclosure > summary:hover {
+  color: var(--ink-2);
+}
+
+.disclosure > summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-control);
+}
+
+.disclosure-title {
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-caption);
+}
+
+.disclosure-summary-detail {
+  grid-column: 2;
+  color: var(--ink-2);
+  font-size: var(--text-label);
+  line-height: var(--leading-label);
+}
