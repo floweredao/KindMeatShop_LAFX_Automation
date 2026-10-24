@@ -185,14 +185,19 @@ describe("matchLabelsToInventory", () => {
     }
   })
 
-  test("removed_shop_aliases_stay_unresolved_and_cold_pork_rejects_beef_candidates", async () => {
+  test("removed_shop_aliases_stay_unresolved_gift_sets_match_their_cut_and_cold_pork_rejects_beef", async () => {
     // Given
     const root = await createTemporaryLabelFolder()
+    const giftProductByFile = new Map([
+      ["선물세트 LA갈비(구이용)500g.lafx", "LA갈비"],
+      ["선물세트 LA갈비(찜용)500g.lafx", "LA갈비"],
+      ["선물세트 소찜갈비500g.lafx", "소찜갈비"],
+    ])
+    for (const fileName of giftProductByFile.keys()) {
+      await writeFile(join(root, fileName), makeLafxTestFixture(fileName))
+    }
     const expectedHistoryByFile = new Map([
       ["알꼬리500g.lafx", "801085300204"],
-      ["선물세트 LA갈비(구이용)500g.lafx", "803003009025"],
-      ["선물세트 LA갈비(찜용)500g.lafx", "803003009025"],
-      ["선물세트 소찜갈비500g.lafx", "803003009026"],
       ["수입 스지500g.lafx", "801085300203"],
       ["소고기/호주 앞다리살500g.lafx", "801085300202"],
       ["호주갈비살500g.lafx", "801085300201"],
@@ -231,7 +236,14 @@ describe("matchLabelsToInventory", () => {
         expect(result.unmatchedLabels.map((label) => label.relativePath).sort()).toEqual(
           [...expectedHistoryByFile.keys(), "돼지고기/냉장/앞다리살500g.lafx"].sort(),
         )
-        expect(result.matches).toEqual([])
+        expect(
+          new Map(
+            result.matches.map((match) => [
+              match.label.fileName,
+              String(match.inventory.productName),
+            ]),
+          ),
+        ).toEqual(giftProductByFile)
         expect(result.mappingRequired).toEqual([])
         expect(result.fallbackLabels.map((item) => item.relativePath).sort()).toEqual(
           [...expectedHistoryByFile.keys(), "돼지고기/냉장/앞다리살500g.lafx"].sort(),
@@ -433,9 +445,12 @@ describe("matchLabelsToInventory", () => {
     const root = await createTemporaryLabelFolder()
     await writeFile(
       join(root, "선물세트 LA갈비(구이용)500g.lafx"),
-      makeLafxTestFixture("beef gift"),
+      makeLafxTestFixture("식육의종류:소고기"),
     )
-    await writeFile(join(root, "선물세트 소찜갈비500g.lafx"), makeLafxTestFixture("beef gift"))
+    await writeFile(
+      join(root, "선물세트 소찜갈비500g.lafx"),
+      makeLafxTestFixture("식육의종류:소고기"),
+    )
     const inventory = inventoryRows([
       ["품목", "상품명", "원산지", "이력번호"],
       ["수입 돼지고기", "LA갈비", "미국산", "903003009025"],

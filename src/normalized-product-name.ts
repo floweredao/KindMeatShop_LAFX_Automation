@@ -36,6 +36,9 @@ const usageDescriptors = new Set([
   "대패용",
 ])
 
+/** Packaging names written before the cut name; they never identify the meat itself. */
+const packagingPrefixes = new Set(["선물세트"])
+
 export function isProductUsageDescriptor(value: string): boolean {
   return usageDescriptors.has(value.normalize("NFKC").trim())
 }
@@ -54,6 +57,11 @@ export function stripProductAnnotations(value: string): string {
     (whole: string, prefix: string, word: string) =>
       isProductUsageDescriptor(word) ? prefix : whole,
   )
+  text = text
+    .trim()
+    .replace(/^(\S+)\s+(?=\S)/u, (whole: string, word: string) =>
+      packagingPrefixes.has(word) ? "" : whole,
+    )
   return text.trim().replace(/\s+/gu, " ")
 }
 
