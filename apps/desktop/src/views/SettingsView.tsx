@@ -73,15 +73,23 @@ function useCurrentSection(sectionIds: readonly string[]) {
     if (scroller === null) return undefined
     const ids = key.split(" ")
     const update = () => {
-      const atEnd =
-        scroller.scrollTop > 0 &&
-        scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1
-      const edge = scroller.getBoundingClientRect().top + CURRENT_SECTION_OFFSET_PX
+      const maxScroll = scroller.scrollHeight - scroller.clientHeight
+      const atEnd = scroller.scrollTop > 0 && scroller.scrollTop >= maxScroll - 1
+      // Sections near the end never reach the top edge, so during the last screen of scrolling the
+      // edge moves down to the bottom of the view and each short section becomes current in turn.
+      const tail = Math.min(maxScroll, scroller.clientHeight)
+      const progress =
+        tail > 0 ? Math.min(1, Math.max(0, (scroller.scrollTop - (maxScroll - tail)) / tail)) : 0
+      const scrollerTop = scroller.getBoundingClientRect().top
+      const edge =
+        scrollerTop +
+        CURRENT_SECTION_OFFSET_PX +
+        progress * Math.max(0, scroller.clientHeight - CURRENT_SECTION_OFFSET_PX - 1)
       let next = ids[0]
       for (const id of ids) {
         const target = document.getElementById(id)
         if (target === null || target.getClientRects().length === 0) continue
-        if (atEnd || target.getBoundingClientRect().top <= edge) next = id
+        if (target.getBoundingClientRect().top <= edge) next = id
       }
       // A short section picked from the index stays current when the page cannot scroll further.
       if (!atEnd) chosen.current = null
