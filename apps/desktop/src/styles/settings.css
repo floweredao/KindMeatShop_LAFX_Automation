@@ -407,6 +407,25 @@
   color: var(--ink-2);
 }
 
+.settings-save-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--ink);
+}
+
+.settings-save-status > svg {
+  flex: none;
+  width: var(--space-5);
+  height: var(--space-5);
+  color: var(--ok);
+}
+
+.settings-save-status:where([data-tone="error"]) > svg {
+  color: var(--block);
+}
+
 @media (min-height: 601px) {
   .main-content:has(.settings-page) {
     scroll-padding-block-end: calc(var(--control-primary) + var(--space-8));

@@ -1,4 +1,4 @@
-import { LoaderCircle, Power, RefreshCw, Save } from "lucide-react"
+import { Check, CircleX, LoaderCircle, Power, RefreshCw, Save } from "lucide-react"
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import type {
   DesktopConnection,
@@ -9,7 +9,6 @@ import {
   ExclusionLabelList,
   type ExclusionLabelListState,
 } from "../components/ExclusionLabelList.tsx"
-import { InlineAlert } from "../components/Feedback.tsx"
 import { FileSettingField } from "../components/FileSettingField.tsx"
 import { ConnectionBanner, type ConnectionBannerMode, StatusBadge } from "../components/Status.tsx"
 
@@ -237,7 +236,10 @@ export function SettingsView({
             >
               <header className="settings-section-header">
                 <h2 id="connection-heading">이력 조회 설정</h2>
-                <p>수입 이력과 국내·묶음번호 조회 상태를 각각 확인합니다.</p>
+                <p>
+                  수입 이력과 국내·묶음번호 조회 상태를 각각 확인합니다. 검증할 번호에 따라 필요한
+                  MeatWatch 또는 Mtrace를 실행 시 다시 확인합니다.
+                </p>
               </header>
               <div className="settings-panel">
                 <div className="provider-grid">
@@ -361,13 +363,21 @@ export function SettingsView({
               {!complete ? (
                 <small>사용할 라벨 폴더를 선택하세요. 백업 위치는 프로그램이 관리합니다.</small>
               ) : null}
-              {complete ? (
-                <small>
-                  검증할 번호에 따라 필요한 MeatWatch 또는 Mtrace를 실행 시 다시 확인합니다.
-                </small>
+              {feedback ? (
+                <p
+                  className="settings-save-status"
+                  data-tone={feedback.tone}
+                  role={feedback.tone === "error" ? "alert" : "status"}
+                >
+                  {feedback.tone === "error" ? (
+                    <CircleX aria-hidden="true" />
+                  ) : (
+                    <Check aria-hidden="true" />
+                  )}
+                  {feedback.message}
+                </p>
               ) : null}
             </div>
-            {feedback ? <InlineAlert tone={feedback.tone}>{feedback.message}</InlineAlert> : null}
           </div>
         </div>
       </footer>
