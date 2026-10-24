@@ -102,6 +102,12 @@ as decoration. The primary button is ink, not red, so red never means both "go" 
 
 Legacy v2 variable names (`--paper`, `--sheet`, `--spot`, …) are removed. New CSS must use v3 names.
 
+**Dark and increased contrast** (v3.1): `tokens.css` declares `color-scheme: light dark` and a
+`prefers-color-scheme: dark` variant of every semantic token (ground `#111317`, panel `#1b1e23`,
+ink `#eceef1`, lifted status hues with the same meanings). The primary action inverts to a light
+fill with ink text so it stays the single strongest control. The brand mark sits on a white
+`--brand-plate` in dark mode. `prefers-contrast: more` darkens secondary ink and both line tokens.
+
 ## 3. Typography
 
 - Family: `"Pretendard", "Segoe UI Variable Text", "Segoe UI", "Malgun Gothic", "Apple SD Gothic
@@ -125,18 +131,22 @@ Legacy v2 variable names (`--paper`, `--sheet`, `--spot`, …) are removed. New 
   tabs. `main#main-content` is the only scroll owner. The shell never uses `100vw`.
 - **Page header**: `h1` (24px) plus one description line in `--ink-2`. No eyebrow, no rule.
   Page-level secondary actions sit at the header's right.
-- **Validation screens** (`.validation-page-layout` is an inline-size container; `.validation-workbench`
-  is a grid with areas `"results command" "history command"` at container ≥ 60rem, one column below):
-  1. **Results** (`.validation-results`, first in DOM, never a scroll container): this run's work
-     summary panel (stat strip, replacement notices, output folder). Empty state is a one-row panel.
-  2. **Command panel** (`.run-column`, 380px, sticky inside `main` only in two-column state and when
-     the viewport is ≥760px tall): header "수정 범위와 준비 상태" + `현장 이력번호 정정`, scope, the one
-     primary action with guidance, then API note, source readiness and blocking alerts.
-  3. **완료 내역** (`.completion-history`, after the command panel in DOM): a table-like list of past
-     runs. Narrow windows therefore read results → command → history, so the primary action never
-     falls below the whole history (sg-layout defect #1).
-  StyleGallery: `patterns/split-sidebar/sticky-aside.md` (mirrored), `patterns/stacking/stack.md`,
-  `patterns/grid-repetition/ram-grid.md` (counts, `auto-fit`), `recipes/command-surface.md`.
+- **Validation screens** (v3.1, 2026-10-24): one leading-aligned column (`.validation-workbench`,
+  max 60rem) so the reading order is the importance order at every width. Information is sorted
+  into must-show, ambiguous and can-hide (the classification table lives in the 0.13.0 lane
+  report and `Version_History.md`):
+  1. **Outcome first after a run**: the `completion-summary` status (icon, word, one sentence),
+     then the results panel (stat strip of 검증 완료 / 검증 실패 / 수동 제외, replacement notices,
+     the first three excluded labels with reasons). Source breakdown counts and the label folder
+     path sit in a `.disclosure` (native `<details>`).
+  2. **Run panel** (`.run-column`): header `수정 범위와 준비 상태` + `현장 이력번호 정정`, the scope
+     line with the listed label count, the one primary action with guidance, the determinate
+     progress section while running, blocking alerts, and the data-source readiness in a
+     disclosure that starts open only when the label folder is missing.
+  3. Before the first run the empty `이번 작업 요약` placeholder follows the run panel.
+  4. **완료 내역**: the latest run is visible; older runs are behind `이전 내역 N건`.
+  StyleGallery: `patterns/stacking/stack.md`, `design-engineering/loading-and-feedback.md`,
+  `design-engineering/native-interaction-contracts.md` (disclosure = native details/summary).
 - **Ledgers**: `ol`/`ul` rows (`patterns/stacking/feed.md`, `patterns/split-sidebar/media-object.md`,
   `patterns/in-line-grouping/badge-list.md`); the list root is an inline-size container and the
   badge drops to a second row below 30rem. Failed files before modified files.
@@ -225,7 +235,7 @@ configured only in settings; the validation screen reports the count.
 ## 6. Motion
 
 Color and background transitions only, 120–160ms, `cubic-bezier(0.23, 1, 0.32, 1)`. The spinner
-is the only continuous motion. No entrance sequences, no transforms on layout. Reduced motion sets
+and the validation progress fill (width transition, 160ms) are the only continuous motion. No entrance sequences, no transforms on layout. Reduced motion sets
 durations to 0 and keeps the spinner static with its text.
 
 ## 7. Depth
@@ -240,7 +250,9 @@ elevation.
   at least 44px.
 - Focus order follows the visual order. Route changes focus the main heading.
 - Status uses icon, word, and explanation, never colour alone.
-- Validation progress and completion use a persistent live region without stealing focus.
+- Validation progress and completion use a persistent live region without stealing focus. The run
+  progress is a native `<progress>` (0-100) named by its stage heading, with `aria-valuetext` giving
+  the percent and the remaining label count; per-label updates are not announced one by one.
 - Errors state the cause and exact recovery action in plain Korean (polite 해요체/합니다체 as in
   existing copy). No English UI kickers.
 - A disabled primary action is paired with adjacent text explaining how to enable it.
