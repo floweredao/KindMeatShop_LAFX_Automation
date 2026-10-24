@@ -11,3 +11,4 @@ coverage/
 
 # 사용자 제공 실데이터는 저장소에 커밋하지 않는다.
 sources/
+.work/
