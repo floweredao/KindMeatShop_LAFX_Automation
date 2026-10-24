@@ -32,6 +32,8 @@
   width: 104px;
   height: 30px;
   overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--brand-plate);
 }
 
 .brand-mark img {
