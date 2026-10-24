@@ -65,13 +65,16 @@ anti-slop count, and design full state cycles.
 
 - **Memory**: a white label row. The traceability number is printed in black like on the real
   label, and a stamp-shaped status says whether it was verified.
-- **Signature**: the history-number "label chip". Every 이력번호 and date the program reads or writes
-  sits in a white box with a 1px ink border and tabular mono digits, like the printed label field
-  it edits. Status badges are flat rectangular stamps (outline, tint, icon and word). These are the
-  only decorative moves.
-- **Material**: cool steel-grey ground, pure white "label stock" panels, thermal-black ink. The
-  butcher red appears on the brand mark, the active navigation tab, selection edges and the
-  blocked state, and nowhere else.
+- **Signature**: tabular mono digits for every 이력번호 and date, like the printed label field the
+  program edits. Since v3.2 they carry no box: the typeface alone marks them.
+- **Material** (v3.2): Windows 11 neutral greys, white cards, near-black ink. Brand orange stays in
+  the logo only.
+- **Principles** (v3.2, 2026-10-24): Apple HIG general rules (importance order, one grouping signal
+  per group, colour used sparingly with one meaning per hue) combined with Windows 11 / Fluent 2
+  control conventions (accent-filled primary button, 4px controls and 8px cards and dialogs, top
+  navigation with an accent selection pill, InfoBar-style inline status, black/white focus ring).
+  Sources: HIG Layout, Color, Buttons, Dark Mode, Materials; Fluent 2 Layout and Color; Microsoft
+  Learn content-basics, rounded-corner (geometry), Mica, InfoBar and Windows colour pages.
 - **Banned**: cream, beige or paper tones; uppercase English eyebrows or kickers; ticket
   perforations; gradients; glow; glass; texture; emoji; pills; cartoon butcher imagery (awnings,
   cleavers, cows); red fills larger than a badge.
@@ -82,31 +85,36 @@ Raw values live only in `tokens.css`. Components use semantic names.
 
 | Role | Token | Value | Note |
 |---|---|---|---|
-| Page ground | `--ground` | `#eef0f3` | cool steel grey, never cream |
-| Panel ("label stock") | `--panel` | `#ffffff` | cards, tables, dialogs, app bar |
-| Sunk panel | `--panel-sunk` | `#f6f7f9` | table headers, inline wells |
-| Ink | `--ink` | `#16181d` | 16.9:1 on white |
-| Secondary ink | `--ink-2` | `#4b525c` | 7.7:1 on white |
-| Decorative line | `--line` | `#d6dae0` | dividers, panel edges |
-| Control boundary | `--line-strong` | `#8a919b` | input/secondary borders, ≥3:1 |
-| Accent (the one hue) | `--accent` | `#a11d21` | butcher red, 7.7:1 on white |
-| Primary action | `--action` | `#16181d` | thermal black fill, white text |
-| Verified | `--ok` / `--ok-tint` | `#1e6b3a` / `#e8f3ec` | |
-| Review | `--warn` / `--warn-tint` | `#8a5200` / `#fff4db` | |
-| Blocked | `--block` / `--block-tint` | `#a11d21` / `#fbecec` | same hue as accent: one red |
-| Official data / focus | `--info` / `--info-tint` | `#245c9c` / `#eaf1fa` | EKAPE blue; also the focus ring |
+| Page ground | `--ground` | `#f3f3f3` | Windows base layer (Mica fallback); also the app bar |
+| Panel | `--panel` | `#ffffff` | cards and dialogs |
+| Sunk panel | `--panel-sunk` | `#f9f9f9` | control hover, dialog footer |
+| Ink | `--ink` | `#1a1a1a` | |
+| Secondary ink | `--ink-2` | `#5c5c5c` | 6.7:1 on white |
+| Decorative line | `--line` | `#e3e3e3` | card edges, list row separators |
+| Control stroke | `--control-stroke` / `--control-stroke-bottom` | `#d9d9d9` / `#c2c2c2` | Windows button edge, darker bottom |
+| Strong line | `--line-strong` | `#8a8a8a` | text-box bottom edge |
+| Accent (interactive) | `--accent` | `#005fb8` | Windows default accent: primary fill, selection pill, progress, text-box focus |
+| Primary action | `--action` | `= --accent` | accent fill, white text |
+| Verified | `--ok` / `--ok-tint` | `#0f7b0f` / `#dff6dd` | |
+| Review | `--warn` / `--warn-tint` | `#9d5d00` / `#fff4ce` | |
+| Blocked | `--block` / `--block-tint` | `#c42b1c` / `#fde7e9` | the only red |
+| Neutral note | `--info` / `--info-tint` | `#5c5c5c` / `#f6f6f6` | informational InfoBar is neutral |
+| Focus | `--focus` / `--focus-inner` | `#000000` / `#ffffff` | Windows focus visual |
 
-The grey family is cool (blue-grey) throughout. There is exactly one accent hue. Green, amber and
-blue are semantic status colours: they only appear together with an icon and a Korean word, never
-as decoration. The primary button is ink, not red, so red never means both "go" and "blocked".
+One hue, one meaning (v3.2): blue only for interactive and selected things, red only for errors and
+blocking, amber only for warnings, green only for success icons. Status colour sits on icons, words
+and the single top-of-screen InfoBar; counts and body text stay ink. The previous v3 rule of a
+butcher-red accent shared with the blocked state was removed because the same red meant both
+"selected" and "failed".
 
 Legacy v2 variable names (`--paper`, `--sheet`, `--spot`, …) are removed. New CSS must use v3 names.
 
-**Dark and increased contrast** (v3.1): `tokens.css` declares `color-scheme: light dark` and a
-`prefers-color-scheme: dark` variant of every semantic token (ground `#111317`, panel `#1b1e23`,
-ink `#eceef1`, lifted status hues with the same meanings). The primary action inverts to a light
-fill with ink text so it stays the single strongest control. The brand mark sits on a white
-`--brand-plate` in dark mode. `prefers-contrast: more` darkens secondary ink and both line tokens.
+**Dark and increased contrast** (v3.2): `tokens.css` declares `color-scheme: light dark` and a
+`prefers-color-scheme: dark` variant of every semantic token (ground `#202020`, panel `#2b2b2b`,
+ink `#ffffff`, accent `#60cdff` with black text, desaturated status hues with the same meanings).
+The logo is a transparent wordmark (`public/brand/kind-meat-shop-wordmark.png`) that sits directly
+on the app bar in both modes; there is no white plate. `prefers-contrast: more` strengthens
+secondary ink, lines and control strokes.
 
 ## 3. Typography
 
@@ -122,17 +130,20 @@ fill with ink text so it stays the single strongest control. The brand mark sits
 
 ## 4. Layout, spacing and scroll
 
-- 4px base grid (`--space-1` … `--space-12`). Gutter 32px, or 16px at ≤767px. Content max 1280px.
-- **Shell** (`AppShell`, `styles/shell.css`): a white 60px app bar with a bottom line. From left:
-  the shop wordmark cropped from the BI image, a 1px separator, the program name, then the
-  underline navigation tabs (the active tab has a 3px accent underline and an accent icon), then on
-  the right the split-folder button and the status block. At ≤1100px the tabs move to a full-width
-  second row with equal widths. At ≤767px the order is brand, then status and split-folder, then
-  tabs. `main#main-content` is the only scroll owner. The shell never uses `100vw`.
+- 4px base grid (`--space-1` … `--space-12`). Gutter 32px, or 16px at ≤767px. Content max 1120px,
+  centred; the app bar uses the same centred width so its edges line up with the page on wide
+  windows (StyleGallery `patterns/centering/center.md`).
+- **Shell** (`AppShell`, `styles/shell.css`): a 60px app bar on the ground colour with no bottom
+  line. From left: the transparent wordmark, the program name (it truncates first when space runs
+  out), the top navigation (rounded hover fill; the active item is bold with a 16×3px accent pill
+  under it), then the split-folder button and the plain-text status (dot, title, detail; no border
+  or fill, because it is not a control). At ≤1100px the navigation moves to a second row with
+  equal widths. At ≤767px the order is brand, then status and split-folder, then navigation.
+  `main#main-content` is the only scroll owner. The shell never uses `100vw`.
 - **Page header**: `h1` (24px) plus one description line in `--ink-2`. No eyebrow, no rule.
   Page-level secondary actions sit at the header's right.
-- **Validation screens** (v3.1, 2026-10-24): one leading-aligned column (`.validation-workbench`,
-  max 60rem) so the reading order is the importance order at every width. Information is sorted
+- **Validation screens** (v3.1, 2026-10-24; width v3.2): one column (`.validation-workbench`) that
+  fills the centred content width so the reading order is the importance order at every width. Information is sorted
   into must-show, ambiguous and can-hide (the classification table lives in the 0.13.0 lane
   report and `Version_History.md`):
   1. **Outcome first after a run**: the `completion-summary` status (icon, word, one sentence),
@@ -150,37 +161,49 @@ fill with ink text so it stays the single strongest control. The brand mark sits
 - **Ledgers**: `ol`/`ul` rows (`patterns/stacking/feed.md`, `patterns/split-sidebar/media-object.md`,
   `patterns/in-line-grouping/badge-list.md`); the list root is an inline-size container and the
   badge drops to a second row below 30rem. Failed files before modified files.
-- **Settings**: a sticky left index (184px, plain text links, the current section has an accent edge)
-  beside a content column (max 880px) of sections. Each section has an `h2`, a description and a
-  white panel of setting rows (icon, title and description, control on the right). A sticky save
-  bar at the bottom holds the one primary action. At ≤1023px the index becomes a horizontal row
-  of rectangular links.
+- **Settings**: a sticky left index (184px, Windows left-navigation style: rounded hover fill, the
+  current section has a fill and a 3×16px accent pill) beside the content column of sections. Each
+  section has an `h2`, a description and a white card of setting rows separated by lines (icon,
+  title and description, control on the right); provider connection status inside a card is icon
+  and text only. An empty, loading or unavailable section still shows its message inside the same
+  card as a row, never as bare text beside the cards. A sub-group heading inside a card (for example
+  `저장된 상품 연결`) uses the row title style (body size, ink, medium weight) with the line above
+  it as the only separator. The current index entry follows scrolling: a section becomes current
+  once its heading passes 96px below the top, and during the last screen of scrolling that line
+  moves down to the bottom so short final sections are each reached. A sticky save bar at the
+  bottom holds the one primary action and, after saving, a one-line status (check or error icon
+  and text) beside it, never a separate box. At ≤1023px the index becomes a horizontal row of
+  plain links.
 - **Dialogs**: see §5.
 
 ## 5. Components and class contract
 
-- **Panel** (`.panel`-like surfaces): white, 1px `--line`, radius 6px, no shadow. The header row has
-  an `h2` (17px) and header actions, separated from the body by a line. One level only, never
-  panel inside panel.
-- **Primary action** (`.primary-action`): 48px, ink fill, white text, radius 4px, icon plus label.
+- **Panel / card** (`.panel`-like surfaces): white, 1px `--line`, radius 8px, no shadow. The card
+  edge is the group's only grouping signal: the header row (`h2` 17px and header actions) is
+  separated from the body by space, not a line, and nothing inside a card gets another box, tint
+  well, left stripe or bordered cell. One level only, never panel inside panel.
+- **Primary action** (`.primary-action`): 44px, accent fill, white text (black in dark), radius 4px,
+  icon plus label, sized to its label (min 14rem) and leading-aligned; full width at ≤767px.
   - Hover uses `--action-hover`.
   - Loading keeps the ink fill and shows a spinner.
   - Success uses the `--ok` border and text on `--ok-tint`.
   - Error shows "다시 시도" in `--block` text with a 1.5px block border on white.
   - Disabled uses `--action-disabled` with adjacent guidance text.
-- **Secondary button** (`.secondary-button`): 44px, white, 1px `--line-strong`, ink text. A destructive
-  confirmation uses a block-coloured border and text.
-- **Status badge / stamp**: radius 4px, 1px `currentColor` border, tint background, icon plus
-  word, 12px semibold. Tones are ok, warn, block, info and neutral.
-- **Inline bar** (feedback, notices, API note): tint background, 4px left edge in the tone
-  colour, icon, bold first line and body. Inline, never floating, never flashing.
-- **History-number chip** (signature): `code`/data spans that show 이력번호 or dates get a white
-  background, 1px ink border, radius 2px and tabular mono digits. Selectable.
-- **Stat strip** (counts): one row of cells separated by 1px lines inside the summary panel. Each
-  cell has a 12px label and a 28px mono number. The verified cell uses `--ok` text; a zero stays
-  ink.
-- **Tables / ledgers**: rows at least 40px, `--panel-sunk` header row at 12px semibold `--ink-2`,
-  1px line separators, and a status badge first.
+- **Secondary button** (`.secondary-button`): 44px, white, Windows control stroke (darker bottom
+  edge), ink text. A destructive confirmation uses a block-coloured border and text.
+- **Text box** (`input`, `select`, history input): control stroke with a strong bottom edge; focus
+  turns the bottom edge accent (Windows TextBox).
+- **Status badge**: icon plus word, 12px semibold, tone colour on the text/icon only; no border or
+  fill. Tones are ok, warn, block, info and neutral.
+- **InfoBar** (feedback, notices, API note): tint background, radius 4px, icon, bold first line and
+  body; no left stripe. Inline, never floating, never flashing. Inside a card that already shows
+  the same status in the top InfoBar (replacement notices, all-excluded list) it drops the tint and
+  keeps only the tone icon.
+- **History numbers and dates**: `code`/data spans use tabular mono digits with no box. Selectable.
+- **Stat strip** (counts): one row of label-over-number pairs separated by space. Numbers are 28px
+  mono ink; tone shows only on the label icon (green check for verified, red X for failures).
+- **Tables / ledgers**: rows at least 40px, a plain bold heading with one line under it, 1px line
+  separators between rows, no outer box inside dialogs, and a status badge first.
 - **Dialogs** (`dialog`): white, radius 8px, `--shadow-dialog` (the only shadow), scrim
   `--scrim`. The header has the title and close button, the body scrolls, and the footer is sticky
   with actions on the right and primary last. `.history-review-form` keeps rows
