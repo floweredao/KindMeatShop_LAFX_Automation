@@ -115,7 +115,7 @@ describe("ProductApp", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "전체 라벨 수정" })).toBeVisible()
     expect(screen.getByRole("img", { name: "친절정육점 로고" })).toHaveAttribute(
       "src",
-      "./brand/kind-meat-shop-original-square.png",
+      "./brand/kind-meat-shop-wordmark.png",
     )
     expect(screen.getByRole("button", { name: "라벨 검증 및 수정" })).toBeDisabled()
     expect(

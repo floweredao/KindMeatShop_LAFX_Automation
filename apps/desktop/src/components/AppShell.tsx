@@ -48,9 +48,11 @@ export function AppShell({
     <div className="app-shell">
       <aside className="command-bar nav-rail" aria-label="주요 메뉴">
         <div className="brand-lockup">
-          <span className="brand-mark">
-            <img alt="친절정육점 로고" src="./brand/kind-meat-shop-original-square.png" />
-          </span>
+          <img
+            alt="친절정육점 로고"
+            className="brand-mark"
+            src="./brand/kind-meat-shop-wordmark.png"
+          />
           <strong className="brand-name">친절정육점 라벨 관리 프로그램</strong>
         </div>
         <nav className="nav-items">

@@ -1,6 +1,6 @@
 .product-page {
   width: 100%;
-  max-width: var(--content-max);
+  max-width: calc(var(--content-max) + var(--gutter) * 2);
   margin: 0 auto;
   padding: var(--space-8) var(--gutter) var(--space-12);
 }
@@ -63,9 +63,8 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2) var(--space-4);
-  min-height: calc(var(--control-min) + var(--space-4));
-  padding: var(--space-2) var(--space-5);
-  border-bottom: 1px solid var(--line);
+  min-height: var(--control-min);
+  padding: var(--space-4) var(--space-5) 0;
 }
 
 .panel-header :is(h2, h3) {
@@ -97,15 +96,13 @@ code,
   display: inline-block;
   width: fit-content;
   max-width: 100%;
-  padding: 0 calc(var(--space-3) / 2);
-  border: 1px solid var(--ink);
-  border-radius: calc(var(--radius-control) / 2);
-  background: var(--panel);
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--ink);
   font-family: var(--font-num);
   font-variant-numeric: tabular-nums;
   font-weight: var(--weight-medium);
-  line-height: calc(1lh - 2px);
   overflow-wrap: anywhere;
   user-select: text;
 }
@@ -146,15 +143,13 @@ code,
 }
 
 .primary-action {
-  width: 100%;
+  min-width: 14rem;
   min-height: var(--control-primary);
   padding-inline: var(--space-6);
   border-color: var(--action);
   background: var(--action);
   color: var(--action-text);
-  font-size: var(--text-heading);
   font-weight: var(--weight-strong);
-  line-height: var(--leading-heading);
 }
 
 .primary-action:hover:not(:disabled, [data-state="success"], [data-state="error"]) {
@@ -163,8 +158,8 @@ code,
 }
 
 .primary-action:active:not(:disabled, [data-state="success"], [data-state="error"]) {
-  border-color: var(--ink-2);
-  background: var(--ink-2);
+  border-color: var(--action-press);
+  background: var(--action-press);
 }
 
 .primary-action[data-state="loading"] {
@@ -220,12 +215,13 @@ code,
 
 .product-primary-button:active:not(:disabled),
 .dialog-primary:active:not(:disabled) {
-  border-color: var(--ink-2);
-  background: var(--ink-2);
+  border-color: var(--action-press);
+  background: var(--action-press);
 }
 
 .secondary-button {
-  border-color: var(--line-strong);
+  border-color: var(--control-stroke);
+  border-bottom-color: var(--control-stroke-bottom);
   background: var(--panel);
   color: var(--ink);
 }
@@ -297,7 +293,8 @@ select {
   min-width: 0;
   min-height: var(--control-min);
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--control-stroke);
+  border-bottom-color: var(--line-strong);
   border-radius: var(--radius-control);
   background: var(--panel);
   color: var(--ink);
@@ -309,11 +306,12 @@ select {
 }
 
 :is(input[type="text"], input[type="password"], input[type="search"], select):hover:not(:disabled) {
-  border-color: var(--ink-2);
+  background: var(--panel-sunk);
 }
 
 :is(input[type="text"], input[type="password"], input[type="search"], select):focus-visible {
-  border-color: var(--focus);
+  border-bottom-color: var(--accent);
+  box-shadow: inset 0 -1px 0 var(--accent);
 }
 
 :is(input[type="text"], input[type="password"], input[type="search"], select)[aria-invalid="true"] {
@@ -419,8 +417,7 @@ input[type="radio"] {
   align-items: start;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
-  border-left: var(--space-1) solid var(--line-strong);
-  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+  border-radius: var(--radius-control);
   background: var(--panel-sunk);
   color: var(--ink);
 }
@@ -435,7 +432,6 @@ input[type="radio"] {
 
 .inline-alert[data-tone="info"],
 .connection-banner[data-mode="checking"] {
-  border-left-color: var(--info);
   background: var(--info-tint);
 }
 
@@ -446,7 +442,6 @@ input[type="radio"] {
 
 .inline-alert[data-tone="success"],
 .connection-banner[data-mode="connected"] {
-  border-left-color: var(--ok);
   background: var(--ok-tint);
 }
 
@@ -461,7 +456,6 @@ input[type="radio"] {
   [data-mode="contract_unverified"],
   [data-mode="unconfigured"]
 ) {
-  border-left-color: var(--warn);
   background: var(--warn-tint);
 }
 
@@ -481,7 +475,6 @@ input[type="radio"] {
   [data-mode="network_failure"],
   [data-mode="timeout"]
 ) {
-  border-left-color: var(--block);
   background: var(--block-tint);
 }
 
@@ -520,10 +513,6 @@ input[type="radio"] {
   align-items: center;
   gap: var(--space-1);
   min-height: var(--space-6);
-  padding: 0 var(--space-2);
-  border: 1px solid currentcolor;
-  border-radius: var(--radius-control);
-  background: var(--panel-sunk);
   color: var(--ink-2);
   font-size: var(--text-label);
   font-weight: var(--weight-medium);
@@ -537,23 +526,19 @@ input[type="radio"] {
   stroke-width: 2;
 }
 
-.status-badge[data-tone="ready"] {
-  background: var(--ok-tint);
+.status-badge[data-tone="ready"] > svg {
   color: var(--ok);
 }
 
 .status-badge[data-tone="warning"] {
-  background: var(--warn-tint);
   color: var(--warn);
 }
 
 .status-badge:is([data-tone="blocked"], [data-tone="forbidden"]) {
-  background: var(--block-tint);
   color: var(--block);
 }
 
 .status-badge[data-tone="info"] {
-  background: var(--info-tint);
   color: var(--info);
 }
 
@@ -650,8 +635,7 @@ input[type="radio"] {
   min-height: calc(var(--control-min) + var(--space-2));
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
   border: 1px solid var(--line);
-  border-left: var(--space-1) solid var(--line-strong);
-  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+  border-radius: var(--radius-dialog);
   background: var(--panel);
   color: var(--ink);
 }
@@ -660,16 +644,8 @@ input[type="radio"] {
   min-width: 0;
 }
 
-.toast-preview[data-tone="success"] {
-  border-left-color: var(--ok);
-}
-
 .toast-preview:where([data-tone="success"]) > svg {
   color: var(--ok);
-}
-
-.toast-preview[data-tone="error"] {
-  border-left-color: var(--block);
 }
 
 .toast-preview:where([data-tone="error"]) > svg {
@@ -784,6 +760,10 @@ input[type="radio"] {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .primary-action {
+    width: 100%;
+  }
+
   .dialog-preview .dialog-actions > button {
     flex: 1 1 auto;
   }
@@ -800,9 +780,9 @@ input[type="radio"] {
 
   .inline-alert,
   .connection-banner,
-  .toast-preview {
+  .toast-preview,
+  .status-badge {
     border: 1px solid CanvasText;
-    border-left-width: var(--space-1);
   }
 
   .validation-mode-option:has(input:checked) {

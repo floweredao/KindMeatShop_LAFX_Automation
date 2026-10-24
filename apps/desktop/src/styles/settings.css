@@ -1,6 +1,6 @@
 .settings-layout {
   display: grid;
-  grid-template-columns: var(--settings-index) minmax(0, var(--settings-content-max));
+  grid-template-columns: var(--settings-index) minmax(0, 1fr);
   align-items: start;
   gap: var(--space-10);
 }
@@ -12,17 +12,16 @@
 
 .settings-index ol {
   display: grid;
-  border-inline-start: 1px solid var(--line);
+  gap: var(--space-1);
 }
 
 .settings-index a {
+  position: relative;
   display: flex;
   align-items: center;
   min-height: var(--control-min);
-  margin-inline-start: -1px;
   padding: var(--space-2) var(--space-4);
-  border-inline-start: 3px solid transparent;
-  background-clip: padding-box;
+  border-radius: var(--radius-control);
   color: var(--ink-2);
   font-size: var(--text-body);
   font-weight: var(--weight-medium);
@@ -30,12 +29,11 @@
   text-decoration: none;
   transition:
     background-color var(--motion-fast) var(--ease-out),
-    border-color var(--motion-fast) var(--ease-out),
     color var(--motion-fast) var(--ease-out);
 }
 
 .settings-index a:where(:hover) {
-  background: var(--panel);
+  background: var(--hover);
   color: var(--ink);
 }
 
@@ -44,9 +42,21 @@
 }
 
 .settings-index a:where([aria-current="true"]) {
-  border-inline-start-color: var(--accent);
+  background: var(--hover);
   color: var(--ink);
   font-weight: var(--weight-strong);
+}
+
+.settings-index a:where([aria-current="true"])::before {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 3px;
+  height: var(--space-4);
+  border-radius: 2px;
+  background: var(--accent);
+  content: "";
+  transform: translateY(-50%);
 }
 
 .settings-content {
@@ -170,8 +180,7 @@
   align-items: center;
   gap: var(--space-2);
   margin: 0;
-  padding: var(--space-2) var(--space-5);
-  background: var(--panel-sunk);
+  padding: var(--space-3) var(--space-5) 0;
   color: var(--ink-2);
   font-size: var(--text-label);
   font-weight: var(--weight-medium);
@@ -226,14 +235,6 @@
 
 .file-setting-field > .secondary-button {
   min-width: calc(var(--control-min) * 2 + var(--space-2));
-}
-
-.file-setting-field:where([data-state="changed"]) {
-  box-shadow: inset var(--space-1) 0 0 var(--warn);
-}
-
-.file-setting-field:where([data-state="unreadable"]) {
-  box-shadow: inset var(--space-1) 0 0 var(--block);
 }
 
 .file-setting-field:where([data-state="changed"]) .field-hint {
@@ -298,6 +299,11 @@
   background: var(--panel);
 }
 
+.provider-block .connection-banner[data-mode] {
+  padding: 0;
+  background: transparent;
+}
+
 .provider-block h3 {
   margin: 0;
   font-size: var(--text-body);
@@ -333,7 +339,6 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   padding: var(--space-3) var(--space-5);
-  background: var(--panel-sunk);
 }
 
 .settings-row.workspace-link-picker {
@@ -371,7 +376,7 @@
 }
 
 .settings-footer-inner {
-  max-width: var(--content-max);
+  max-width: calc(var(--content-max) + var(--gutter) * 2);
   margin-inline: auto;
   padding: var(--space-3) var(--gutter);
 }
@@ -381,7 +386,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-4);
-  max-width: var(--settings-content-max);
   margin-inline-start: calc(var(--settings-index) + var(--space-10));
 }
 
@@ -401,10 +405,6 @@
 .settings-actions small {
   flex: 1 1 16rem;
   color: var(--ink-2);
-}
-
-.settings-footer-content > .inline-alert {
-  flex: 0 1 auto;
 }
 
 @media (min-height: 601px) {
@@ -438,25 +438,11 @@
   .settings-index ol {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-2);
-    border-inline-start: 0;
+    gap: var(--space-1);
   }
 
   .settings-index a {
-    margin-inline-start: 0;
     padding-inline: var(--space-3);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-control);
-    background: var(--panel);
-  }
-
-  .settings-index a:where(:hover) {
-    background: var(--hover);
-  }
-
-  .settings-index a:where([aria-current="true"]) {
-    border-color: var(--accent);
-    box-shadow: inset calc(var(--space-1) / 2) 0 0 var(--accent);
   }
 
   .settings-footer-content {
@@ -489,14 +475,10 @@
   .settings-actions .product-primary-button {
     flex: 1 1 100%;
   }
-
-  .settings-footer-content > .inline-alert {
-    flex-basis: 100%;
-  }
 }
 
 @media (forced-colors: active) {
-  .settings-index a:where([aria-current="true"]) {
-    border-color: Highlight;
+  .settings-index a:where([aria-current="true"])::before {
+    background: Highlight;
   }
 }

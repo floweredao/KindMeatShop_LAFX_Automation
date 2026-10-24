@@ -1,4 +1,4 @@
-import { BadgeCheck } from "lucide-react"
+import { BadgeCheck, CircleX } from "lucide-react"
 import { useEffect, useId, useRef, useState } from "react"
 import type { DesktopValidationResult } from "../../electron/contracts.ts"
 import { formatDisplayPath } from "../display-path.ts"
@@ -149,7 +149,10 @@ export function CompletedResults({ result, detailsOnly = false, onClose }: Compl
                 <dd>{result.modifiedFiles.length}</dd>
               </div>
               <div data-tone={result.failedFiles.length > 0 ? "block" : undefined}>
-                <dt>검증 실패</dt>
+                <dt>
+                  {result.failedFiles.length > 0 ? <CircleX aria-hidden="true" /> : null}
+                  검증 실패
+                </dt>
                 <dd>{result.failedFiles.length}</dd>
               </div>
               <div>

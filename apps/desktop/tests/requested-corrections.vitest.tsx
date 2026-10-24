@@ -136,7 +136,7 @@ describe("requested 0.5.0 corrections", () => {
     }
   })
 
-  test("shows one divider and a full-width completed summary", async () => {
+  test("keeps the run panel header free of stacked dividers and the summary full width", async () => {
     const user = userEvent.setup()
     const style = document.createElement("style")
     style.textContent = await readRendererStyles()
@@ -164,7 +164,7 @@ describe("requested 0.5.0 corrections", () => {
         throw new Error("Expected validation workbench structure")
       }
       expect(workbench).toContainElement(results)
-      expect(workbenchHeaderRule.style.borderBottom).not.toBe("")
+      expect(workbenchHeaderRule.style.borderBottom).toBe("")
       expect(actionRule.style.borderTop).toBe("0px")
 
       await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))

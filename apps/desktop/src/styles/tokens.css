@@ -1,40 +1,43 @@
 :root {
   color-scheme: light dark;
 
-  --ground: #eef0f3;
+  --ground: #f3f3f3;
   --panel: #ffffff;
-  --panel-sunk: #f6f7f9;
-  --ink: #16181d;
-  --ink-2: #4b525c;
-  --line: #d6dae0;
-  --line-strong: #8a919b;
-  --hover: #eef0f3;
-  --press: #e2e5ea;
+  --panel-sunk: #f9f9f9;
+  --ink: #1a1a1a;
+  --ink-2: #5c5c5c;
+  --line: #e3e3e3;
+  --line-strong: #8a8a8a;
+  --control-stroke: #d9d9d9;
+  --control-stroke-bottom: #c2c2c2;
+  --hover: rgb(0 0 0 / 4%);
+  --press: rgb(0 0 0 / 7%);
 
-  --accent: #a11d21;
-  --accent-hover: #861519;
-  --accent-tint: #fbecec;
+  --accent: #005fb8;
+  --accent-hover: #196ebf;
+  --accent-press: #3380c7;
+  --accent-text: #ffffff;
 
-  --action: #16181d;
-  --action-hover: #2e333b;
-  --action-text: #ffffff;
-  --action-disabled: #c9cdd3;
-  --action-disabled-text: #4b525c;
+  --action: var(--accent);
+  --action-hover: var(--accent-hover);
+  --action-press: var(--accent-press);
+  --action-text: var(--accent-text);
+  --action-disabled: #e6e6e6;
+  --action-disabled-text: #6b6b6b;
 
-  --ok: #1e6b3a;
-  --ok-tint: #e8f3ec;
-  --warn: #8a5200;
-  --warn-tint: #fff4db;
-  --block: #a11d21;
-  --block-tint: #fbecec;
-  --info: #245c9c;
-  --info-tint: #eaf1fa;
+  --ok: #0f7b0f;
+  --ok-tint: #dff6dd;
+  --warn: #9d5d00;
+  --warn-tint: #fff4ce;
+  --block: #c42b1c;
+  --block-tint: #fde7e9;
+  --info: #5c5c5c;
+  --info-tint: #f6f6f6;
 
-  --focus: #245c9c;
+  --focus: #000000;
   --focus-inner: #ffffff;
-  --brand-plate: transparent;
-  --scrim: rgb(22 24 29 / 52%);
-  --shadow-dialog: 0 18px 48px rgb(22 24 29 / 24%);
+  --scrim: rgb(0 0 0 / 30%);
+  --shadow-dialog: 0 18px 48px rgb(0 0 0 / 18%);
   --shadow-bar: 0 1px 0 var(--line);
 
   --font-ui:
@@ -67,18 +70,17 @@
   --space-12: 48px;
 
   --radius-control: 4px;
-  --radius-panel: 6px;
+  --radius-panel: 8px;
   --radius-dialog: 8px;
 
   --control-min: 44px;
-  --control-primary: 48px;
+  --control-primary: 44px;
   --row-min: 40px;
   --appbar-height: 60px;
   --brand-mark-size: 40px;
-  --content-max: 1280px;
+  --content-max: 1120px;
   --gutter: 32px;
   --settings-index: 184px;
-  --settings-content-max: 880px;
   --exclusion-list-max-height: 320px;
 
   --motion-fast: 120ms;
@@ -90,56 +92,59 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --ground: #111317;
-    --panel: #1b1e23;
-    --panel-sunk: #22262c;
-    --ink: #eceef1;
-    --ink-2: #aab1bb;
-    --line: #333840;
-    --line-strong: #707885;
-    --hover: #262a31;
-    --press: #2f343c;
+    --ground: #202020;
+    --panel: #2b2b2b;
+    --panel-sunk: #323232;
+    --ink: #ffffff;
+    --ink-2: #c8c8c8;
+    --line: #3d3d3d;
+    --line-strong: #9a9a9a;
+    --control-stroke: #454545;
+    --control-stroke-bottom: #3a3a3a;
+    --hover: rgb(255 255 255 / 6%);
+    --press: rgb(255 255 255 / 10%);
 
-    --accent: #ec7774;
-    --accent-hover: #f39a97;
-    --accent-tint: #3a1e20;
+    --accent: #60cdff;
+    --accent-hover: #5bbbe8;
+    --accent-press: #56a8cf;
+    --accent-text: #000000;
 
-    --action: #eceef1;
-    --action-hover: #ffffff;
-    --action-text: #16181d;
-    --action-disabled: #363b43;
-    --action-disabled-text: #aab1bb;
+    --action-disabled: #3a3a3a;
+    --action-disabled-text: #a0a0a0;
 
-    --ok: #74c793;
-    --ok-tint: #16291e;
-    --warn: #e6b155;
-    --warn-tint: #2e2411;
-    --block: #ec7774;
-    --block-tint: #3a1e20;
-    --info: #86b1e6;
-    --info-tint: #172537;
+    --ok: #6ccb5f;
+    --ok-tint: #393d1b;
+    --warn: #e8c547;
+    --warn-tint: #433519;
+    --block: #ff99a4;
+    --block-tint: #442726;
+    --info: #c8c8c8;
+    --info-tint: #323232;
 
-    --focus: #86b1e6;
-    --focus-inner: #111317;
-    --brand-plate: #ffffff;
-    --scrim: rgb(0 0 0 / 64%);
+    --focus: #ffffff;
+    --focus-inner: #000000;
+    --scrim: rgb(0 0 0 / 56%);
     --shadow-dialog: 0 18px 48px rgb(0 0 0 / 56%);
   }
 }
 
 @media (prefers-contrast: more) {
   :root {
-    --ink-2: #2f343b;
-    --line: #8a919b;
-    --line-strong: #4b525c;
+    --ink-2: #333333;
+    --line: #8a8a8a;
+    --line-strong: #4d4d4d;
+    --control-stroke: #6b6b6b;
+    --control-stroke-bottom: #4d4d4d;
   }
 }
 
 @media (prefers-contrast: more) and (prefers-color-scheme: dark) {
   :root {
-    --ink-2: #d3d8de;
-    --line: #707885;
-    --line-strong: #aab1bb;
+    --ink-2: #e0e0e0;
+    --line: #8a8a8a;
+    --line-strong: #c8c8c8;
+    --control-stroke: #9a9a9a;
+    --control-stroke-bottom: #c8c8c8;
   }
 }
 

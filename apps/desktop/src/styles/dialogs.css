@@ -149,7 +149,8 @@ dialog::backdrop {
   align-items: center;
   gap: var(--space-2);
   padding-inline-start: var(--space-3);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--control-stroke);
+  border-bottom-color: var(--line-strong);
   border-radius: var(--radius-control);
   background: var(--panel);
   transition: border-color var(--motion-fast) var(--ease-out);
@@ -174,7 +175,8 @@ dialog::backdrop {
 }
 
 .history-input-shell:focus-within {
-  border-color: var(--focus);
+  border-bottom-color: var(--accent);
+  box-shadow: inset 0 -1px 0 var(--accent);
 }
 
 .history-input-shell input:focus-visible {
@@ -193,7 +195,7 @@ dialog::backdrop {
 }
 
 .history-input-shell:hover:not(:focus-within, :has(input:disabled)) {
-  border-color: var(--ink-2);
+  background: var(--panel-sunk);
 }
 
 .history-option {
@@ -345,8 +347,6 @@ dialog::backdrop {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.5fr) auto;
   column-gap: var(--space-4);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-panel);
 }
 
 .mapping-candidate-list > li {
