@@ -309,7 +309,10 @@ export function createTrustedIpcHandler(
   localRendererUrl: string,
   developmentUrl: string | null,
 ) {
-  return <Argument>(channel: string, handler: (argument: Argument) => unknown): void => {
+  return <Argument>(
+    channel: string,
+    handler: (argument: Argument, event: Electron.IpcMainInvokeEvent) => unknown,
+  ): void => {
     registrar.handle(channel, (event, argument: Argument) => {
       const frameUrl = event.senderFrame?.url
       if (
@@ -318,7 +321,7 @@ export function createTrustedIpcHandler(
       ) {
         throw new Error("Rejected IPC request from an untrusted renderer")
       }
-      return handler(argument)
+      return handler(argument, event)
     })
   }
 }

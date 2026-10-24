@@ -172,7 +172,8 @@ export async function applyDecisions(
   const absorptionAdoptionIds: string[] = []
   const pendingAdoptions: LedgerAdoptionInput[] = []
 
-  for (const entry of selectedEntries) {
+  for (const [checkedCount, entry] of selectedEntries.entries()) {
+    request.reportLabelCheck?.(checkedCount, selectedEntries.length)
     const relativePath = entry.observation.relativePath
     entryMap.set(relativePath, entry)
     const correction = request.sources.appCorrections?.get(relativePath) ?? null
@@ -313,6 +314,7 @@ export async function applyDecisions(
     }
   }
 
+  request.reportLabelCheck?.(selectedEntries.length, selectedEntries.length)
   if (historyChoicesRequired.length > 0) {
     await overlay.cleanup()
     return { kind: "history_choice_required", items: historyChoicesRequired }

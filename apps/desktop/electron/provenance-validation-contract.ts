@@ -44,6 +44,7 @@ export type ProvenanceSources = {
 
 export type ProvenanceValidationRequest = {
   readonly ledger: ProvenanceLedger
+  readonly reportLabelCheck?: (completed: number, total: number) => void
   readonly roots: ProvenanceRoots
   readonly runId: string
   readonly selection?: ValidationSelection

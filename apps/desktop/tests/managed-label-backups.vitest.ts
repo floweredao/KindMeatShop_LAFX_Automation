@@ -138,6 +138,34 @@ test("handler restore backs up complete membership and restores only selected la
   }
 })
 
+test("managed validation reports each progress stage in order with label counts", async () => {
+  // Given
+  const fixture = await managedFixture()
+  fixture.allowImport()
+  const progress: unknown[] = []
+  try {
+    await fixture.handlers.saveProductLink({
+      label: { relativePath: domesticPath, partName: "한우등심", species: "beef" },
+      target: { category: "소고기", productName: "한우등심", origin: "국내산" },
+    })
+    // When
+    const result = await fixture.handlers.runValidation(fixture.individual(), (event) =>
+      progress.push(event),
+    )
+    // Then
+    expect(result.kind, JSON.stringify(result)).toBe("completed")
+    expect(progress).toEqual([
+      { completed: 0, stage: "preparing", total: 0 },
+      { completed: 0, stage: "checking", total: 1 },
+      { completed: 1, stage: "checking", total: 1 },
+      { completed: 0, stage: "saving", total: 1 },
+      { completed: 0, stage: "recording", total: 0 },
+    ])
+  } finally {
+    await fixture.cleanup()
+  }
+})
+
 test("persisted excluded labels are not overwritten by an unconfirmed individual request", async () => {
   // Given
   const fixture = await managedFixture()

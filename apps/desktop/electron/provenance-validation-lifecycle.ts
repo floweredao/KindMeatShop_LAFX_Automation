@@ -31,6 +31,7 @@ export type DesktopProvenanceInput = {
   readonly historyGateway: RoutedHistoryGateway
   readonly ledger: ProvenanceLedger
   readonly mappingBindings: readonly ProductMappingBinding[]
+  readonly reportLabelCheck?: (completed: number, total: number) => void
   readonly selection?: ValidationSelection
   readonly settings: DesktopSettings
   readonly stagingParentPath: string
@@ -154,6 +155,7 @@ export async function openProvenanceRun(
   const paths = workspacePublicationPaths({ ...input.settings, workspaceId })
   const prepared = await prepareProvenanceValidation({
     ledger: input.ledger,
+    ...(input.reportLabelCheck === undefined ? {} : { reportLabelCheck: input.reportLabelCheck }),
     roots: {
       currentRoot: input.currentRoot,
       originalRoot: input.settings.labelFolder,

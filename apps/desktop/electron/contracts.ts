@@ -446,6 +446,14 @@ export type DesktopValidationResult =
       readonly reason: string
     }
 
+export type DesktopValidationProgressStage = "preparing" | "checking" | "saving" | "recording"
+
+export type DesktopValidationProgress = {
+  readonly completed: number
+  readonly stage: DesktopValidationProgressStage
+  readonly total: number
+}
+
 export type KindMeatDesktopApi = {
   readonly acceptHistoryReviews?: (
     decisions: readonly DesktopHistoryReviewDecision[],
@@ -482,6 +490,9 @@ export type KindMeatDesktopApi = {
     label: DesktopProductMappingBinding["label"],
   ) => Promise<DesktopSnapshot>
   readonly removeProductLink?: (relativePath: string) => Promise<DesktopSnapshot>
+  readonly onValidationProgress?: (
+    listener: (progress: DesktopValidationProgress) => void,
+  ) => () => void
   readonly runValidation: (request: DesktopValidationRequest) => Promise<DesktopValidationResult>
   readonly saveExcludedLabels?: (relativePaths: readonly string[]) => Promise<DesktopSnapshot>
   readonly saveProductLink?: (link: DesktopProductLinkRequest) => Promise<DesktopSnapshot>

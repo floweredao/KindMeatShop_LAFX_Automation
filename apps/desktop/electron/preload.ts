@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron"
-import type { KindMeatDesktopApi } from "./contracts.ts"
+import type { DesktopValidationProgress, KindMeatDesktopApi } from "./contracts.ts"
 
 const desktopApi: KindMeatDesktopApi = {
   acceptHistoryReviews: (decisions) =>
@@ -34,6 +34,14 @@ const desktopApi: KindMeatDesktopApi = {
   removeLegacyMapping: (label) => ipcRenderer.invoke("kindmeat:remove-legacy-mapping", label),
   openSplitLabelFolders: (entryId) =>
     ipcRenderer.invoke("kindmeat:open-split-label-folders", entryId),
+  onValidationProgress: (listener) => {
+    const forward = (_event: Electron.IpcRendererEvent, progress: DesktopValidationProgress) =>
+      listener(progress)
+    ipcRenderer.on("kindmeat:validation-progress", forward)
+    return () => {
+      ipcRenderer.removeListener("kindmeat:validation-progress", forward)
+    }
+  },
   runValidation: (request) => ipcRenderer.invoke("kindmeat:run-validation", request),
   saveProductMapping: (binding) => ipcRenderer.invoke("kindmeat:save-product-mapping", binding),
   saveSettings: (settings) => ipcRenderer.invoke("kindmeat:save-settings", settings),

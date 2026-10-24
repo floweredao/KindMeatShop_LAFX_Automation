@@ -309,7 +309,11 @@ function registerHandlers() {
       }
     }),
   )
-  handle("kindmeat:run-validation", workflows.runValidation)
+  handle("kindmeat:run-validation", (request, event) =>
+    workflows.runValidation(request, (progress) => {
+      if (!event.sender.isDestroyed()) event.sender.send("kindmeat:validation-progress", progress)
+    }),
+  )
 }
 
 async function loadDevelopmentQaBridge(): Promise<void> {

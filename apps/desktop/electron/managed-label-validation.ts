@@ -10,6 +10,7 @@ import { verifySourceSnapshot } from "../../../src/source-integrity.ts"
 import type { HistoryCandidateChoice } from "../../../src/validation-plan.ts"
 import type {
   DesktopSettings,
+  DesktopValidationProgress,
   DesktopValidationRequest,
   DesktopValidationResult,
 } from "./contracts.ts"
@@ -34,6 +35,12 @@ import type { DesktopValidationDependencies } from "./validation-adapter.ts"
 /** A label staff marked read-only (no owner write bit; the Windows read-only attribute) is left alone. */
 async function isReadOnlyLabel(path: string): Promise<boolean> {
   return ((await lstat(path)).mode & 0o200) === 0
+}
+
+export function labelCheckReporter(
+  reportProgress: (progress: DesktopValidationProgress) => void,
+): (completed: number, total: number) => void {
+  return (completed, total) => reportProgress({ completed, stage: "checking", total })
 }
 
 export async function runManagedDesktopValidation(
@@ -71,8 +78,12 @@ export async function runManagedDesktopValidation(
         : new Map<string, HistoryCandidateChoice>(
             request.historyChoices.map(({ relativePath, ...choice }) => [relativePath, choice]),
           )
+    const reportProgress = dependencies.reportProgress
     const session = await prepareProvenanceValidation({
       ledger: provenance.ledger,
+      ...(reportProgress === undefined
+        ? {}
+        : { reportLabelCheck: labelCheckReporter(reportProgress) }),
       roots: {
         workspaceId: store.workspaceId,
         currentMembership: "authoritative",
@@ -166,6 +177,7 @@ export async function runManagedDesktopValidation(
       const verified = await verifySourceSnapshot(plan.sourceRootPath, plan.sourceSnapshot)
       if (!verified.ok || !(await session.verifyExternalSources()).ok)
         return { ok: false, error: { kind: "source_changed", source: "labels" } }
+      reportProgress?.({ completed: 0, stage: "saving", total: prepared.labels.length })
       const labels = await managedScan(store.activeRoot)
       const transaction = await prepareManagedBackup(store, {
         operationId: runId,

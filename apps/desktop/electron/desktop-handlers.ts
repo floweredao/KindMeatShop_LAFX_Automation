@@ -13,6 +13,7 @@ import type {
   DesktopSplitLabelFolderResult,
   DesktopTemplateCandidateList,
   DesktopTemplateRegistrationResult,
+  DesktopValidationProgress,
   DesktopValidationRequest,
   DesktopValidationResult,
   DesktopWorkspaceMigrationResult,
@@ -486,7 +487,10 @@ export function createDesktopHandlers(dependencies: DesktopHandlerDependencies) 
         await store().removeProductLink(resolved.workspaceId, relativePath)
         return snapshot()
       }),
-    runValidation: async (rawRequest: unknown): Promise<DesktopValidationResult> => {
+    runValidation: async (
+      rawRequest: unknown,
+      reportProgress?: (progress: DesktopValidationProgress) => void,
+    ): Promise<DesktopValidationResult> => {
       let request = parseDesktopValidationRequest(rawRequest)
       if (request === null) {
         return {
@@ -512,6 +516,7 @@ export function createDesktopHandlers(dependencies: DesktopHandlerDependencies) 
       }
       dependencies.gate.running = true
       try {
+        reportProgress?.({ completed: 0, stage: "preparing", total: 0 })
         const current = await settings()
         if (request.mode === "bulk" && request.historyCorrection !== undefined) {
           if (resolve(request.listedLabelFolder) !== resolve(current.labelFolder)) {
@@ -590,6 +595,7 @@ export function createDesktopHandlers(dependencies: DesktopHandlerDependencies) 
               }),
           excludedRelativePaths: publicationExclusions,
           mappingBindings: explicitBindings(state, resolved.workspaceId),
+          ...(reportProgress === undefined ? {} : { reportProgress }),
           provenance: {
             currentRoot: null,
             ledger,
@@ -617,6 +623,7 @@ export function createDesktopHandlers(dependencies: DesktopHandlerDependencies) 
           if (archivedOutputs.length > 0) {
             await appState.relocateCompletionOutputs(archivedOutputs)
           }
+          reportProgress?.({ completed: 0, stage: "recording", total: 0 })
           const completionEntryId = randomUUID()
           const { kind: _kind, ...storedResult } = recorded
           await appState.appendCompletion({

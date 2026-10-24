@@ -17,10 +17,11 @@ import {
 import type {
   DesktopNotice,
   DesktopSettings,
+  DesktopValidationProgress,
   DesktopValidationRequest,
   DesktopValidationResult,
 } from "./contracts.ts"
-import { runManagedDesktopValidation } from "./managed-label-validation.ts"
+import { labelCheckReporter, runManagedDesktopValidation } from "./managed-label-validation.ts"
 import type { ProvenanceLedger } from "./provenance-ledger.ts"
 import { provenancePublicationContext } from "./provenance-publication-workspace.ts"
 import type { ProvenanceReadySession } from "./provenance-validation-contract.ts"
@@ -44,6 +45,7 @@ export type DesktopValidationDependencies = {
     readonly stagingParentPath: string
   }
   readonly provenanceSession?: ProvenanceReadySession
+  readonly reportProgress?: (progress: DesktopValidationProgress) => void
   readonly sessionId: string
 } & (
   | { readonly historyGateway: RoutedHistoryGateway; readonly meatWatch?: never }
@@ -160,6 +162,9 @@ export async function runDesktopValidation(
         historyGateway: gateway,
         ledger: dependencies.provenance.ledger,
         mappingBindings: dependencies.mappingBindings ?? [],
+        ...(dependencies.reportProgress === undefined
+          ? {}
+          : { reportLabelCheck: labelCheckReporter(dependencies.reportProgress) }),
         selection:
           request.mode === "bulk"
             ? {
