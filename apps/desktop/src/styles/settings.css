@@ -113,6 +113,10 @@
   border-top: 1px solid var(--line);
 }
 
+.settings-panel > .settings-group-label + * {
+  border-top: 0;
+}
+
 .settings-row,
 .file-setting-field {
   display: grid;
@@ -180,11 +184,11 @@
   align-items: center;
   gap: var(--space-2);
   margin: 0;
-  padding: var(--space-3) var(--space-5) 0;
-  color: var(--ink-2);
-  font-size: var(--text-label);
+  padding: var(--space-4) var(--space-5) 0;
+  color: var(--ink);
+  font-size: var(--text-body);
   font-weight: var(--weight-medium);
-  line-height: var(--leading-label);
+  line-height: var(--leading-body);
   letter-spacing: 0;
 }
 
@@ -202,9 +206,14 @@
   font-weight: var(--weight-medium);
 }
 
+.settings-group-label + .settings-message {
+  padding-block-start: var(--space-1);
+}
+
 .settings-group-label > svg {
-  width: var(--leading-label);
-  height: var(--leading-label);
+  flex: none;
+  width: var(--space-5);
+  height: var(--space-5);
   color: var(--warn);
 }
 

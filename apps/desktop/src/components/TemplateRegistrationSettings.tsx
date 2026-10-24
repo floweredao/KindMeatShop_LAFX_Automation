@@ -191,7 +191,9 @@ export function TemplateRegistrationSettings({
         <InlineAlert tone={feedback.tone}>{feedback.message}</InlineAlert>
       )}
       {listing?.kind === "unavailable" ? (
-        <p className="settings-message">{listing.message}</p>
+        <div className="settings-panel">
+          <p className="settings-message">{listing.message}</p>
+        </div>
       ) : (
         <div className="settings-panel">
           {listing === null ? (
