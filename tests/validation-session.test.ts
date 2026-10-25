@@ -136,9 +136,9 @@ test("replacement_notice_uses_exact_days_and_writes_the_seven_day_early_expiry",
     if (result.ok && result.output?.currentPath !== null && result.output !== null) {
       expect(result.replacementList).toEqual([
         expect.objectContaining({
-          daysRemaining: 61,
+          daysRemaining: 54,
           historyNumber: "803003009023",
-          message: "갈비살(803003009023), 최대 소비기한 61일 남음",
+          message: "갈비살(803003009023), 최대 소비기한 54일 남음",
           severity: "warning",
         }),
       ])
@@ -185,8 +185,8 @@ test("expired_history_is_red_and_the_label_is_excluded_from_output", async () =>
       ])
       expect(result.replacementList).toEqual([
         expect.objectContaining({
-          daysRemaining: -8,
-          message: "갈비살(803003009023), 최대 소비기한 8일 지남",
+          daysRemaining: -15,
+          message: "갈비살(803003009023), 최대 소비기한 15일 지남",
           severity: "expired",
         }),
       ])
@@ -234,7 +234,7 @@ test("unmatched_beef_label_rejects_unregistered_embedded_history_instead_of_usin
   }
 })
 
-test("maximum_expiry_today_is_a_zero_day_warning_not_a_past_due_alert", async () => {
+test("maximum_expiry_inside_the_safety_margin_is_past_due", async () => {
   const fixture = await createSessionFixture(
     [["수입 소고기", "갈비살", "미국산", "803003009023"]],
     ["갈비살500g.lafx"],
@@ -257,9 +257,9 @@ test("maximum_expiry_today_is_a_zero_day_warning_not_a_past_due_alert", async ()
       expect(result.output).toBeNull()
       expect(result.replacementList).toEqual([
         expect.objectContaining({
-          daysRemaining: 0,
-          message: "갈비살(803003009023), 최대 소비기한 0일 남음",
-          severity: "warning",
+          daysRemaining: -7,
+          message: "갈비살(803003009023), 최대 소비기한 7일 지남",
+          severity: "expired",
         }),
       ])
     }

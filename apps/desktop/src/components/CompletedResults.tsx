@@ -126,10 +126,16 @@ export function CompletedResults({ result, detailsOnly = false, onClose }: Compl
                       <span>
                         최대 소비기한{" "}
                         <span className="result-highlight-days">
-                          <span className="result-highlight-number">
-                            {Math.abs(notice.daysRemaining)}
-                          </span>
-                          {notice.daysRemaining < 0 ? "일 지남" : "일 남음"}
+                          {notice.daysRemaining === 0 ? (
+                            "오늘 끝남"
+                          ) : (
+                            <>
+                              <span className="result-highlight-number">
+                                {Math.abs(notice.daysRemaining)}
+                              </span>
+                              {notice.daysRemaining < 0 ? "일 지남" : "일 남음"}
+                            </>
+                          )}
                         </span>
                       </span>
                     </li>
