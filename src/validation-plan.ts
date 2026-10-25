@@ -147,7 +147,7 @@ function noticeMessage(partName: string, historyNumber: string, daysRemaining: n
     return `${partName}(${historyNumber}), 최대 소비기한 ${Math.abs(daysRemaining)}일 지남`
   }
   if (daysRemaining === 0) {
-    return `${partName}(${historyNumber}), 최대 소비기한 0일 남음`
+    return `${partName}(${historyNumber}), 최대 소비기한 오늘 끝남`
   }
   return `${partName}(${historyNumber}), 최대 소비기한 ${daysRemaining}일 남음`
 }

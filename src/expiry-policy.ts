@@ -83,7 +83,8 @@ export function classifyExpiry(window: ExpiryWindow): ExpiryDecision {
     Temporal.PlainDate.compare(practicalCandidate, maximumSafeExpiry) <= 0
       ? practicalCandidate
       : maximumSafeExpiry
-  const daysRemaining = window.manufacturingDate.until(maximumExpiry, {
+  // Days are counted to the last date a label may carry, so a positive count is still writable.
+  const daysRemaining = window.manufacturingDate.until(maximumSafeExpiry, {
     largestUnit: "day",
   }).days
   const replacementDeadline = window.manufacturingDate.add(
@@ -91,7 +92,7 @@ export function classifyExpiry(window: ExpiryWindow): ExpiryDecision {
     { overflow: "constrain" },
   )
   const replacementStatus =
-    daysRemaining < 0
+    daysRemaining <= 0
       ? EXPIRY_REPLACEMENT_STATUS.expired
       : Temporal.PlainDate.compare(maximumExpiry, replacementDeadline) <= 0
         ? EXPIRY_REPLACEMENT_STATUS.soon

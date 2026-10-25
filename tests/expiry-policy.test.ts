@@ -81,7 +81,7 @@ describe("classifyExpiry", () => {
 
     expect(decision.status).toBe(EXPIRY_STATUS.warning)
     expect(decision.replacementStatus).toBe(EXPIRY_REPLACEMENT_STATUS.soon)
-    expect(decision.daysRemaining).toBe(91)
+    expect(decision.daysRemaining).toBe(84)
     expect(decision.practicalExpiry.toString()).toBe("2026-11-24")
     expect(decision.writable).toBe(true)
   })
@@ -91,7 +91,7 @@ describe("classifyExpiry", () => {
 
     expect(decision.status).toBe(EXPIRY_STATUS.normal)
     expect(decision.replacementStatus).toBe(EXPIRY_REPLACEMENT_STATUS.none)
-    expect(decision.daysRemaining).toBe(92)
+    expect(decision.daysRemaining).toBe(85)
     expect(decision.practicalExpiry.toString()).toBe("2026-11-25")
   })
 
@@ -116,15 +116,15 @@ describe("classifyExpiry", () => {
 
     expect(decision.status).toBe(EXPIRY_STATUS.forbidden)
     expect(decision.replacementStatus).toBe(EXPIRY_REPLACEMENT_STATUS.expired)
-    expect(decision.daysRemaining).toBe(-8)
+    expect(decision.daysRemaining).toBe(-15)
     expect(decision.writable).toBe(false)
   })
 
-  test("marks_today_as_due_soon_without_the_past_due_red_state", () => {
+  test("marks_a_maximum_inside_the_safety_margin_as_expired", () => {
     const decision = decisionFor("2026-09-01", "2026-09-01")
 
-    expect(decision.replacementStatus).toBe(EXPIRY_REPLACEMENT_STATUS.soon)
-    expect(decision.daysRemaining).toBe(0)
+    expect(decision.replacementStatus).toBe(EXPIRY_REPLACEMENT_STATUS.expired)
+    expect(decision.daysRemaining).toBe(-7)
     expect(decision.writable).toBe(false)
   })
 
@@ -132,7 +132,8 @@ describe("classifyExpiry", () => {
     const decision = decisionFor("2026-09-01", "2026-09-08")
 
     expect(decision.status).toBe(EXPIRY_STATUS.forbidden)
-    expect(decision.replacementStatus).toBe(EXPIRY_REPLACEMENT_STATUS.soon)
+    expect(decision.replacementStatus).toBe(EXPIRY_REPLACEMENT_STATUS.expired)
+    expect(decision.daysRemaining).toBe(0)
     expect(decision.practicalExpiry.toString()).toBe("2026-09-01")
     expect(decision.writable).toBe(false)
   })
