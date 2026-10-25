@@ -65,6 +65,10 @@ export function parseMtraceOpenApiLotMembers(
   if (!status.ok) return status
 
   const items = elementBlocks(source, "item")
+  // Mtrace answers an unregistered lot with resultCode 00 and an explicitly empty item list.
+  if (items.length === 0 && /<items\s*\/>|<items>\s*<\/items>/u.test(source)) {
+    return { ok: false, error: { kind: "unknown_record" } }
+  }
   if (items.length === 0 || items.length > MAXIMUM_API_ITEMS) {
     return { ok: false, error: { kind: "malformed_response" } }
   }
