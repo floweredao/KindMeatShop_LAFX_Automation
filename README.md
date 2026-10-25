@@ -1,208 +1,287 @@
 # KindMeatShop LAFX Automation
 
-친절정육점의 BIXOLON Label Artist-II 라벨(`.lafx`)과 이력번호 관리대장(`.xlsx`)을
-대조하고, 자동 백업 후 **같은 폴더의 라벨 파일을 수정**하는 Windows용 데스크톱 프로그램입니다.
+English | [한국어](README-ko.md)
 
-> 지정한 라벨 폴더의 파일을 덮어씁니다. 처음 도입할 때는 매장 자료의 복사본으로 먼저 시험하세요.
+A Windows desktop app for Kind Meat Shop (친절정육점) that reconciles BIXOLON Label Artist-II
+labels (`.lafx`) with the livestock history-number ledger (`.xlsx`) and, after an automatic
+backup, **updates the label files in the same folder**.
+It checks every history number against the official MeatWatch and Mtrace APIs and changes only
+the history number, processing date and expiry date, so staff no longer open and fix labels one
+by one, and no unverified value reaches a label.
 
-## 주요 기능
+> The app overwrites the files in the selected label folder. When you first adopt it, try it on a
+> copy of the store data.
 
-- XLSX에서 `품목`, `상품명`, `원산지`, `이력번호` 의미 머리글을 찾아 행·열 위치가 달라도 관리대장을 읽습니다.
-- 파일명의 가공방식과 무게 표기를 제외한 부위명으로 라벨과 XLSX를 대조합니다.
-- `전체 라벨 수정`과 라벨 하나만 고르는 `개별 라벨 수정`을 지원합니다.
-- 전체 수정에서는 원본 라벨 폴더의 파일 목록에서 이번 작업에 포함하지 않을 예외 파일을
-  선택할 수 있습니다.
-- 모든 라벨은 현재 XLSX에서 상품을 먼저 찾습니다. 같은 라벨·상품의 XLSX 번호, 현재
-  라벨 번호, DB에 마지막으로 채택한 번호와 앱 정정 입력을 공식 API로 조회합니다.
-  도축 시작일이 다른 모든 후보의 도축 종료일보다 뒤인 번호만 자동 채택합니다.
-  상품 후보가 여러 품목·원산지로 갈리면 사용자가 먼저 정확한 상품을 선택합니다.
-- XLSX에 상품이 없으면 엑셀 연결을 강제하지 않고 기존 라벨과 저장된 이력 후보를 검증합니다.
-  이름이 다른 동일 상품을 연결하려면 설정의 `엑셀 상품 연결`을 사용합니다.
-- 라벨은 같은 폴더와 파일명을 유지합니다. 선택하지 않았거나 제외한 파일은 그대로 두고,
-  수정에 실패한 파일을 이번 작업의 검증 완료로 표시하지 않습니다.
-- 라벨과 관련 이력·상품 연결·제외 설정을 앱 전용 데이터 영역에 자동 백업합니다.
-  설정에서 전체 또는 라벨 하나를 선택해 복원하며, 복원 전의 현재 상태도 먼저 백업합니다.
-- 채택한 번호와 도축 기간은 실제 출력이 성공한 파일별로 DB에 저장합니다. 옛 XLSX나
-  원본 번호를 다시 읽거나 다른 라벨만 개별 수정해도 더 오래된 번호로 자동 복귀하지
-  않습니다. 앱을 재시작해도 저장된 기준으로 비교합니다.
-- 최신 후보를 하나로 정할 수 없는 도축일 동률·도축 기간 겹침은 자동 선택하지 않고
-  작업을 중단합니다. 이 규칙은 오래된 물량부터 사용하며 XLSX·현재 라벨에 현재 사용할
-  후보만 넣는 매장 운영을 전제로 합니다.
-- 수입 번호는 MeatWatch, 국내·묶음번호는 Mtrace 공식 OpenAPI에서만 검증하며 한 조회의 실패를
-  다른 API로 재시도하지 않습니다.
-- Mtrace 국내 이력 조회는 공공데이터포털의 `축산물품질평가원_축산물통합이력정보`
-  OpenAPI 활용 신청 후 받은 일반 인증키를 사용합니다. 개체는 도축 정보, 묶음번호는 구성
-  이력번호를 모두 다시 조회합니다. 최신 후보 비교에는 가장 이른 날부터 가장 늦은
-  날까지의 기간을, 소비기한 계산에는 계속 가장 이른 도축일을 사용합니다.
-- 모든 수정본의 가공일은 실행일이며, 소비기한은 라벨 본문에 명시된 기간으로 계산합니다.
-  - 일 단위는 실행일을 첫날로 계산하고, 개월 단위는 달력 기준으로 더함
-  - 라벨에 명시된 기한과 `도축일 + 2년 - 7일` 중 이른 날짜를 사용
-  - 실행일이 도축일보다 빠르면 해당 파일을 수정하지 않음
-- 안전하게 위치를 하나로 확정한 `이력번호`, `가공 년·월·일`, `소비기한`만 바꿉니다.
-- 날짜는 `YYYY.MM.DD` 형식으로 기록합니다.
-- `바꿔야 할 이력번호`와 실제 수정 완료·수정 제외 파일을 화면 맨 아래까지 표시합니다.
+## Screens
 
-## 판정 기준
+These are the 0.13.1 screens; the app follows the Windows light or dark mode. The app UI is in
+Korean. The screenshots use sample labels and sample history numbers, not real store data.
 
-판정은 아래 순서로 적용됩니다.
+When a run finishes, the result, the history numbers to replace, and the processing counts appear
+at the top of the screen. Settings are reached from the list on the left (file locations, app
+startup, history lookup, XLSX product links, new label/design registration, automatic backup,
+excluded files).
 
-| 상태 | 조건 | 화면 표시와 라벨 처리 |
+### Light mode
+
+![Full label edit screen after a run, light mode](docs/images/readme/label-edit-light.png)
+
+![Settings screen, light mode](docs/images/readme/settings-light.png)
+
+### Dark mode
+
+![Full label edit screen after a run, dark mode](docs/images/readme/label-edit-dark.png)
+
+![Settings screen, dark mode](docs/images/readme/settings-dark.png)
+
+## Main features
+
+- Finds the `품목` (item), `상품명` (product name), `원산지` (origin) and `이력번호` (history
+  number) headers by meaning, so the ledger is read even when rows and columns move.
+- Matches labels to the XLSX by cut name, ignoring the processing method and weight in the file
+  name.
+- Supports `전체 라벨 수정` (full label edit) and `개별 라벨 수정` (single label edit).
+- For a full edit, you can pick files from the label folder to leave out of this run.
+- Every label looks up its product in the current XLSX first. The XLSX number for the same
+  label and product, the number on the label, the number last adopted in the DB, and any
+  in-app correction are all checked against the official APIs. A number is adopted automatically
+  only when its slaughter start date is later than the slaughter end date of every other
+  candidate. When product candidates split across items or origins, the user picks the exact
+  product first.
+- When the XLSX has no row for a product, the app does not force an XLSX link; it verifies the
+  existing label and the stored history candidates instead. To link the same product under a
+  different name, use `엑셀 상품 연결` (XLSX product links) in settings.
+- Labels keep their folder and file name. Files that were not selected or were excluded stay
+  as they are, and a file that failed to update is never reported as verified in this run.
+- Labels and their history, product links and exclusion settings are backed up automatically
+  into the app's own data area. In settings you can restore everything or a single label, and
+  the current state is backed up before a restore.
+- The adopted number and slaughter period are stored in the DB per file, only after the output
+  actually succeeded. Re-reading an old XLSX or an original number, or editing a different label
+  on its own, never moves a label back to an older number. Comparisons use the stored baseline
+  after a restart too.
+- When the latest candidate cannot be decided — equal slaughter dates or overlapping slaughter
+  periods — the app does not choose and stops the run. This rule assumes the store uses the
+  oldest stock first and keeps only the candidates in current use in the XLSX and labels.
+- Imported numbers are verified only through MeatWatch, domestic and lot numbers only through
+  the official Mtrace OpenAPI, and a failed lookup is never retried against the other API.
+- Domestic Mtrace lookups use the general authentication key issued after applying for the
+  `축산물품질평가원_축산물통합이력정보` OpenAPI on data.go.kr (공공데이터포털). An individual
+  animal is looked up for slaughter data; a lot number is expanded and every member history
+  number is looked up again. The latest-candidate comparison uses the period from the earliest
+  to the latest date, and the expiry calculation keeps using the earliest slaughter date.
+- Every updated label gets the run date as its processing date, and the expiry date is computed
+  from the shelf life printed in the label.
+  - Day-based shelf life counts the run date as day one; month-based shelf life adds calendar
+    months
+  - The earlier of the printed shelf life and `slaughter date + 2 years - 7 days` is used
+  - If the run date is earlier than the slaughter date, that file is not updated
+- Only `이력번호` (history number), `가공 년·월·일` (processing date) and `소비기한` (expiry),
+  each located unambiguously, are changed.
+- Dates are written as `YYYY.MM.DD`.
+- While running, a progress bar shows the current stage and how many labels remain. When it
+  finishes, the result, the history numbers to replace, and the labels that could not be
+  updated with their reasons appear at the top; per-file details are under `상세 보기`
+  (details).
+- Labels added after the first registration, or labels whose text or layout changed, are
+  updated only after they are registered as a baseline in `새 라벨·디자인 변경 등록` (new
+  label/design registration) in settings.
+- Follows the Windows light and dark modes and the high-contrast (increase contrast) setting.
+
+## Decision rules
+
+The rules are applied in this order.
+
+| State | Condition | Screen and label handling |
 | --- | --- | --- |
-| 기한 지남 | 최대소비기한이 실행일보다 과거 | 빨간 경고 아이콘과 `N일 지남`; 안전한 미래 소비기한을 만들 수 없으면 해당 파일 제외 |
-| 교체 예정 | 최대소비기한이 실행일부터 3개월 이내이며 아직 지나지 않음 | 경고 아이콘과 `N일 남음`; 당일은 `0일 남음` |
-| 정상 | 최대소비기한이 실행일로부터 3개월보다 뒤 | 교체 알림 없이 백업 후 라벨 수정 |
+| Past due | The maximum expiry is before the run date | Red warning icon and `N일 지남` (N days past); the file is excluded when no safe future expiry can be produced |
+| Replace soon | The maximum expiry is within 3 months of the run date and has not passed | Warning icon and `N일 남음` (N days left); `0일 남음` on the day itself |
+| Normal | The maximum expiry is more than 3 months after the run date | Backed up and updated with no replacement notice |
 
-최대소비기한은 도축 시작일로부터 2년 뒤입니다. 최대소비기한이 3개월 이내면 교체
-경고를 표시합니다. XLSX에 대응 품목이 없거나 선택한 행의 이력번호가 비어 있어도 라벨과
-DB의 후보를 API로 검증해 비교한 뒤 이력번호와 날짜를 함께 기록합니다. 특정 번호가 미등록이면
-그 파일만 제외하고, 필요한 API 자체를 확인할 수 없으면 전체 작업을 중단합니다.
+The maximum expiry is 2 years after the slaughter start date. A replacement warning is shown when
+it is within 3 months. Even when the XLSX has no matching item or the selected row has no history
+number, the label's and the DB's candidates are verified through the API and compared, and the
+history number and dates are written together. When a particular number is not registered only
+that file is excluded; when a required API cannot be reached at all, the whole run stops.
 
-다음 경우에는 잘못된 출력을 만들지 않도록 전체 작업을 중단합니다.
+The whole run stops, so that no wrong output is produced, when:
 
-- 상품 또는 최신 이력 후보를 하나로 확정하지 못했고 필요한 선택이 완료되지 않음
-- 검증 중 XLSX 또는 원본 라벨이 변경됨
-- 작업 폴더와 내부 기준본·백업 위치가 겹치거나 안전하지 않은 링크·정션이 있음
-- 이전 파일 교체·복구를 완료하지 못했거나, 파일이 기록된 변경 전후 어느 상태와도 맞지 않음
-- 작업에 필요한 MeatWatch 또는 Mtrace 연결·조회 결과를 신뢰할 수 없음
-- 서로 다른 이력번호 중 도축일·도축 기간으로 최신 후보를 하나로 확정할 수 없음
+- the product or the latest history candidate could not be decided and the required choice was
+  not made
+- the XLSX or an original label changed during verification
+- the working folder overlaps the internal baseline or backup location, or an unsafe link or
+  junction is present
+- a previous file replacement or recovery did not finish, or a file matches neither the recorded
+  before nor after state
+- the MeatWatch or Mtrace connection or lookup result needed for the run cannot be trusted
+- the latest candidate among different history numbers cannot be decided by slaughter date or
+  period
 
-## 안전 설계
+## Safety design
 
-- 최초 기준 라벨은 앱 내부에 따로 보존하고, 직원이 사용하는 폴더의 라벨만 덮어씁니다.
-- 실제 매장 `sources/`는 개발·검증 과정에서 수정하지 않으며 시험은 복사본에서만 수행합니다.
-- 교체 직전에 라벨과 XLSX의 크기·SHA-256을 다시 확인합니다.
-- 허용된 세 텍스트 영역 외의 라벨 바이트를 보존합니다.
-- 변경 전 백업과 교체할 파일을 검증한 뒤 파일별로 교체합니다. 파일을 먼저 지우거나
-  내용을 비운 뒤 다시 쓰지 않습니다.
-- 파일 교체와 DB 확정 사이의 중단을 기록하고, 재시작 후 알려진 변경 전후 상태만 복구합니다.
-  외부에서 다시 바뀐 파일이나 손상된 복구 자료는 임의 덮어쓰거나 삭제하지 않습니다.
-- 백업은 최근 완료된 30회를 보관하며, 해결되지 않은 중단 기록은 자동 정리하지 않습니다.
-  라벨 하나를 복원할 때는 다른 라벨의 파일과 기록을 되돌리지 않습니다.
-- 백업과 내부 기준본은 작업 폴더·실행파일 설치 위치와 분리합니다.
-- 손상되거나 과도하게 압축된 XLSX가 메모리를 고갈시키지 않도록 입력 크기와 압축 해제 한도를 적용합니다.
-- 라벨 폴더의 깊이·항목 수·파일 수·파일별 크기·전체 크기와 준비된 출력의 전체 크기를
-  제한하고, 파일 handle이 읽는 동안 원본 정체성이 바뀌면 중단합니다.
-- 설정 경로는 Electron main process의 파일 선택 창으로 고른 값만 새로 저장할 수 있으며,
-  packaged renderer는 외부 HTTP·WebSocket 연결을 할 수 없습니다.
-- 실매장 XLSX, LAFX, MeatWatch 시스템 ID, 공공데이터포털 일반 인증키, EXE와 배포 ZIP은 Git에
-  포함하지 않습니다.
+- The first baseline labels are kept separately inside the app; only the labels in the folder
+  staff use are overwritten.
+- The real store `sources/` are never modified during development or verification; tests run on
+  copies only.
+- Size and SHA-256 of the labels and the XLSX are checked again right before replacement.
+- Label bytes outside the three allowed text areas are preserved.
+- Files are replaced one by one after the pre-change backup and the replacement file are
+  verified. A file is never deleted or emptied first and then rewritten.
+- An interruption between file replacement and DB confirmation is recorded, and after a restart
+  only the known before or after states are restored. Files changed again from outside or damaged
+  recovery data are never overwritten or deleted at will.
+- Backups keep the 30 most recent completed runs, and unresolved interruption records are never
+  cleaned up automatically. Restoring one label does not roll back other labels' files or
+  records.
+- Backups and internal baselines are kept apart from the working folder and the install
+  location.
+- Input size and decompression limits keep a damaged or over-compressed XLSX from exhausting
+  memory.
+- The depth, entry count, file count, per-file size and total size of the label folder, and the
+  total size of prepared output, are limited, and the run stops if an original's identity changes
+  while its file handle is read.
+- Setting paths can only be saved from values chosen in the Electron main-process file dialog,
+  and the packaged renderer cannot open external HTTP or WebSocket connections.
+- Real store XLSX and LAFX files, MeatWatch system IDs, data.go.kr general authentication keys,
+  EXEs and release ZIPs are never added to Git.
 
-`.lafx`는 공개 쓰기 사양이 없는 공급사 바이너리 형식입니다. 이 프로젝트는 검증된 텍스트 위치만 제한적으로 수정하며 Label Artist-II 전체 기능을 대체하지 않습니다.
+`.lafx` is a vendor binary format with no public write specification. This project edits only
+verified text positions and does not replace Label Artist-II as a whole.
 
-## 직원용 실행 방법
+## How staff run it
 
-### 무설치 버전
+### Portable version
 
-1. 전달받은 무설치 ZIP을 새 폴더에 압축 해제합니다.
-2. 폴더 안의 `친절정육점 라벨 관리 프로그램.exe`를 실행합니다.
-3. 설정에서 매장에서 사용할 라벨 폴더 하나를 선택합니다. 출력·아카이브 폴더는 따로 선택하지 않습니다.
-4. 관리대장이 있으면 이력번호 XLSX를 선택하고, 수입 번호용 MeatWatch 시스템 ID와 국내·묶음번호용
-   Mtrace OpenAPI 인증키를 설정합니다. 국내 이력용 인증키는 공공데이터포털에서
-   `축산물품질평가원_축산물통합이력정보` OpenAPI 활용 신청 후 받은 일반 인증키입니다.
-   Mtrace 사이트의 `오픈서비스 인증키 받기` 화면에서 발급한 API-KEY는 사용할 수 없습니다.
-5. 설정의 `예외 파일 선택`에서 이번 작업에서 제외할 라벨을 고른 뒤 `전체 라벨 수정`으로
-   이동해 `라벨 검증 및 수정`을 누릅니다. 실행 중에는 목록과 수정 범위를 바꿀 수 없습니다.
-6. `바꿔야 할 이력번호`, 수정 완료, 수정 제외 목록을 확인한 뒤 같은 라벨 폴더의 파일을
-   Label Artist-II에서 다시 열어 확인합니다. 수정 제외 파일은 이전 내용이 남아 있으므로
-   이번 작업에서 검증된 라벨로 취급하지 않습니다.
-7. 되돌리려면 설정의 `자동 백업`에서 시점과 전체·개별 복원 범위를 선택합니다.
-   복원된 파일은 현재 XLSX와 API로 다시 검증한 뒤 사용합니다.
+1. Download `KindMeatShop-LAFX-Automation-v<version>-Windows-x64-Portable.zip` from the GitHub
+   release and extract it into a new folder.
+2. Run `친절정육점 라벨 관리 프로그램.exe` in that folder.
+3. In settings, choose the one label folder the store uses. There is no separate output or
+   archive folder to choose.
+4. If you keep a ledger, choose the history-number XLSX, then set the MeatWatch system ID for
+   imported numbers and the Mtrace OpenAPI key for domestic and lot numbers. The domestic key is
+   the general authentication key issued after applying for the
+   `축산물품질평가원_축산물통합이력정보` OpenAPI on data.go.kr. The API-KEY issued on the Mtrace
+   site's `오픈서비스 인증키 받기` screen does not work.
+5. Under `예외 파일 선택` (choose excluded files) in settings, pick the labels to leave out of
+   this run, then go to `전체 라벨 수정` and press `라벨 검증 및 수정` (verify and update
+   labels). The list and the edit scope cannot change while a run is in progress.
+6. Check the result at the top of the screen and `이번 작업 요약` (this run's summary: history
+   numbers to replace, labels that could not be updated), then reopen the files in the same
+   label folder in Label Artist-II to confirm. Files that could not be updated still hold their
+   previous content and are not treated as verified in this run.
+7. To roll back, choose a point in time and a full or single-label restore under `자동 백업`
+   (automatic backup) in settings. Verify restored files against the current XLSX and the APIs
+   before using them.
 
-Label Artist-II에서 편집 중인 라벨은 수정 작업 전에 닫고, 작업 완료 후 다시 여세요.
-이미 열린 편집창의 옛 내용을 나중에 저장하면 검증된 새 파일을 다시 덮어쓸 수 있습니다.
-프로그램 내부 백업은 같은 PC의 실수 복구용이며, 디스크 고장에 대한 별도 장치 백업을 대신하지 않습니다.
+Close any label being edited in Label Artist-II before a run, and reopen it afterwards. Saving
+the old content of an editor window that was already open can overwrite the newly verified file.
+The app's internal backup is for recovering from mistakes on the same PC; it does not replace a
+separate device backup against disk failure.
 
-### 설치형 버전
+### Installer version
 
-1. 설치형 ZIP을 압축 해제합니다.
-2. 파일명에 `Setup`이 포함된 EXE를 실행해 설치합니다.
-3. 바탕화면 또는 시작 메뉴의 프로그램을 실행한 뒤 위와 같은 순서로 검증합니다.
+1. Download `KindMeatShop-LAFX-Automation-v<version>-Windows-x64-Installer.zip` from the GitHub
+   release and extract it.
+2. Run the EXE whose name contains `Setup` to install.
+3. Start the app from the desktop or the Start menu and follow the same steps as above.
 
-라벨 확인과 인쇄에는 Windows용 BIXOLON Label Artist-II가 필요합니다. Windows가 출처를 확인할 수 없다고 경고하면 임의로 우회하지 말고 전달받은 파일명과 해시를 먼저 확인하세요.
+### Updating to a new version
 
-## 개발 환경
+The app has no automatic update. For the installer version, run the Setup EXE from the new
+Installer ZIP again; for the portable version, replace the folder with the extracted new
+Portable ZIP. Settings and history records stay in the app data and carry over.
 
-- Bun 1.3 이상
-- Windows x64 배포 대상
-- 승인된 MeatWatch 오픈서비스 시스템 ID
-- 공공데이터포털에서 발급받은 축산물통합이력정보 OpenAPI 일반 인증키
-- Windows 설치 파일 생성 시 Electron Builder가 사용할 수 있는 빌드 환경
+Viewing and printing labels requires BIXOLON Label Artist-II for Windows. If Windows warns that
+it cannot verify the publisher, do not bypass it blindly; first check the file name and the hash
+in the release's `SHA256SUMS.txt`.
 
-의존성을 설치합니다.
+## Development environment
+
+- Bun 1.3 or later
+- Windows x64 as the distribution target
+- An approved MeatWatch open-service system ID
+- A general authentication key for the livestock history OpenAPI issued by data.go.kr
+- A build environment Electron Builder can use when producing the Windows installer
+
+Install dependencies.
 
 ```bash
 bun install --frozen-lockfile
 ```
 
-개발용 Electron 앱을 실행합니다.
+Run the Electron app for development.
 
 ```bash
 bun run dev:desktop
 ```
 
-프로덕션 빌드로 로컬 실행합니다.
+Run a production build locally.
 
 ```bash
 bun run desktop
 ```
 
-검사와 테스트를 한 번에 실행합니다.
+Run all checks and tests at once.
 
 ```bash
 bun run check
 ```
 
-잠금 파일에 알려진 의존성 취약점이 없는지 확인합니다.
+Check the lockfile for known dependency vulnerabilities.
 
 ```bash
 bun run audit
 ```
 
-Windows x64 NSIS 설치 파일을 생성합니다.
+Build the Windows x64 NSIS installer.
 
 ```bash
 bun run package:windows
 ```
 
-생성물은 `release/`에 만들어지며 Git에서 제외됩니다.
-GitHub 릴리스는 자동 워크플로가 아니라 수동으로 게시합니다. `main`의 Windows safety
-workflow가 성공하면 해당 실행의 `windows-x64` 아티팩트를 내려받아 두 ZIP과 체크섬을
-검증한 뒤, 버전 태그와 `gh release create`로 세 자산을 게시합니다. 태그 push만으로는
-릴리스가 생성되지 않습니다. 세부 절차는
-[`docs/WINDOWS_RELEASE_VERIFICATION.md`](docs/WINDOWS_RELEASE_VERIFICATION.md)에 있습니다.
+Build output goes to `release/`, which Git ignores.
+GitHub releases are published manually, not by an automatic workflow. When the Windows safety
+workflow on `main` succeeds, download that run's `windows-x64` artifact, verify both ZIPs and the
+checksums, then publish the three assets with a version tag and `gh release create`. Pushing a
+tag alone does not create a release. The detailed procedure is in
+[`docs/WINDOWS_RELEASE_VERIFICATION.md`](docs/WINDOWS_RELEASE_VERIFICATION.md).
 
-## 주요 명령
+## Main commands
 
-| 명령 | 용도 |
+| Command | Purpose |
 | --- | --- |
-| `bun test` | 핵심 TypeScript 테스트 |
-| `bun run test:desktop` | Electron·React 테스트 |
-| `bun run typecheck` | 핵심 TypeScript 형식 검사 |
-| `bun run typecheck:desktop` | Electron·React 형식 검사 |
-| `bun run lint` | Biome 정적 검사 |
-| `bun run build:desktop` | Electron renderer와 main/preload 빌드 |
-| `bun run qa:meatwatch:official` | MeatWatch 공식 공개 샘플 계약 확인 |
-| `bun run qa:mtrace:official` | 현재 shell의 공공데이터포털 `MTRACE_SERVICE_KEY`로 국내 이력 조회 연결 확인 |
+| `bun test` | Core TypeScript tests |
+| `bun run test:desktop` | Electron and React tests |
+| `bun run typecheck` | Core TypeScript type check |
+| `bun run typecheck:desktop` | Electron and React type check |
+| `bun run lint` | Biome static checks |
+| `bun run build:desktop` | Build the Electron renderer and main/preload |
+| `bun run qa:meatwatch:official` | Check the MeatWatch contract against the official public sample |
+| `bun run qa:mtrace:official` | Check the domestic history lookup with the data.go.kr `MTRACE_SERVICE_KEY` in the current shell |
 
-## 프로젝트 구조
+## Project structure
 
 ```text
-apps/desktop/       Windows Electron UI와 데스크톱 어댑터
-src/                XLSX, MeatWatch, 만료 판정, LAFX 복제·검증 엔진
-tests/              핵심 회귀 테스트
-docs/               외부 서비스 계약과 기술 문서
+apps/desktop/       Windows Electron UI and desktop adapters
+src/                XLSX, MeatWatch, expiry rules, LAFX copy and verification engine
+tests/              Core regression tests
+docs/               External service contracts and technical documents
 ```
 
-MeatWatch 연결 계약과 공식 자료는 [`docs/MEATWATCH_API.md`](docs/MEATWATCH_API.md), 변경 내역은 [`Version_History.md`](Version_History.md)에서 확인할 수 있습니다.
+The MeatWatch connection contract and official references are in
+[`docs/MEATWATCH_API.md`](docs/MEATWATCH_API.md); the change history is in
+[`Version_History.md`](Version_History.md).
 
-## 데이터 및 배포 주의사항
+## Data and distribution notes
 
-- 실제 매장 라벨과 이력번호 관리대장은 저장소에 올리지 않습니다.
-- MeatWatch 시스템 ID와 공공데이터포털 일반 인증키를 소스, 커밋 메시지, 이슈 또는 로그에 기록하지
-  않습니다.
-- 출력 결과를 실사용하기 전에 Label Artist-II에서 이력번호·가공일·소비기한과 인쇄 레이아웃을 확인합니다.
-- Windows Label Artist-II에서의 실제 열기·인쇄 왕복 확인은 별도의 매장 환경 인수 절차입니다.
+- Real store labels and history-number ledgers are never committed.
+- MeatWatch system IDs and data.go.kr general authentication keys are never written into source,
+  commit messages, issues or logs.
+- Before using output in the store, check the history number, processing date, expiry and print
+  layout in Label Artist-II.
+- Opening and printing in Windows Label Artist-II is a separate store acceptance step.
 
-## 라이선스
+## License
 
-현재 별도 오픈소스 라이선스를 제공하지 않는 비공개 내부 프로젝트입니다. 외부 공개나 재배포가 필요하면 라이선스와 공급사 포맷 사용 조건을 먼저 검토해야 합니다.
+This is a private internal project with no open-source license. Review the license and the
+vendor format's terms of use before any public release or redistribution.
