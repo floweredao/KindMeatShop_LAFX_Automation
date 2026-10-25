@@ -158,11 +158,18 @@ export async function applyDecisions(
         .map((history) => classifyHistoryProvider(history)),
     ),
   ]
+  // A provider that cannot connect only skips the labels that need it, while another provider
+  // still works; those labels stay unchanged because none of their numbers can be verified.
+  const blockedProviders = new Set<string>()
   if (providers.length > 0) {
     const connection = await scope.gateway.checkConnections(providers)
     if (!connection.ok) {
-      await overlay.cleanup()
-      return { failures: connection.failures, kind: "blocked", reason: "provider_unavailable" }
+      const failedProviders = new Set(connection.failures.map((failure) => failure.provider))
+      if (!perLabel || providers.every((provider) => failedProviders.has(provider))) {
+        await overlay.cleanup()
+        return { failures: connection.failures, kind: "blocked", reason: "provider_unavailable" }
+      }
+      for (const provider of failedProviders) blockedProviders.add(provider)
     }
   }
   const effectiveHistories = new Map<string, EffectiveHistoryDecision>()
@@ -177,6 +184,18 @@ export async function applyDecisions(
     const relativePath = entry.observation.relativePath
     entryMap.set(relativePath, entry)
     const correction = request.sources.appCorrections?.get(relativePath) ?? null
+    const blockedHistory = candidateHistories(entry, correction).find((history) =>
+      blockedProviders.has(classifyHistoryProvider(history)),
+    )
+    if (blockedHistory !== undefined) {
+      skippedLabels.push({
+        historyNumber: blockedHistory,
+        provider: classifyHistoryProvider(blockedHistory),
+        reason: "history_lookup_failed",
+        relativePath,
+      })
+      continue
+    }
     const providerVerification = await verifyHistories(
       scope.gateway,
       candidateHistories(entry, correction),

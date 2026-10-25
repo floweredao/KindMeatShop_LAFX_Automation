@@ -192,6 +192,30 @@ test("one history number that the provider cannot answer only skips its labels",
   }
 })
 
+test("an unconfigured MeatWatch only skips imported labels while Mtrace labels are patched", async () => {
+  // Given: MeatWatch is not set up (no allowImport), Mtrace still connects.
+  const fixture = await selectionFixture()
+  const importedBefore = await readFile(label(fixture, importedPath))
+  try {
+    // When
+    const result = completed(await managedRun(fixture, bulk(fixture, allPaths), "2026-09-01"))
+    // Then
+    expect(result.failedFiles).toContainEqual(
+      expect.objectContaining({
+        relativePath: importedPath,
+        reason: "history_lookup_failed",
+        provider: "meatwatch_import",
+        historyNumber: importedHistory,
+      }),
+    )
+    expect(result.modifiedFiles).toEqual([domesticPath])
+    expect(await readFile(label(fixture, importedPath))).toEqual(importedBefore)
+    expect(fixture.gateway.lookupSlaughterPeriod).not.toHaveBeenCalledWith(importedHistory)
+  } finally {
+    await fixture.cleanup()
+  }
+})
+
 test("a hand-entered history number that belongs to another XLSX product is not adopted", async () => {
   // Given: 한우안심's newer number was typed into the 한우등심 label.
   const fixture = await selectionFixture()
