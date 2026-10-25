@@ -14,14 +14,21 @@
 0.13.1 화면입니다. Windows의 라이트·다크 모드를 따라갑니다. 사진은 예시 라벨과 예시 이력번호로
 찍었으며 실제 매장 자료가 아닙니다.
 
-| 라이트 | 다크 |
-| --- | --- |
-| ![라벨 수정을 마친 전체 라벨 수정 화면, 라이트 모드](docs/images/readme/label-edit-light.png) | ![라벨 수정을 마친 전체 라벨 수정 화면, 다크 모드](docs/images/readme/label-edit-dark.png) |
-| ![설정 화면, 라이트 모드](docs/images/readme/settings-light.png) | ![설정 화면, 다크 모드](docs/images/readme/settings-dark.png) |
+라벨 수정이 끝나면 결과, 교체할 이력번호, 처리 수가 화면 맨 위에 나옵니다. 설정은
+왼쪽 목록(파일 위치, 앱 실행, 이력 조회 설정, 엑셀 상품 연결, 새 라벨·디자인 등록, 자동 백업, 예외 파일
+등록)으로 이동합니다.
 
-위: 라벨 수정이 끝나면 결과, 교체할 이력번호, 처리 수가 화면 맨 위에 나옵니다.
-아래: 설정은 왼쪽 목록(파일 위치, 앱 실행, 이력 조회 설정, 엑셀 상품 연결, 새 라벨·디자인 등록,
-자동 백업, 예외 파일 등록)으로 이동합니다.
+### 라이트 모드
+
+![라벨 수정을 마친 전체 라벨 수정 화면, 라이트 모드](docs/images/readme/label-edit-light.png)
+
+![설정 화면, 라이트 모드](docs/images/readme/settings-light.png)
+
+### 다크 모드
+
+![라벨 수정을 마친 전체 라벨 수정 화면, 다크 모드](docs/images/readme/label-edit-dark.png)
+
+![설정 화면, 다크 모드](docs/images/readme/settings-dark.png)
 
 ## 주요 기능
 

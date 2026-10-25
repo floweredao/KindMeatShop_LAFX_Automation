@@ -17,15 +17,22 @@ by one, and no unverified value reaches a label.
 These are the 0.13.1 screens; the app follows the Windows light or dark mode. The app UI is in
 Korean. The screenshots use sample labels and sample history numbers, not real store data.
 
-| Light | Dark |
-| --- | --- |
-| ![Full label edit screen after a run, light mode](docs/images/readme/label-edit-light.png) | ![Full label edit screen after a run, dark mode](docs/images/readme/label-edit-dark.png) |
-| ![Settings screen, light mode](docs/images/readme/settings-light.png) | ![Settings screen, dark mode](docs/images/readme/settings-dark.png) |
+When a run finishes, the result, the history numbers to replace, and the processing counts appear
+at the top of the screen. Settings are reached from the list on the left (file locations, app
+startup, history lookup, XLSX product links, new label/design registration, automatic backup,
+excluded files).
 
-Top: when a run finishes, the result, the history numbers to replace, and the processing counts
-appear at the top of the screen.
-Bottom: settings are reached from the list on the left (file locations, app startup, history
-lookup, XLSX product links, new label/design registration, automatic backup, excluded files).
+### Light mode
+
+![Full label edit screen after a run, light mode](docs/images/readme/label-edit-light.png)
+
+![Settings screen, light mode](docs/images/readme/settings-light.png)
+
+### Dark mode
+
+![Full label edit screen after a run, dark mode](docs/images/readme/label-edit-dark.png)
+
+![Settings screen, dark mode](docs/images/readme/settings-dark.png)
 
 ## Main features
 
