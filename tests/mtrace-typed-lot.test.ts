@@ -151,6 +151,24 @@ describe("Mtrace typed lot responses without a lot-number echo", () => {
     })
   }
 
+  test("reports an explicitly empty lot as an unknown record", () => {
+    // Given: the shape Mtrace returned for an unregistered pig lot (resultCode 00, <items/>)
+    const source = `<response><header><resultCode>00</resultCode>
+      <resultMsg>NORMAL SERVICE.</resultMsg></header><body><items/></body></response>`
+
+    // When
+    const empty = parseMtraceOpenApiLotMembers(source, "L12604280032001", "pig")
+    const missing = parseMtraceOpenApiLotMembers(
+      "<response><header><resultCode>00</resultCode></header><body></body></response>",
+      "L12604280032001",
+      "pig",
+    )
+
+    // Then
+    expect(empty).toEqual({ ok: false, error: { kind: "unknown_record" } })
+    expect(missing).toEqual({ ok: false, error: { kind: "malformed_response" } })
+  })
+
   test("rejects duplicate members even when both items have valid metadata", () => {
     // Given
     const item = `<item><pigNo>112345678901</pigNo>
