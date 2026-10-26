@@ -37,7 +37,9 @@ export async function findManagedLabelStore(
   if (!pathsOverlap(storeRoot, stored.originalRoot)) return null
   return {
     activeRoot,
-    activeUnavailable: active === null || active.rootIdentity !== stored.currentRootIdentity,
+    // A folder replaced at the same path is still the live label folder; the next managed open
+    // re-binds it. Only a missing folder makes the active side unavailable.
+    activeUnavailable: active === null,
     appStatePath: input.appStatePath,
     ledger: input.ledger,
     storeRoot,
@@ -71,11 +73,21 @@ export async function openManagedLabelStore(
   }
   await recoverManagedOperations(context)
   if (stored !== null && pathsOverlap(storeRoot, stored.originalRoot)) {
+    // Staff may replace or re-copy the label folder at its path. The configured folder is the live
+    // label folder, and every label is still audited against the application-managed template, so
+    // the workspace follows it instead of stopping. Changes during one run are checked separately.
     if (
       stored.currentRoot !== active.rootPath ||
       stored.currentRootIdentity !== active.rootIdentity
     )
-      throw new ManagedLabelError("managed_root_identity_changed", active.rootPath)
+      input.ledger.rebindManagedActiveRoot({
+        workspaceId,
+        expected: {
+          currentRoot: stored.currentRoot,
+          currentRootIdentity: stored.currentRootIdentity,
+        },
+        replacement: { currentRoot: active.rootPath, currentRootIdentity: active.rootIdentity },
+      })
     return context
   }
   const original = stored === null ? active : await overlayRoot(stored.originalRoot)

@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite"
 import { z } from "zod"
 import {
+  ActiveRootRebindSchema,
   EnrollmentSchema,
   type ManagedAuthoritySnapshot,
   ManagedAuthoritySnapshotSchema,
@@ -257,6 +258,28 @@ export function createManagedAuthorityStore(database: DatabaseSync, now: () => s
           .prepare("UPDATE runs SET status = 'committed', settled_at = ? WHERE id = ?")
           .run(now(), runId)
       })
+    },
+    /**
+     * Follows a managed label folder that staff replaced or re-copied at its registered path. The
+     * template, backups and history stay with the workspace; only the live folder binding moves.
+     */
+    rebindManagedActiveRoot: (input: unknown): void => {
+      const { workspaceId, expected, replacement } = ActiveRootRebindSchema.parse(input)
+      const changed = database
+        .prepare(`UPDATE workspaces SET current_root = ?, current_root_identity = ?,
+          output_root_identity = ?
+          WHERE id = ? AND current_root = ? AND current_root_identity = ?
+          AND id IN (SELECT workspace_id FROM managed_label_roots WHERE active_root = ?)`)
+        .run(
+          replacement.currentRoot,
+          replacement.currentRootIdentity,
+          replacement.currentRootIdentity,
+          workspaceId,
+          expected.currentRoot,
+          expected.currentRootIdentity,
+          replacement.currentRoot,
+        )
+      if (changed.changes !== 1) throw new LedgerError("Managed label folder changed during rebind")
     },
   }
 }

@@ -79,7 +79,17 @@ export async function createManagedDirectory(path: string): Promise<void> {
 export async function managedScan(root: string, allowEmpty = false): Promise<readonly LabelFile[]> {
   const scan = await scanLabelFolder(root)
   if (!scan.ok && allowEmpty && scan.error.kind === "no_label_files") return []
-  if (!scan.ok) throw new ManagedLabelError(scan.error.kind, root)
+  if (!scan.ok) {
+    const error = scan.error
+    // The offending entry is named so staff can find it without reading logs.
+    const evidence =
+      "relativePath" in error && error.relativePath !== "."
+        ? join(root, ...error.relativePath.split("/"))
+        : "fileName" in error
+          ? join(root, error.fileName)
+          : root
+    throw new ManagedLabelError(error.kind, evidence)
+  }
   return scan.labels
 }
 
@@ -166,9 +176,28 @@ const blockedReasonGuidance: Readonly<Record<string, string>> = {
   source_snapshot_missing: "작업 시작 때의 파일 기록이 없습니다. 다시 시도하세요",
   legacy_membership_changed:
     "처음 등록한 뒤 라벨 폴더에 라벨이 추가되거나 지워졌습니다. 라벨 목록을 처음과 같게 맞추세요",
-  managed_root_identity_changed:
-    "라벨 폴더가 다른 폴더로 바뀌었습니다. 설정에서 원래 라벨 폴더를 고르세요",
+  legacy_original_changed:
+    "예전 방식으로 쓰던 라벨 폴더에서 처음 기록과 내용이 다른 라벨이 있어 새 방식으로 옮기지 못했습니다. 바꾸기 전 라벨로 되돌린 뒤 다시 시도하세요",
+  legacy_current_changed:
+    "예전 방식의 수정본 폴더에 있는 라벨이 프로그램 밖에서 바뀌었습니다. 수정본 폴더를 원래대로 두고 다시 시도하세요",
+  legacy_baseline_missing: "예전 작업 기록을 찾을 수 없어 라벨을 새 방식으로 옮기지 못했습니다",
   legacy_current_unavailable: "이전에 쓰던 라벨 폴더를 찾을 수 없습니다",
+  managed_root_overlaps_labels:
+    "라벨 폴더 안에 프로그램 저장 폴더가 있습니다. 라벨 폴더를 다른 곳으로 고르세요",
+  managed_settlement_failed: "작업 기록을 저장하지 못했습니다. 다시 시도하세요",
+  template_copy_failed: "라벨 기준 사본을 만들지 못했습니다. 저장 공간을 확인하세요",
+  app_state_changed: "이전 작업의 설정 기록을 확인하지 못했습니다",
+  unowned_operation_evidence: "이전 작업의 복구 자료를 확인하지 못했습니다",
+  operation_authority_missing: "이전 작업의 복구 기록을 찾을 수 없습니다",
+  no_label_files: "라벨 폴더에 .lafx 라벨이 없습니다",
+  not_directory: "라벨 폴더로 고른 경로가 폴더가 아닙니다",
+  invalid_path: "라벨 폴더 경로를 확인할 수 없습니다",
+  invalid_label_filename: "이름을 읽을 수 없는 라벨 파일이 있습니다. 파일 이름을 바꾸세요",
+  folder_too_deep: "라벨 폴더 안의 폴더 단계가 너무 깊습니다",
+  too_many_entries: "라벨 폴더 안의 파일과 폴더가 너무 많습니다(1024개까지)",
+  too_many_label_files: "라벨이 너무 많습니다(512개까지)",
+  label_file_too_large: "너무 큰 라벨 파일이 있습니다",
+  label_folder_too_large: "라벨 폴더 전체 크기가 너무 큽니다",
   unsupported_entry: "라벨 폴더 안에 읽을 수 없는 항목이 있습니다",
   unsafe_symbolic_link: "라벨 폴더 안에 바로가기 연결이 있습니다",
   label_file_changed:
