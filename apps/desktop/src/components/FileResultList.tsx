@@ -73,6 +73,80 @@ export function FailureReason({ reason }: { readonly reason: string }) {
   )
 }
 
+export type FailureGroup = {
+  readonly files: readonly DesktopFileFailure[]
+  readonly reason: string
+}
+
+/** Same reason text, ignoring the per-label history number, is one group; larger groups first. */
+export function groupFailures(files: readonly DesktopFileFailure[]): readonly FailureGroup[] {
+  const groups = new Map<string, DesktopFileFailure[]>()
+  for (const file of files) {
+    const { historyNumber: _historyNumber, ...withoutNumber } = file
+    const reason = failureReasonLabel(withoutNumber)
+    const group = groups.get(reason)
+    if (group === undefined) groups.set(reason, [file])
+    else group.push(file)
+  }
+  return [...groups]
+    .map(([reason, grouped]) => ({ reason, files: grouped }))
+    .sort((left, right) => right.files.length - left.files.length)
+}
+
+/** One row per failure reason: a single label keeps its own row, repeated reasons fold up. */
+export function FailureGroupList({
+  failedFiles,
+  maximumGroups,
+}: {
+  readonly failedFiles: readonly DesktopFileFailure[]
+  readonly maximumGroups?: number
+}) {
+  const groups = groupFailures(failedFiles)
+  return (
+    <>
+      <ul className="failure-group-list">
+        {groups.slice(0, maximumGroups).map((group) => {
+          const [only] = group.files
+          if (group.files.length === 1 && only !== undefined)
+            return (
+              <li key={group.reason}>
+                <span className="file-result-path">{only.relativePath}</span>
+                <small className="file-result-reason">
+                  <FailureReason reason={failureReasonLabel(only)} />
+                </small>
+              </li>
+            )
+          return (
+            <li key={group.reason}>
+              <details className="disclosure failure-group">
+                <summary>
+                  <span className="disclosure-title">
+                    <FailureReason reason={group.reason} />
+                    <span className="failure-group-count"> · {group.files.length}개</span>
+                  </span>
+                </summary>
+                <ul>
+                  {group.files.map((file) => (
+                    <li key={file.relativePath}>
+                      <span className="file-result-path">{file.relativePath}</span>
+                      {file.historyNumber === undefined ? null : (
+                        <small className="file-result-reason">이력번호 {file.historyNumber}</small>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </li>
+          )
+        })}
+      </ul>
+      {maximumGroups !== undefined && groups.length > maximumGroups ? (
+        <small>외 {groups.length - maximumGroups}가지 원인은 상세 보기에서 확인하세요.</small>
+      ) : null}
+    </>
+  )
+}
+
 const periodEndLabels = {
   day_before: "가공일을 첫날로 셈",
   same_day: "가공 다음 날부터 셈",
@@ -162,16 +236,7 @@ export function FileResultList({
           {failedFiles.length === 0 ? (
             <p>수정하지 못한 파일이 없습니다.</p>
           ) : (
-            <ul>
-              {failedFiles.map((file) => (
-                <li key={file.relativePath}>
-                  <span className="file-result-path">{file.relativePath}</span>
-                  <small className="file-result-reason">
-                    <FailureReason reason={failureReasonLabel(file)} />
-                  </small>
-                </li>
-              ))}
-            </ul>
+            <FailureGroupList failedFiles={failedFiles} />
           )}
         </section>
       </div>

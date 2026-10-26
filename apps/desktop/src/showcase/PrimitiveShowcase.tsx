@@ -135,6 +135,8 @@ export function PrimitiveShowcase() {
           <FileResultList
             failedFiles={[
               { relativePath: "돼지고기/항정살500g.lafx", reason: "editable_fields_not_unique" },
+              { relativePath: "소고기/한우안심500g.lafx", reason: "label_not_registered" },
+              { relativePath: "소고기/한우등심500g.lafx", reason: "label_not_registered" },
             ]}
             historySources={[
               { relativePath: "돼지고기/수입삼겹살500g(구이용).lafx", source: "xlsx" },

@@ -6,6 +6,7 @@ import type {
   DesktopValidationResult,
   KindMeatDesktopApi,
 } from "../electron/contracts.ts"
+import { FileResultList } from "../src/components/FileResultList.tsx"
 import { ProductApp } from "../src/ProductApp.tsx"
 import { readRendererStyles } from "./renderer-styles.ts"
 
@@ -252,6 +253,34 @@ describe("completed work results", () => {
 
     await user.click(within(dialog).getByRole("button", { name: "닫기" }))
     expect(dialog).not.toBeVisible()
+  })
+
+  test("folds_labels_that_failed_for_the_same_reason_into_one_row", async () => {
+    // Given
+    const user = userEvent.setup()
+    render(
+      <FileResultList
+        failedFiles={[
+          { reason: "label_not_registered", relativePath: "소고기/새라벨1.lafx" },
+          { reason: "label_not_registered", relativePath: "소고기/새라벨2.lafx" },
+          { reason: "label_not_registered", relativePath: "소고기/새라벨3.lafx" },
+          { reason: "label_read_only", relativePath: "돼지고기/읽기전용.lafx" },
+        ]}
+        historySources={[]}
+        modifiedFiles={[]}
+      />,
+    )
+    // Then: one row names the reason and count; the single failure keeps its own row
+    const group = screen.getByText(/처음 등록한 뒤 새로 넣은 라벨이라/)
+    expect(group.closest("summary")).toHaveTextContent("· 3개")
+    expect(screen.getAllByText(/처음 등록한 뒤 새로 넣은 라벨이라/)).toHaveLength(1)
+    expect(screen.getByText("소고기/새라벨1.lafx")).not.toBeVisible()
+    expect(screen.getByText("돼지고기/읽기전용.lafx")).toBeVisible()
+    // When
+    await user.click(group)
+    // Then
+    for (const path of ["소고기/새라벨1.lafx", "소고기/새라벨2.lafx", "소고기/새라벨3.lafx"])
+      expect(screen.getByText(path)).toBeVisible()
   })
 
   test("names_mtrace_for_unregistered_domestic_history", async () => {
