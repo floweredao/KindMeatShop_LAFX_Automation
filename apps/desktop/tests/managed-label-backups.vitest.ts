@@ -1,7 +1,17 @@
 // @vitest-environment node
 
 import { randomUUID } from "node:crypto"
-import { mkdir, readFile, realpath, rename, rm, unlink, writeFile } from "node:fs/promises"
+import {
+  access,
+  copyFile,
+  mkdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  unlink,
+  writeFile,
+} from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { Temporal } from "@js-temporal/polyfill"
@@ -413,6 +423,35 @@ test("legacy migration preserves latest working bytes and scoped DB history", as
     expect(fixture.ledger().getWorkspace(fixture.workspaceId)?.currentRoot).toBe(
       await realpath(fixture.settings.labelFolder),
     )
+  } finally {
+    await fixture.cleanup()
+  }
+})
+
+test("legacy migration continues after staff add and remove labels in the active folder", async () => {
+  // Given: staff added one label and deleted another after the first legacy run.
+  const fixture = await managedFixture()
+  try {
+    expect((await fixture.run(fixture.individual())).kind).toBe("completed")
+    const activeRoot = fixture.settings.labelFolder
+    const addedPath = "소고기/한우안심500g.lafx"
+    await copyFile(join(activeRoot, domesticPath), join(activeRoot, addedPath))
+    await rm(join(activeRoot, importedPath))
+    // When
+    const result = await fixture.handlers.runValidation({
+      mode: "bulk",
+      listedLabelFolder: activeRoot,
+      listedLabelPaths: [domesticPath, addedPath],
+      excludedLabelPaths: [],
+    })
+    // Then
+    expect(result, JSON.stringify(result)).toMatchObject({ kind: "completed" })
+    if (result.kind !== "completed") throw new Error("Validation did not complete")
+    expect(result.failedFiles).toContainEqual(
+      expect.objectContaining({ relativePath: addedPath, reason: "label_not_registered" }),
+    )
+    await expect(access(join(activeRoot, importedPath))).rejects.toThrow()
+    await expect(access(join(activeRoot, addedPath))).resolves.toBeUndefined()
   } finally {
     await fixture.cleanup()
   }
