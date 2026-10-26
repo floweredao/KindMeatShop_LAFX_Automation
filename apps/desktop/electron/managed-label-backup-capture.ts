@@ -161,6 +161,26 @@ export async function prepareManagedBackup(
   return prepared.value
 }
 
+const blockedReasonGuidance: Readonly<Record<string, string>> = {
+  source_changed: "작업 중에 라벨 폴더나 이력번호 XLSX가 바뀌었습니다. 파일을 닫고 다시 시도하세요",
+  source_snapshot_missing: "작업 시작 때의 파일 기록이 없습니다. 다시 시도하세요",
+  legacy_membership_changed:
+    "처음 등록한 뒤 라벨 폴더에 라벨이 추가되거나 지워졌습니다. 라벨 목록을 처음과 같게 맞추세요",
+  managed_root_identity_changed:
+    "라벨 폴더가 다른 폴더로 바뀌었습니다. 설정에서 원래 라벨 폴더를 고르세요",
+  legacy_current_unavailable: "이전에 쓰던 라벨 폴더를 찾을 수 없습니다",
+  unsupported_entry: "라벨 폴더 안에 읽을 수 없는 항목이 있습니다",
+  unsafe_symbolic_link: "라벨 폴더 안에 바로가기 연결이 있습니다",
+  label_file_changed:
+    "확인하는 동안 라벨 파일이 바뀌었습니다. 라벨 프로그램을 닫고 다시 시도하세요",
+  unreadable_folder: "라벨 폴더를 읽을 수 없습니다",
+}
+
+/** The reason is shown so a stopped run can be diagnosed from the screen alone. */
+export function blockedReasonText(reason: string): string {
+  return blockedReasonGuidance[reason] ?? `알 수 없는 원인 ${reason}`
+}
+
 export function managedBlocked(error: unknown) {
   if (!(error instanceof Error)) throw error
   if (error instanceof ManagedLabelError && error.reason === "active_root_unavailable")
@@ -174,7 +194,7 @@ export function managedBlocked(error: unknown) {
     reason: error instanceof ManagedLabelError ? error.reason : "managed_operation_failed",
     message:
       error instanceof ManagedLabelError
-        ? `라벨 작업을 중단했습니다. 파일과 복구 자료를 보존했습니다: ${error.evidencePath}`
+        ? `라벨 작업을 중단했습니다. 원인: ${blockedReasonText(error.reason)}. 파일과 복구 자료를 보존했습니다: ${error.evidencePath}`
         : "라벨 작업을 완료하지 못했습니다. 파일 상태와 보존된 복구 자료를 확인하세요.",
   }
 }
