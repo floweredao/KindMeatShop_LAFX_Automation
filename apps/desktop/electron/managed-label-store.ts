@@ -91,24 +91,15 @@ export async function openManagedLabelStore(
       "legacy_current_unavailable",
       stored?.currentRoot ?? active.rootPath,
     )
-  const originals = await managedScan(original.rootPath)
+  const scannedOriginals = await managedScan(original.rootPath)
   const current = await managedScan(latest.rootPath)
   const labels = await managedScan(active.rootPath)
-  const membership = labels
-    .map((label) => label.relativePath)
-    .sort()
-    .join("\n")
-  if (
-    current
-      .map((label) => label.relativePath)
-      .sort()
-      .join("\n") !== membership ||
-    originals
-      .map((label) => label.relativePath)
-      .sort()
-      .join("\n") !== membership
-  )
-    throw new ManagedLabelError("legacy_membership_changed", active.rootPath)
+  // The legacy original root is the staff's own label folder, so staff may have added or removed
+  // labels there after the first run. A label without original evidence is left out of the
+  // template and is skipped until it is registered. A removed label keeps its legacy working copy
+  // in the template, so it is skipped as deleted and never recreated.
+  let originals = scannedOriginals
+  let templateLabels = scannedOriginals
   if (stored !== null) {
     const baseline = input.ledger.getActiveBaseline(workspaceId)
     if (baseline === null && stored.currentRoot !== stored.originalRoot)
@@ -124,8 +115,14 @@ export async function openManagedLabelStore(
           .filter((item) => item.role === "field_current")
           .map((item) => [item.relativePath, item]),
       )
+      originals = scannedOriginals.filter((label) => originalEvidence.has(label.relativePath))
+      const originalPaths = new Set(originals.map((label) => label.relativePath))
+      const removed = current.filter(
+        (label) =>
+          originalEvidence.has(label.relativePath) && !originalPaths.has(label.relativePath),
+      )
       if (
-        originalEvidence.size !== originals.length ||
+        originals.length + removed.length !== originalEvidence.size ||
         originals.some(
           (label) => originalEvidence.get(label.relativePath)?.contentSha256 !== label.sha256,
         )
@@ -139,11 +136,12 @@ export async function openManagedLabelStore(
         )
       )
         throw new ManagedLabelError("legacy_current_changed", latest.rootPath)
+      templateLabels = [...originals, ...removed]
     }
   }
   const operationId = randomUUID()
   const templateRoot = join(storeRoot, "templates", operationId)
-  await copyManagedLabels(originals, templateRoot)
+  await copyManagedLabels(templateLabels, templateRoot)
   const template = await overlayRoot(templateRoot)
   if (template === null) throw new ManagedLabelError("template_copy_failed", templateRoot)
   const workspace = {
@@ -178,7 +176,11 @@ export async function openManagedLabelStore(
   const activeHashes = new Map(labels.map((label) => [label.relativePath, label.sha256]))
   const replacements = await Promise.all(
     current
-      .filter((label) => activeHashes.get(label.relativePath) !== label.sha256)
+      // A label staff removed stays removed: only labels still in the active folder are replaced.
+      .filter((label) => {
+        const activeHash = activeHashes.get(label.relativePath)
+        return activeHash !== undefined && activeHash !== label.sha256
+      })
       .map(async (label) => ({
         relativePath: label.relativePath,
         bytes: await managedReadImage(label.absolutePath, {
