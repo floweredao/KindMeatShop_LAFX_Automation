@@ -862,6 +862,36 @@
   color: var(--ink-2);
 }
 
+.failure-group-list,
+.failure-group ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.failure-group ul {
+  padding-inline-start: var(--space-5);
+}
+
+.failure-group > summary {
+  align-items: start;
+  min-height: var(--row-min);
+  padding-block: var(--space-1);
+}
+
+/* A long reason wraps; the arrow stays on its first line. */
+.failure-group > summary::before {
+  margin-block-start: 0.4em;
+}
+
+.failure-group-count {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-strong);
+  white-space: nowrap;
+}
+
 .result-breakdown {
   min-width: 0;
 }

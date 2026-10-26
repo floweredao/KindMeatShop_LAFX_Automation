@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import { mkdir, readFile, writeFile } from "node:fs/promises"
+import { cp, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import type { Page } from "@playwright/test"
 import { z } from "zod"
@@ -141,6 +141,17 @@ try {
     },
   })
   await captureManagedQa(desktop.page, evidenceDirectory, "domestic-complete")
+
+  // Staff replace the label folder with a fresh copy at the same path while the app is open.
+  await cp(fixture.labelFolder, `${fixture.labelFolder}-copy`, { recursive: true })
+  await rm(fixture.labelFolder, { recursive: true })
+  await rename(`${fixture.labelFolder}-copy`, fixture.labelFolder)
+  const replacedResult = await individual(desktop.page, fixture.domestic.absolutePath)
+  cases.push({
+    name: "label-folder-replaced-at-same-path-continues",
+    facts: { kind: replacedResult.kind, failed: replacedResult.failedFiles.length },
+  })
+  await captureManagedQa(desktop.page, evidenceDirectory, "replaced-folder-complete")
 
   await desktop.page.getByRole("button", { name: "설정", exact: true }).click()
   await desktop.page

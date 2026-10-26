@@ -227,6 +227,7 @@ export type ProvenanceLedger = {
   ) => ManagedAuthoritySnapshot
   readonly restoreLabelAuthority: (input: unknown) => void
   readonly enrollManagedWorkspace: (input: unknown) => void
+  readonly rebindManagedActiveRoot: (input: unknown) => void
   readonly registerManagedTemplate: (input: unknown) => void
   readonly undoManagedTemplate: (input: unknown) => void
   readonly getLatestTemplateVersion: (workspaceId: string) => ManagedTemplateVersion | null

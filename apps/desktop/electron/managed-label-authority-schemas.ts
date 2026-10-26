@@ -41,6 +41,11 @@ export const EnrollmentSchema = z.strictObject({
   workspace: WorkspaceInputSchema,
   activeRoot: z.string().min(1),
 })
+export const ActiveRootRebindSchema = z.strictObject({
+  workspaceId: z.string().min(1),
+  expected: WorkspaceInputSchema.pick({ currentRoot: true, currentRootIdentity: true }),
+  replacement: WorkspaceInputSchema.pick({ currentRoot: true, currentRootIdentity: true }),
+})
 export const ManagedOperationSchema = z.strictObject({
   operationId: z.uuid(),
   workspaceId: z.string().min(1),

@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from "react"
 import type { DesktopValidationResult } from "../../electron/contracts.ts"
 import { formatDisplayPath } from "../display-path.ts"
 import { InlineAlert } from "./Feedback.tsx"
-import { FailureReason, FileResultList, failureReasonLabel } from "./FileResultList.tsx"
+import { FailureGroupList, FileResultList } from "./FileResultList.tsx"
 import { NoticeList } from "./NoticeList.tsx"
 
 type CompletedValidation = Extract<DesktopValidationResult, { readonly kind: "completed" }>
@@ -36,7 +36,6 @@ export function CompletedResults({ result, detailsOnly = false, onClose }: Compl
   const allExcluded =
     result.editedCount === 0 && (result.readyFiles?.length === 0 || result.outputPath === null)
   const highlightedFailures = result.failedFiles.slice(0, 3)
-  const partialFailures = allExcluded ? [] : highlightedFailures
   const highlightedNotices = result.replacementList.slice(0, 3)
   const [detailsOpen, setDetailsOpen] = useState(detailsOnly)
   const dialogRef = useRef<HTMLDialogElement>(null)
@@ -168,25 +167,10 @@ export function CompletedResults({ result, detailsOnly = false, onClose }: Compl
                 </dd>
               </div>
             </dl>
-            {partialFailures.length === 0 ? null : (
+            {allExcluded || result.failedFiles.length === 0 ? null : (
               <section className="result-failures" aria-label="수정하지 못한 라벨">
                 <h3>수정하지 못한 라벨 {result.failedFiles.length}개</h3>
-                <ul>
-                  {partialFailures.map((failure) => (
-                    <li key={failure.relativePath}>
-                      <span className="file-result-path">{failure.relativePath}</span>
-                      <small className="file-result-reason">
-                        <FailureReason reason={failureReasonLabel(failure)} />
-                      </small>
-                    </li>
-                  ))}
-                </ul>
-                {result.failedFiles.length > partialFailures.length ? (
-                  <small>
-                    외 {result.failedFiles.length - partialFailures.length}개는 상세 보기에서
-                    확인하세요.
-                  </small>
-                ) : null}
+                <FailureGroupList failedFiles={result.failedFiles} maximumGroups={3} />
               </section>
             )}
             <details className="disclosure result-breakdown">

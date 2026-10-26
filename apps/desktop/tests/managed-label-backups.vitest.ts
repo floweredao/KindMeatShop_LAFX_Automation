@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto"
 import {
   access,
   copyFile,
+  cp,
   mkdir,
   readFile,
   realpath,
@@ -67,6 +68,7 @@ async function managedFixture() {
     appStatePath,
     dataRoot,
     handlers,
+    settingsPath,
     gate,
     openStore: () =>
       openManagedLabelStore({
@@ -353,6 +355,65 @@ test("backups remain discoverable when the active root is lost without recreatin
       }),
     ).toMatchObject({ kind: "blocked", reason: "active_root_unavailable" })
     await expect(realpath(fixture.settings.labelFolder)).rejects.toMatchObject({ code: "ENOENT" })
+  } finally {
+    await fixture.cleanup()
+  }
+})
+
+test("a label folder replaced at the same path is re-bound and keeps its backups", async () => {
+  // Given: staff replaced the label folder with a fresh copy at the same path after a managed run.
+  const fixture = await managedFixture()
+  try {
+    expect((await fixture.handlers.runValidation(fixture.individual())).kind).toBe("completed")
+    const activeRoot = fixture.settings.labelFolder
+    const before = await readFile(join(activeRoot, importedPath))
+    await cp(activeRoot, `${activeRoot}-copy`, { recursive: true })
+    await rm(activeRoot, { recursive: true })
+    await rename(`${activeRoot}-copy`, activeRoot)
+    // When
+    const listing = await fixture.handlers.listLabelBackups()
+    const candidates = await fixture.handlers.listTemplateCandidates()
+    const result = await fixture.handlers.runValidation(fixture.individual())
+    // Then
+    expect(listing.kind, JSON.stringify(listing)).toBe("ready")
+    if (listing.kind !== "ready") throw new Error("Missing backups")
+    expect(listing.backups.length).toBeGreaterThan(0)
+    expect(candidates.kind, JSON.stringify(candidates)).toBe("ready")
+    expect(result, JSON.stringify(result)).toMatchObject({ kind: "completed" })
+    expect(await readFile(join(activeRoot, importedPath))).toEqual(before)
+    const relisted = await fixture.handlers.listLabelBackups()
+    if (relisted.kind !== "ready") throw new Error(JSON.stringify(relisted))
+    expect(relisted.backups.length).toBeGreaterThan(listing.backups.length)
+  } finally {
+    await fixture.cleanup()
+  }
+})
+
+test("staff can switch to another label folder and back without the run stopping", async () => {
+  // Given: a managed run in the first folder, then staff picks a copy in another folder.
+  const fixture = await managedFixture()
+  try {
+    expect((await fixture.handlers.runValidation(fixture.individual())).kind).toBe("completed")
+    const firstRoot = fixture.settings.labelFolder
+    const secondRoot = `${firstRoot}-other`
+    await cp(firstRoot, secondRoot, { recursive: true })
+    const bulkIn = (root: string) => ({
+      mode: "bulk" as const,
+      listedLabelFolder: root,
+      listedLabelPaths: [domesticPath, importedPath],
+      excludedLabelPaths: [],
+    })
+    // When
+    await writeDesktopSettings(fixture.settingsPath, {
+      ...fixture.settings,
+      labelFolder: secondRoot,
+    })
+    const second = await fixture.handlers.runValidation(bulkIn(secondRoot))
+    await writeDesktopSettings(fixture.settingsPath, fixture.settings)
+    const back = await fixture.handlers.runValidation(bulkIn(firstRoot))
+    // Then
+    expect(second, JSON.stringify(second)).toMatchObject({ kind: "completed" })
+    expect(back, JSON.stringify(back)).toMatchObject({ kind: "completed" })
   } finally {
     await fixture.cleanup()
   }
