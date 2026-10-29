@@ -212,13 +212,15 @@ describe("provenance reconciliation happy paths", () => {
 
 describe("provenance reconciliation adversarial paths", () => {
   test.each([
-    ["equal", "2026-08-25", null, "blocked"],
-    ["overlap", "2026-08-24", "2026-08-29", "blocked"],
-    ["touching", "2026-08-20", "2026-08-25", "blocked"],
-    ["strictly older", "2026-08-20", "2026-08-24", "resolved"],
+    // Ties and overlaps are equally valid verified numbers (2026-10-29 owner decision): the
+    // latest start wins, then the lowest number.
+    ["equal", "2026-08-25", null, "803003009023"],
+    ["overlap", "2026-08-24", "2026-08-29", "915047900063"],
+    ["touching", "2026-08-20", "2026-08-25", "915047900063"],
+    ["strictly older", "2026-08-20", "2026-08-24", "915047900063"],
   ] as const)(
-    "%s_periods_require_a_strictly_newer_candidate",
-    (_name, startDate, endDate, kind) => {
+    "%s_periods_resolve_to_the_latest_start_without_asking",
+    (_name, startDate, endDate, expected) => {
       // Given
       const input = facts({
         slaughterPeriods: {
@@ -229,15 +231,11 @@ describe("provenance reconciliation adversarial paths", () => {
       // When
       const result = reconcileProvenance(input)
       // Then
-      expect(result).toMatchObject(
-        kind === "blocked"
-          ? { kind, reason: "ambiguous_slaughter_dates" }
-          : { kind, effectiveHistoryNumber: "915047900063" },
-      )
+      expect(result).toMatchObject({ kind: "resolved", effectiveHistoryNumber: expected })
     },
   )
 
-  test("an_active_db_candidate_does_not_break_a_date_tie", () => {
+  test("a_date_tie_with_an_active_db_candidate_resolves_without_asking", () => {
     // Given
     const input = facts({
       activeAdoption,
@@ -249,7 +247,7 @@ describe("provenance reconciliation adversarial paths", () => {
     // When
     const result = reconcileProvenance(input)
     // Then
-    expect(result).toMatchObject({ kind: "blocked", reason: "ambiguous_slaughter_dates" })
+    expect(result.kind).toBe("resolved")
   })
 
   test("missing_or_reversed_period_evidence_is_unavailable", () => {

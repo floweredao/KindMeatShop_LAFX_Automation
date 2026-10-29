@@ -463,6 +463,60 @@ describe("ProductApp", () => {
     expect(await screen.findByRole("status", { name: "라벨 수정 완료" })).toBeVisible()
   })
 
+  test("several_labels_to_link_are_asked_one_after_another_then_rerun_once", async () => {
+    const user = userEvent.setup()
+    const snapshot: DesktopSnapshot = {
+      connection: { kind: "connected" },
+      settings: {
+        archiveDirectory: "C:\\KindMeat\\Archive",
+        inventoryWorkbook: "C:\\KindMeat\\inventory.xlsx",
+        labelFolder: "C:\\KindMeat\\Labels",
+        meatWatchSystemId: "shop2000",
+        openAtLogin: false,
+        outputDirectory: "C:\\KindMeat\\Output",
+      },
+    }
+    const prompt = (partName: string, relativePath: string, productName: string) => ({
+      candidates: [
+        { category: "수입 소고기", origin: "미국산", productName },
+        { category: "수입 소고기", origin: "호주산", productName },
+      ],
+      partName,
+      relativePath,
+      species: "unknown" as const,
+    })
+    let runCount = 0
+    const saveProductLink = vi.fn(async () => snapshot)
+    const api: KindMeatDesktopApi = {
+      ...createDesktopApi(snapshot),
+      runValidation: vi.fn(async () => {
+        runCount += 1
+        return runCount === 1
+          ? {
+              kind: "mapping_required" as const,
+              mappings: [
+                prompt("수입 스지", "수입 스지500g.lafx", "스지"),
+                prompt("수입 사태", "수입 사태500g.lafx", "사태"),
+              ],
+            }
+          : completedResult
+      }),
+      saveProductLink,
+    }
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+
+    await screen.findByRole("heading", { name: "전체 라벨 수정" })
+    await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
+    await user.click(await screen.findByRole("button", { name: "미국산 스지 선택" }))
+    // The second label is asked right away, without running the job again.
+    await user.click(await screen.findByRole("button", { name: "호주산 사태 선택" }))
+
+    expect(saveProductLink).toHaveBeenCalledTimes(2)
+    expect(await screen.findByRole("status", { name: "라벨 수정 완료" })).toBeVisible()
+    expect(api.runValidation).toHaveBeenCalledTimes(2)
+  })
+
   test("mapping_save_failure_stays_in_dialog_with_recovery_guidance", async () => {
     const user = userEvent.setup()
     const snapshot: DesktopSnapshot = {

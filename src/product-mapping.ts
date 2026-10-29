@@ -181,7 +181,11 @@ export type VerifiedHistorySelection =
   | { readonly kind: "choice_required"; readonly historyNumbers: readonly string[] }
   | { readonly kind: "unverified"; readonly historyNumbers: readonly string[] }
 
-/** A strict latest period wins; overlaps/ties need a choice scoped to the current verified set. */
+/**
+ * A strict latest period wins. Overlapping or tied periods are equally valid verified numbers
+ * (2026-10-29 owner decision): an explicit choice still wins, otherwise the latest start date,
+ * then the lowest number, is used without asking.
+ */
 export function selectVerifiedHistoryCandidate(
   histories: readonly string[],
   periods: ReadonlyMap<string, VerifiedPeriod>,
@@ -223,5 +227,21 @@ export function selectVerifiedHistoryCandidate(
   ) {
     return { kind: "selected", historyNumber: choice.historyNumber }
   }
-  return { kind: "choice_required", historyNumbers: latest }
+  const [fallback] = latestStartFirst(latest, periods)
+  return fallback === undefined
+    ? { kind: "choice_required", historyNumbers: latest }
+    : { kind: "selected", historyNumber: fallback }
+}
+
+/** Candidates ordered by latest slaughter start, then by number, for a deterministic pick. */
+export function latestStartFirst(
+  histories: readonly string[],
+  periods: ReadonlyMap<string, VerifiedPeriod>,
+): readonly string[] {
+  const start = (history: string) => periods.get(history)?.startDate.toString() ?? ""
+  return [...histories].sort((left, right) =>
+    start(left) === start(right)
+      ? left.localeCompare(right)
+      : start(right).localeCompare(start(left)),
+  )
 }

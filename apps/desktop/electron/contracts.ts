@@ -371,7 +371,6 @@ export type DesktopLabelSafetyIssue = {
   readonly changeKind:
     | "content_outside_editable_fields"
     | "image_changed"
-    | "layout_or_style_changed"
     | "protected_data_changed"
     | "structure_changed"
   readonly relativePath: string

@@ -7,7 +7,10 @@ import { Temporal } from "@js-temporal/polyfill"
 import { expect, test } from "vitest"
 import { locateLafxHistoryNumber } from "../../../src/lafx-editable-fields.ts"
 import type { ProductMappingBinding } from "../../../src/product-mapping.ts"
-import { makeEditableLafxTestFixture } from "../../../tests/lafx-test-fixture.ts"
+import {
+  makeEditableLafxTestFixture,
+  makeHandEditedLafxFixture,
+} from "../../../tests/lafx-test-fixture.ts"
 import type { DesktopValidationRequest, DesktopValidationResult } from "../electron/contracts.ts"
 import { runDesktopValidation } from "../electron/validation-adapter.ts"
 import {
@@ -71,8 +74,9 @@ async function enrolledFixture(): Promise<Fixture> {
 const label = (fixture: Fixture, relativePath: string) =>
   join(fixture.fixture.labelFolder, relativePath)
 
-test("a manually redesigned label is skipped by name while the other labels are patched", async () => {
-  // Given: staff changed printed text outside the editable fields of one label.
+test("a label whose other printed text staff changed is still patched", async () => {
+  // Given: staff changed printed text outside the editable fields of one label. Only the
+  // numbers matter (2026-10-29 owner decision).
   const fixture = await enrolledFixture()
   const edited = makeEditableLafxTestFixture(domesticHistory, "소비기한:제조일로부터 7개월")
   await writeFile(label(fixture, domesticPath), edited)
@@ -81,18 +85,40 @@ test("a manually redesigned label is skipped by name while the other labels are 
     // When
     const result = completed(await managedRun(fixture, bulk(fixture, allPaths), "2026-09-02"))
     // Then
-    expect(result.failedFiles).toContainEqual(
-      expect.objectContaining({ relativePath: domesticPath, reason: "label_content_changed" }),
-    )
-    expect(result.modifiedFiles).toEqual([importedPath])
-    expect(await readFile(label(fixture, domesticPath))).toEqual(edited)
+    expect(result.failedFiles).toEqual([])
+    expect([...result.modifiedFiles].sort()).toEqual([...allPaths].sort())
+    const patched = await readFile(label(fixture, domesticPath))
+    expect(patched.includes(Buffer.from("제조일로부터 7개월", "utf16le"))).toBe(true)
+    expect(patched.includes(Buffer.from("2026.09.02", "utf16le"))).toBe(true)
     expect(await readFile(label(fixture, importedPath))).not.toEqual(importedBefore)
   } finally {
     await fixture.cleanup()
   }
 })
 
-test("a label file added after registration is skipped by name and the rest are patched", async () => {
+test("a label whose dates staff retyped and re-saved is still patched", async () => {
+  // Given: dates retyped in Label Artist-II moved boxes, changed a font and re-saved the file.
+  const fixture = await enrolledFixture()
+  const handEdited = makeHandEditedLafxFixture(domesticHistory)
+  await writeFile(label(fixture, domesticPath), handEdited)
+  try {
+    // When
+    const result = completed(await managedRun(fixture, bulk(fixture, allPaths), "2026-09-02"))
+    // Then
+    expect(result.failedFiles).toEqual([])
+    expect([...result.modifiedFiles].sort()).toEqual([...allPaths].sort())
+    const patched = await readFile(label(fixture, domesticPath))
+    expect(patched.includes(Buffer.from("2026.09.02", "utf16le"))).toBe(true)
+    expect(patched.includes(Buffer.from("2026.10.27", "utf16le"))).toBe(false)
+    // The staff layout survives: only the date texts were rewritten.
+    expect(patched.byteLength).toBe(handEdited.byteLength)
+    expect(patched[300]).toBe(handEdited[300])
+  } finally {
+    await fixture.cleanup()
+  }
+})
+
+test("a label file added after registration is registered and patched in the same run", async () => {
   // Given
   const fixture = await enrolledFixture()
   const addedPath = "소고기/한우안심500g.lafx"
@@ -104,11 +130,9 @@ test("a label file added after registration is skipped by name and the rest are 
       await managedRun(fixture, bulk(fixture, [...allPaths, addedPath]), "2026-09-02"),
     )
     // Then
-    expect(result.failedFiles).toContainEqual(
-      expect.objectContaining({ relativePath: addedPath, reason: "label_not_registered" }),
-    )
-    expect([...result.modifiedFiles].sort()).toEqual([...allPaths].sort())
-    expect(await readFile(label(fixture, addedPath))).toEqual(added)
+    expect(result.failedFiles).toEqual([])
+    expect([...result.modifiedFiles].sort()).toEqual([...allPaths, addedPath].sort())
+    expect(await readFile(label(fixture, addedPath))).not.toEqual(added)
   } finally {
     await fixture.cleanup()
   }

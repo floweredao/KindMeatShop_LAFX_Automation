@@ -51,6 +51,8 @@ export function ProductApp({ scenario }: ProductAppProps) {
   const [editingLink, setEditingLink] = useState<DesktopProductLinkPrompt | null>(null)
   const [mappingSaving, setMappingSaving] = useState(false)
   const [mappingSaveError, setMappingSaveError] = useState<string | null>(null)
+  // Labels linked in the open product-link prompt; the run resumes once every label is linked.
+  const [linkedMappingPaths, setLinkedMappingPaths] = useState<readonly string[]>([])
   const [completionHistoryError, setCompletionHistoryError] = useState<string | null>(null)
   const [view, setView] = useState<AppView>("bulk")
   const [settingsUi, setSettingsUi] = useState<SettingsUiState>({
@@ -466,6 +468,14 @@ export function ProductApp({ scenario }: ProductAppProps) {
     }
   }
 
+  const pendingMapping =
+    result?.kind === "mapping_required"
+      ? result.mappings.find((next) => !linkedMappingPaths.includes(next.relativePath))
+      : undefined
+  // A new run result starts a new list of labels to link.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset only when the result changes
+  useEffect(() => setLinkedMappingPaths([]), [result])
+
   async function saveMappingAndRerun(
     mapping: Extract<
       NonNullable<typeof result>,
@@ -491,6 +501,15 @@ export function ProductApp({ scenario }: ProductAppProps) {
       })
       setSettingsUi((current) => ({ ...current, snapshot: nextSnapshot }))
       if (editingLink !== null) setEditingLink(null)
+      else if (
+        result?.kind === "mapping_required" &&
+        result.mappings.some(
+          (next) =>
+            next.relativePath !== mapping.relativePath &&
+            !linkedMappingPaths.includes(next.relativePath),
+        )
+      )
+        setLinkedMappingPaths((linked) => [...linked, mapping.relativePath])
       else await resumeValidation()
     } catch {
       setMappingSaveError("상품 연결 규칙을 저장하지 못했습니다. 다시 선택하세요.")
@@ -520,8 +539,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
     }
   }
 
-  const activeMapping =
-    editingLink ?? (result?.kind === "mapping_required" ? result.mappings[0] : undefined)
+  const activeMapping = editingLink ?? pendingMapping
   return (
     <AppShell
       activeView={view}
@@ -658,8 +676,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
             else resetValidation()
           }}
           onSelect={(candidate) => {
-            const mapping =
-              editingLink ?? (result?.kind === "mapping_required" ? result.mappings[0] : undefined)
+            const mapping = editingLink ?? pendingMapping
             if (mapping !== undefined) void saveMappingAndRerun(mapping, candidate)
           }}
           saving={mappingSaving}

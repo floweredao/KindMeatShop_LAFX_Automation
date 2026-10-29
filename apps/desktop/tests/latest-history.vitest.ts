@@ -97,7 +97,7 @@ describe("latest slaughter history", { timeout: 60_000 }, () => {
     ["equal", "2026-08-25", null],
     ["overlap", "2026-08-24", "2026-08-29"],
     ["touching", "2026-08-20", "2026-08-25"],
-  ] as const)("%s_dates_are_blocked_without_arbitrary_selection", async (_name, start, end) => {
+  ] as const)("%s_dates_resolve_without_asking", async (_name, start, end) => {
     // Given
     const f = await latestFixture()
     fixture = f
@@ -105,8 +105,9 @@ describe("latest slaughter history", { timeout: 60_000 }, () => {
     f.periods.set(histories.current, [start, end])
     // When
     const result = await f.prepare()
-    // Then
-    expect(result).toMatchObject({ kind: "blocked", reason: "ambiguous_slaughter_dates" })
+    // Then: equally valid verified numbers no longer block (2026-10-29 owner decision).
+    expect(result.kind).toBe("ready")
+    if (result.kind === "ready") await result.cleanup()
   })
 
   test.each(["network_failure", "malformed_response", "unknown_record"] as const)(
@@ -260,7 +261,7 @@ describe("latest slaughter history", { timeout: 60_000 }, () => {
     expect(f.adoption(next.workspaceId)?.adoptedHistoryNumber).toBe(histories.xlsx)
   })
 
-  test("domestic_lot_maximum_member_date_prevents_false_newer_xlsx_selection", async () => {
+  test("domestic_lot_overlapping_the_xlsx_history_resolves_without_asking", async () => {
     // Given
     const f = await latestFixture()
     fixture = f
@@ -289,7 +290,8 @@ describe("latest slaughter history", { timeout: 60_000 }, () => {
       undefined,
       createRoutedHistoryGateway({ meatWatchImport: f.provider, mtraceDomestic: domestic }),
     )
-    // Then: XLSX 25-Aug overlaps the lot's 20..29-Aug interval.
-    expect(result).toMatchObject({ kind: "blocked", reason: "ambiguous_slaughter_dates" })
+    // Then: XLSX 25-Aug overlaps the lot's 20..29-Aug interval; both are verified numbers.
+    expect(result.kind).toBe("ready")
+    if (result.kind === "ready") await result.cleanup()
   })
 })

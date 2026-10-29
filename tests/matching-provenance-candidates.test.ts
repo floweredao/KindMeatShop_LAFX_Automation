@@ -97,7 +97,7 @@ test("XLSX duplicate histories reach real provenance verification and newest dec
   ).toMatchObject({ kind: "resolved", decision: { historyNumber: histories[1], source: "xlsx" } })
 })
 
-test("provenance exposes a tied-history choice and accepts an exact-set selection", () => {
+test("provenance resolves a tied history without asking and honours an exact-set selection", () => {
   const entry = entryFor()
   const periods = new Map(
     histories.map((history) => [
@@ -115,9 +115,8 @@ test("provenance exposes a tied-history choice and accepts an exact-set selectio
     workspace: { rootIdentity: "root", workspaceId: "a" },
   }
   expect(decideLabel(context)).toMatchObject({
-    kind: "history_choice_required",
-    historyNumbers: histories,
-    candidateHistoryNumbers: histories,
+    kind: "resolved",
+    decision: { historyNumber: [...histories].sort()[0] },
   })
   expect(
     decideLabel({

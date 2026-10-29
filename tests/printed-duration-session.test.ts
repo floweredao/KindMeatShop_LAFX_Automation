@@ -96,13 +96,13 @@ for (const [printedExpiry, expectedExpiry] of [
   })
 }
 
-for (const [printedText, reason] of [
-  ["제품명:가브리살", "printed_duration_missing"],
-  ["소비기한:제조일로부터 여러 개월", "printed_duration_malformed"],
-  ["소비기한:제조일로부터 7일\r\n유통기한:제조일로부터 6개월", "printed_duration_conflict"],
+for (const printedText of [
+  "제품명:가브리살",
+  "소비기한:제조일로부터 여러 개월",
+  "소비기한:제조일로부터 7일\r\n유통기한:제조일로부터 6개월",
 ] as const) {
-  test(`blocks_${reason}_without_a_folder_fallback`, async () => {
-    // Given
+  test(`keeps_the_printed_date_gap_without_a_readable_duration_${printedText.length}`, async () => {
+    // Given: no single readable "제조일로부터 N" line; the label prints 2026.01.07 -> 2026.07.06.
     const relativePath = "냉장/가브리살500g.lafx"
     const fixture = await createSessionFixture(
       [["수입 돼지고기", "가브리살", "스페인", "951089200145"]],
@@ -113,25 +113,22 @@ for (const [printedText, reason] of [
         join(fixture.labelFolder, relativePath),
         makeEditableLafxWithProductTextFixture(printedText),
       )
-      const sourceHashes = await fixture.sourceHashes()
-      const { gateway, lookups } = createFixtureGateway({ "951089200145": "2026-01-01" })
+      const { gateway } = createFixtureGateway({ "951089200145": "2026-01-01" })
       // When
       const result = await runValidationSession(
         {
           ...fixture,
           manufacturingDate: Temporal.PlainDate.from("2026-09-13"),
-          sessionId: "blocked-printed-duration",
+          sessionId: "printed-date-gap",
         },
         { meatWatch: gateway },
       )
-      // Then
-      expect(result.ok).toBe(true)
-      if (!result.ok) throw new Error(JSON.stringify(result.error))
-      expect(result.failedFiles).toEqual([{ relativePath, reason }])
-      expect(result.modifiedFiles).toEqual([])
-      expect(result.output).toBeNull()
-      expect(lookups).toEqual([])
-      expect(await fixture.sourceHashes()).toEqual(sourceHashes)
+      // Then: the same 180-day gap from the new packaging date.
+      if (!result.ok || !result.output?.currentPath) throw new Error(JSON.stringify(result))
+      expect(result.failedFiles).toEqual([])
+      expect(result.modifiedFiles).toEqual([relativePath])
+      const output = await readFile(join(result.output.currentPath, relativePath))
+      expect(locateLafxEditableFields(output)?.practicalExpiry.content.value).toBe("2027.03.12")
     } finally {
       await removeSessionFixture(fixture)
     }

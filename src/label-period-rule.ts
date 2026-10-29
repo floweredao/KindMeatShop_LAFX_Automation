@@ -64,5 +64,23 @@ export async function readLabelExpiryTerms(
   )
     return { ok: false, reason: "source_changed" }
   const printed = readPrintedDuration(source.bytes)
-  return printed.ok ? { ok: true, ...periodRuleOf(source.bytes, printed.duration) } : printed
+  if (printed.ok) return { ok: true, ...periodRuleOf(source.bytes, printed.duration) }
+  if (printed.reason === "invalid_source") return printed
+  return printedDateGap(source.bytes) ?? printed
+}
+
+/**
+ * Without a readable "제조일로부터 N일/개월" line the label keeps the gap it already prints
+ * between its packaging and expiry dates (2026-10-29 owner decision). The slaughter-date
+ * maximum still caps the result.
+ */
+function printedDateGap(bytes: Uint8Array): ({ readonly ok: true } & LabelPeriodRule) | null {
+  const fields = locateLafxDateFields(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength))
+  const start = fields === null ? null : printedDate(fields.manufacturingDate.content.value)
+  const expiry = fields === null ? null : printedDate(fields.practicalExpiry.content.value)
+  if (start === null || expiry === null) return null
+  const days = start.until(expiry, { largestUnit: "day" }).days
+  return days > 0
+    ? { ok: true, duration: { unit: "days", value: days }, periodEnd: "same_day" }
+    : null
 }

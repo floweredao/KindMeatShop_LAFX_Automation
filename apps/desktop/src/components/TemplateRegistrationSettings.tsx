@@ -8,7 +8,7 @@ import type {
 import { InlineAlert } from "./Feedback.tsx"
 
 const candidateReasons = {
-  changed: "날짜·이력번호 말고 문구·배치·그림이 바뀐 라벨",
+  changed: "날짜·이력번호 말고 문구·그림이 바뀌었거나 칸을 넣고 뺀 라벨",
   new: "처음 등록한 뒤 새로 넣은 라벨",
 } as const
 
@@ -183,8 +183,8 @@ export function TemplateRegistrationSettings({
       <header className="settings-section-header">
         <h2 id={headingId}>새 라벨·디자인 변경 등록</h2>
         <p>
-          처음 등록한 뒤 새로 넣은 라벨과 문구·배치를 바꾼 라벨은 기준에 등록해야 수정됩니다. 등록
-          전 기준은 그대로 보관합니다.
+          새로 넣은 라벨은 다음 작업에서 저절로 기준에 등록하고 수정합니다. 여기서는 미리 등록하거나
+          마지막 등록을 되돌릴 수 있습니다. 등록 전 기준은 그대로 보관합니다.
         </p>
       </header>
       {feedback === null ? null : (

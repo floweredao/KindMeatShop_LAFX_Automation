@@ -146,12 +146,29 @@ describe("bounded Austrian legacy format", () => {
     expect(locateLafxDateFields(bytes)).toBeNull()
   })
 
-  test("rejects shifted legacy geometry", () => {
+  test("locates the legacy dates after staff nudged and resized the date boxes", () => {
+    // Given
+    const bytes = austrianFixture()
+    const strings = readLafxStrings(bytes, 1000)
+    const manufacturing = strings?.find((item) => item.value === "2022..07.12")
+    const expiry = strings?.find((item) => item.value === "2023.01.08")
+    if (manufacturing === undefined || expiry === undefined) throw new Error("missing date")
+    bytes.writeDoubleLE(33, manufacturing.endOffset + 9)
+    bytes.writeDoubleLE(103, manufacturing.endOffset + 9 + 16)
+    bytes.writeDoubleLE(244, expiry.endOffset + 9 + 8)
+    // When
+    const fields = locateLafxDateFields(bytes)
+    // Then
+    expect(fields?.manufacturingDate.content.value).toBe("2022..07.12")
+    expect(fields?.practicalExpiry.content.value).toBe("2023.01.08")
+  })
+
+  test("rejects legacy geometry moved beyond a manual nudge", () => {
     // Given
     const bytes = austrianFixture()
     const record = readLafxStrings(bytes, 1000)?.find((item) => item.value === "2022..07.12")
     if (record === undefined) throw new Error("missing date")
-    bytes.writeDoubleLE(31, record.endOffset + 9)
+    bytes.writeDoubleLE(39, record.endOffset + 9)
     // When / Then
     expect(locateLafxDateFields(bytes)).toBeNull()
   })

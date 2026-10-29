@@ -73,8 +73,6 @@ export function provenanceBlockedMessage(
     switch (issue.changeKind) {
       case "content_outside_editable_fields":
         return "날짜·이력번호가 아닌 라벨 내용이 변경되었습니다."
-      case "layout_or_style_changed":
-        return "라벨의 글꼴·크기 또는 배치가 변경되었습니다."
       case "image_changed":
         return "라벨에 포함된 이미지가 변경되었습니다."
       case "protected_data_changed":

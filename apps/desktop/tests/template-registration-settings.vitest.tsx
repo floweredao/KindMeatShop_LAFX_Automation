@@ -42,7 +42,9 @@ test("lists each label with its reason and registers nothing when cancelled", as
   const { registerTemplateLabels, user } = await fixture()
   const list = screen.getByRole("list", { name: "기준에 등록할 라벨" })
   expect(within(list).getByText("처음 등록한 뒤 새로 넣은 라벨")).toBeVisible()
-  expect(within(list).getByText("날짜·이력번호 말고 문구·배치·그림이 바뀐 라벨")).toBeVisible()
+  expect(
+    within(list).getByText("날짜·이력번호 말고 문구·그림이 바뀌었거나 칸을 넣고 뺀 라벨"),
+  ).toBeVisible()
 
   // When
   await user.click(screen.getByRole("button", { name: "선택한 라벨 기준에 등록" }))
