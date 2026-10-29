@@ -89,7 +89,7 @@ export function provenanceBlockedMessage(
     case "label_species_conflict":
       return "라벨의 소·돼지 축종 정보가 서로 다릅니다. 제품 표시와 이력번호를 확인하세요."
     case "excluded_label_not_in_folder":
-      return "예외 파일 목록이 현재 원본 라벨 폴더와 다릅니다. 목록을 다시 확인하세요."
+      return "예외 라벨 목록이 현재 원본 라벨 폴더와 다릅니다. 목록을 다시 확인하세요."
     case "individual_label_not_in_folder":
       return "개별 라벨은 설정된 라벨 폴더 안의 .lafx 파일만 선택할 수 있습니다."
     case "label_inventory_changed":

@@ -276,7 +276,7 @@ export function errorMessage(error: ValidationSessionError): string {
         ? `라벨의 소·돼지 축종 정보가 서로 다릅니다. 제품 표시와 이력번호를 확인하세요: ${error.cause.relativePath}`
         : `라벨과 XLSX 상품명이 여러 행에 겹칩니다: ${error.cause.relativePath}`
     case "excluded_label_not_in_folder":
-      return "예외 파일 목록이 현재 원본 라벨 폴더와 다릅니다. 목록을 다시 확인하세요."
+      return "예외 라벨 목록이 현재 원본 라벨 폴더와 다릅니다. 목록을 다시 확인하세요."
     case "label_inventory_changed":
       return "원본 라벨 폴더의 파일 목록이 바뀌었습니다. 새 목록을 확인한 뒤 다시 실행하세요."
     case "individual_label_not_in_folder":

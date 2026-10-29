@@ -168,7 +168,7 @@ describe("requested 0.5.0 corrections", () => {
       expect(actionRule.style.borderTop).toBe("0px")
 
       await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
-      await screen.findByRole("button", { name: "상세 보기" })
+      await screen.findByRole("button", { name: "전체 내역 보기" })
       const summaryPosition =
         screen
           .getByRole("region", { name: "이번 작업 결과" })
@@ -188,7 +188,7 @@ describe("requested 0.5.0 corrections", () => {
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp scenario="notices" />)
 
-    const summaryHeading = await screen.findByRole("heading", { name: "이번 작업 요약" })
+    const summaryHeading = await screen.findByRole("heading", { name: "이번 작업 결과" })
     const summary = summaryHeading.closest<HTMLElement>(".work-summary")
     if (summary === null) throw new Error("Expected work summary")
     expect(within(summary).queryByRole("button", { name: "새 라벨 수정 시작" })).toBeNull()
@@ -196,7 +196,7 @@ describe("requested 0.5.0 corrections", () => {
       within(summary).queryByRole("button", { name: "소고기·돼지고기 폴더 나란히 열기" }),
     ).toBeNull()
     expect(screen.queryByRole("group", { name: "수정 완료 후 작업" })).toBeNull()
-    expect(screen.getByRole("status", { name: "라벨 수정 완료" })).toBeVisible()
+    expect(screen.getByRole("heading", { name: "이번 작업 결과" })).toBeVisible()
     expect(screen.getByRole("button", { name: "새 라벨 수정 시작" })).toBeVisible()
     expect(screen.queryByRole("button", { name: "새 검증 시작" })).toBeNull()
     const sidebar = screen.getByRole("complementary", { name: "주요 메뉴" })
@@ -208,7 +208,7 @@ describe("requested 0.5.0 corrections", () => {
     expect(splitFolders.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     )
-    const details = screen.getByRole("button", { name: "상세 보기" })
+    const details = screen.getByRole("button", { name: "전체 내역 보기" })
     expect(details).toBeVisible()
     await userEvent.setup().click(details)
     expect(screen.getByText("교체 필요")).toBeVisible()
@@ -225,25 +225,21 @@ describe("requested 0.5.0 corrections", () => {
 
     await screen.findByRole("heading", { name: "전체 라벨 수정" })
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
-    await screen.findByRole("status", { name: "라벨 수정 완료" })
+    await screen.findByRole("heading", { name: "이번 작업 결과" })
 
     await user.click(screen.getByRole("button", { name: "개별 라벨 수정" }))
-    expect(screen.getByRole("heading", { name: "이번 작업 요약" })).toBeVisible()
-    expect(screen.getByText("검증 완료", { selector: "dt" }).nextElementSibling).toHaveTextContent(
-      "2",
-    )
+    expect(screen.getByRole("heading", { name: "이번 작업 결과" })).toBeVisible()
+    expect(screen.getByText("완료", { exact: true }).closest("li")).toHaveTextContent("2")
 
     await user.click(screen.getByRole("button", { name: "설정" }))
     expect(screen.getByRole("button", { name: "소고기·돼지고기 폴더 나란히 열기" })).toBeEnabled()
 
     await user.click(screen.getByRole("button", { name: "전체 라벨 수정" }))
-    expect(screen.getByRole("heading", { name: "이번 작업 요약" })).toBeVisible()
-    expect(screen.getByText("검증 완료", { selector: "dt" }).nextElementSibling).toHaveTextContent(
-      "2",
-    )
+    expect(screen.getByRole("heading", { name: "이번 작업 결과" })).toBeVisible()
+    expect(screen.getByText("완료", { exact: true }).closest("li")).toHaveTextContent("2")
 
     await user.click(screen.getByRole("button", { name: "새 라벨 수정 시작" }))
-    expect(screen.queryByRole("status", { name: "라벨 수정 완료" })).toBeNull()
+    expect(screen.queryByRole("heading", { name: "이번 작업 결과" })).toBeNull()
     expect(screen.getByRole("button", { name: "라벨 검증 및 수정" })).toBeEnabled()
   })
 
@@ -259,10 +255,10 @@ describe("requested 0.5.0 corrections", () => {
 
     await screen.findByRole("heading", { name: "전체 라벨 수정" })
     await user.click(screen.getByRole("button", { name: "설정" }))
-    await user.click(screen.getByRole("button", { name: "예외 파일 선택" }))
+    await user.click(screen.getByRole("button", { name: "예외 처리할 라벨 고르기" }))
 
     expect(chooseExcludedLabels).toHaveBeenCalledOnce()
-    const exceptionList = screen.getByRole("list", { name: "예외 파일 목록" })
+    const exceptionList = screen.getByRole("list", { name: "예외 라벨 목록" })
     expect(within(exceptionList).getByText("돼지고기/가브리살500g.lafx")).toBeVisible()
     expect(within(exceptionList).queryByRole("checkbox")).toBeNull()
   })
@@ -284,7 +280,7 @@ describe("requested 0.5.0 corrections", () => {
         .getByRole("heading", { name: "이력 조회 설정" })
         .closest<HTMLElement>(".connection-panel")
       const exclusions = screen
-        .getByRole("heading", { name: "예외 파일 등록" })
+        .getByRole("heading", { name: "예외 라벨" })
         .closest<HTMLElement>(".exclusion-label-list")
       const save = screen.getByRole("button", { name: "설정 저장" })
       if (apiPanel === null || exclusions === null) throw new Error("Expected settings panels")

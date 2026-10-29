@@ -1,4 +1,4 @@
-import { Link2, TriangleAlert } from "lucide-react"
+import { Link2, Network, TriangleAlert } from "lucide-react"
 import { useId, useState } from "react"
 import type {
   DesktopProductLinkPrompt,
@@ -16,6 +16,7 @@ export function WorkspaceSettings({
   labelPaths = [],
   onSnapshot,
   onEditLink,
+  onOpenLedgerMap,
 }: {
   readonly workspace: DesktopWorkspaceSnapshot | undefined
   readonly api: KindMeatDesktopApi
@@ -23,6 +24,7 @@ export function WorkspaceSettings({
   readonly labelPaths?: readonly string[]
   readonly onSnapshot: (snapshot: DesktopSnapshot) => void
   readonly onEditLink: (mapping: DesktopProductLinkPrompt) => void
+  readonly onOpenLedgerMap?: () => void
 }) {
   const labelPickerId = useId()
   const [selectedPath, setSelectedPath] = useState("")
@@ -52,6 +54,12 @@ export function WorkspaceSettings({
         <p>
           이름이 다른 같은 상품을 연결할 때 사용합니다. 연결하지 않은 라벨은 기존 번호를 검증합니다.
         </p>
+        {onOpenLedgerMap === undefined ? null : (
+          <button className="secondary-button" onClick={onOpenLedgerMap} type="button">
+            <Network aria-hidden="true" />
+            관리대장 ↔ 라벨 연결 보기
+          </button>
+        )}
       </header>
       {feedback === null ? null : (
         <InlineAlert tone={feedback.tone}>{feedback.message}</InlineAlert>

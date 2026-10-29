@@ -12,9 +12,11 @@ import { AppShell, type AppView } from "./components/AppShell.tsx"
 import { InlineAlert } from "./components/Feedback.tsx"
 import { HistoryChoiceDialog } from "./components/HistoryChoiceDialog.tsx"
 import { LabelBackupSettings } from "./components/LabelBackupSettings.tsx"
+import { LedgerLabelMapDialog } from "./components/LedgerLabelMapDialog.tsx"
 import { ProductMappingDialog } from "./components/ProductMappingDialog.tsx"
 import { TemplateRegistrationSettings } from "./components/TemplateRegistrationSettings.tsx"
 import { WorkspaceSettings } from "./components/WorkspaceSettings.tsx"
+import type { LabelExceptionRow } from "./label-exceptions.ts"
 import {
   browserDesktopApi,
   browserSnapshot,
@@ -53,6 +55,11 @@ export function ProductApp({ scenario }: ProductAppProps) {
   const [mappingSaveError, setMappingSaveError] = useState<string | null>(null)
   // Labels linked in the open product-link prompt; the run resumes once every label is linked.
   const [linkedMappingPaths, setLinkedMappingPaths] = useState<readonly string[]>([])
+  const [skippedMappingPaths, setSkippedMappingPaths] = useState<readonly string[]>([])
+  const [ledgerMapOpen, setLedgerMapOpen] = useState(false)
+  const [returnToLedgerMap, setReturnToLedgerMap] = useState(false)
+  const [exceptionBusy, setExceptionBusy] = useState(false)
+  const [exceptionError, setExceptionError] = useState<string | null>(null)
   const [completionHistoryError, setCompletionHistoryError] = useState<string | null>(null)
   const [view, setView] = useState<AppView>("bulk")
   const [settingsUi, setSettingsUi] = useState<SettingsUiState>({
@@ -80,6 +87,8 @@ export function ProductApp({ scenario }: ProductAppProps) {
   const {
     actionState,
     changeValidationMode,
+    exceptionRows,
+    validationMode,
     chooseIndividualLabel,
     excludedLabelPaths,
     individualLabelPath,
@@ -365,7 +374,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
           ...current,
           snapshot: next,
           settingsFeedback: {
-            message: "자동 수정에서 제외할 라벨을 저장했습니다.",
+            message: "예외 라벨을 저장했습니다.",
             tone: "success",
           },
         }))
@@ -374,7 +383,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
       setSettingsUi((current) => ({
         ...current,
         settingsFeedback: {
-          message: "예외 파일 선택 창을 열지 못했습니다. 다시 시도하세요.",
+          message: "예외 처리할 라벨 선택 창을 열지 못했습니다. 다시 시도하세요.",
           tone: "error",
         },
       }))
@@ -395,7 +404,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
       setSettingsUi((current) => ({
         ...current,
         settingsFeedback: {
-          message: "예외 파일 저장에 실패했습니다. 다시 시도하세요.",
+          message: "예외 라벨 저장에 실패했습니다. 다시 시도하세요.",
           tone: "error",
         },
       }))
@@ -468,13 +477,117 @@ export function ProductApp({ scenario }: ProductAppProps) {
     }
   }
 
+  const handledMappingPaths = [...linkedMappingPaths, ...skippedMappingPaths]
   const pendingMapping =
     result?.kind === "mapping_required"
-      ? result.mappings.find((next) => !linkedMappingPaths.includes(next.relativePath))
+      ? result.mappings.find((next) => !handledMappingPaths.includes(next.relativePath))
+      : undefined
+  const mappingPosition =
+    result?.kind === "mapping_required"
+      ? { index: handledMappingPaths.length + 1, total: result.mappings.length }
       : undefined
   // A new run result starts a new list of labels to link.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset only when the result changes
-  useEffect(() => setLinkedMappingPaths([]), [result])
+  useEffect(() => {
+    setLinkedMappingPaths([])
+    setSkippedMappingPaths([])
+  }, [result])
+
+  function hasMappingAfter(relativePath: string): boolean {
+    return (
+      result?.kind === "mapping_required" &&
+      result.mappings.some(
+        (next) =>
+          next.relativePath !== relativePath && !handledMappingPaths.includes(next.relativePath),
+      )
+    )
+  }
+
+  function skipMapping(relativePath: string) {
+    if (mappingSaving) return
+    setMappingSaveError(null)
+    if (hasMappingAfter(relativePath))
+      setSkippedMappingPaths((skipped) => [...skipped, relativePath])
+    else void resumeValidation(undefined, [...skippedMappingPaths, relativePath])
+  }
+
+  async function changeException(operation: () => Promise<DesktopSnapshot | null>) {
+    if (exceptionBusy) return
+    setExceptionBusy(true)
+    setExceptionError(null)
+    try {
+      const next = await operation()
+      if (next !== null) setSettingsUi((current) => ({ ...current, snapshot: next }))
+    } catch {
+      setExceptionError("예외 라벨을 저장하지 못했어요. 다시 눌러 주세요.")
+    } finally {
+      setExceptionBusy(false)
+    }
+  }
+
+  function excludeLabel(relativePath: string) {
+    void changeException(async () => {
+      if (api.saveExcludedLabels === undefined) {
+        selectExcludedLabels([relativePath])
+        return null
+      }
+      return api.saveExcludedLabels([...new Set([...excludedLabelPaths, relativePath])])
+    })
+  }
+
+  function releaseException(row: Exclude<LabelExceptionRow, { readonly kind: "active" }>) {
+    void changeException(async () => {
+      if (row.kind === "manual") {
+        if (api.saveExcludedLabels === undefined) {
+          removeExcludedLabel(row.relativePath)
+          return null
+        }
+        return api.saveExcludedLabels(
+          excludedLabelPaths.filter((path) => path !== row.relativePath),
+        )
+      }
+      if (api.saveLabelException === undefined) throw new Error("Unavailable")
+      return api.saveLabelException({ action: "release_auto", relativePath: row.relativePath })
+    })
+  }
+
+  function keepException(relativePath: string) {
+    void changeException(async () => {
+      if (api.saveLabelException === undefined) throw new Error("Unavailable")
+      return api.saveLabelException({ action: "keep_excluded", relativePath })
+    })
+  }
+
+  async function openSourceFile(
+    request: Parameters<NonNullable<typeof api.openSourceFile>>[0],
+  ): Promise<string | null> {
+    try {
+      const response = await api.openSourceFile?.(request)
+      return response === undefined || response.kind === "opened" ? null : response.message
+    } catch {
+      return "파일을 열지 못했어요. 다시 눌러 주세요."
+    }
+  }
+
+  async function linkFromLedgerMap(relativePath: string) {
+    if (api.getProductLinkCandidates === undefined) return
+    setLedgerMapOpen(false)
+    try {
+      setMappingSaveError(null)
+      setEditingLink(await api.getProductLinkCandidates(relativePath))
+      setReturnToLedgerMap(true)
+    } catch {
+      setLedgerMapOpen(true)
+    }
+  }
+
+  function finishEditingLink() {
+    setEditingLink(null)
+    if (returnToLedgerMap) {
+      setReturnToLedgerMap(false)
+      setLedgerMapOpen(true)
+    }
+  }
 
   async function saveMappingAndRerun(
     mapping: Extract<
@@ -500,17 +613,10 @@ export function ProductApp({ scenario }: ProductAppProps) {
         },
       })
       setSettingsUi((current) => ({ ...current, snapshot: nextSnapshot }))
-      if (editingLink !== null) setEditingLink(null)
-      else if (
-        result?.kind === "mapping_required" &&
-        result.mappings.some(
-          (next) =>
-            next.relativePath !== mapping.relativePath &&
-            !linkedMappingPaths.includes(next.relativePath),
-        )
-      )
+      if (editingLink !== null) finishEditingLink()
+      else if (hasMappingAfter(mapping.relativePath))
         setLinkedMappingPaths((linked) => [...linked, mapping.relativePath])
-      else await resumeValidation()
+      else await resumeValidation(undefined, skippedMappingPaths)
     } catch {
       setMappingSaveError("상품 연결 규칙을 저장하지 못했습니다. 다시 선택하세요.")
     } finally {
@@ -577,8 +683,20 @@ export function ProductApp({ scenario }: ProductAppProps) {
           completionHistory={snapshot.completionHistory ?? []}
           completionHistoryError={completionHistoryError}
           connection={snapshot.connection}
-          excludedLabelCount={excludedLabelPaths.length}
+          excludedLabelCount={
+            exceptionRows.length === 0
+              ? excludedLabelPaths.length
+              : exceptionRows.filter((row) => row.kind !== "active").length
+          }
           excludedLabelPaths={excludedLabelPaths}
+          exceptions={{
+            busy: exceptionBusy,
+            error: exceptionError,
+            onExclude: excludeLabel,
+            onKeepExcluded: keepException,
+            onRelease: releaseException,
+            rows: exceptionRows,
+          }}
           individualLabelPath={individualLabelPath}
           labelList={labelList}
           mode={view}
@@ -586,6 +704,8 @@ export function ProductApp({ scenario }: ProductAppProps) {
           onChooseIndividualLabel={chooseIndividualLabel}
           onClearHistory={clearCompletionHistory}
           onOpenHistoryOutput={(entryId) => void openOutputFolder(entryId)}
+          onOpenLedgerMap={() => setLedgerMapOpen(true)}
+          {...(api.openSourceFile === undefined ? {} : { onOpenSource: openSourceFile })}
           onRun={runValidation}
           onStartNewRun={resetValidation}
           progress={validationProgress}
@@ -626,6 +746,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
                 setMappingSaveError(null)
                 setEditingLink(mapping)
               }}
+              onOpenLedgerMap={() => setLedgerMapOpen(true)}
             />
           }
           connection={snapshot.connection}
@@ -670,16 +791,30 @@ export function ProductApp({ scenario }: ProductAppProps) {
         <ProductMappingDialog
           error={mappingSaveError}
           mapping={activeMapping}
+          key={activeMapping.relativePath}
           onCancel={() => {
             setMappingSaveError(null)
-            if (editingLink !== null) setEditingLink(null)
+            if (editingLink !== null) finishEditingLink()
             else resetValidation()
           }}
           onSelect={(candidate) => {
             const mapping = editingLink ?? pendingMapping
             if (mapping !== undefined) void saveMappingAndRerun(mapping, candidate)
           }}
-          saving={mappingSaving}
+          {...(editingLink === null && validationMode === "bulk"
+            ? { onSkip: () => skipMapping(activeMapping.relativePath) }
+            : {})}
+          {...(editingLink === null && mappingPosition !== undefined
+            ? { position: mappingPosition }
+            : {})}
+          saving={mappingSaving || validationRunning}
+        />
+      ) : null}
+      {ledgerMapOpen ? (
+        <LedgerLabelMapDialog
+          api={api}
+          onClose={() => setLedgerMapOpen(false)}
+          onLink={(relativePath) => void linkFromLedgerMap(relativePath)}
         />
       ) : null}
     </AppShell>

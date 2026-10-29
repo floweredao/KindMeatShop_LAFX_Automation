@@ -1,275 +1,240 @@
-import { BadgeCheck, CircleX } from "lucide-react"
-import { useEffect, useId, useRef, useState } from "react"
-import type { DesktopValidationResult } from "../../electron/contracts.ts"
+import { CircleAlert, CircleCheck, CircleMinus, TriangleAlert } from "lucide-react"
+import { useId, useState } from "react"
+import type { DesktopCompletedValidationResult } from "../../electron/contracts.ts"
 import { formatDisplayPath } from "../display-path.ts"
+import { formatMonthDay } from "../label-exceptions.ts"
+import { groupProblems, problemGroupCopy } from "../result-groups.ts"
 import { InlineAlert } from "./Feedback.tsx"
-import { FailureGroupList, FileResultList } from "./FileResultList.tsx"
-import { NoticeList } from "./NoticeList.tsx"
+import { ProblemGroupMark } from "./ProblemGroupMark.tsx"
+import {
+  ResultDetailsDialog,
+  type ResultFilter,
+  type ResultRowActions,
+} from "./ResultDetailsDialog.tsx"
 
-type CompletedValidation = Extract<DesktopValidationResult, { readonly kind: "completed" }>
-
-type CompletedResultsProps = {
-  readonly result: CompletedValidation
+type CompletedResultsProps = ResultRowActions & {
+  readonly completedAt?: string
   readonly detailsOnly?: boolean
+  readonly labelCount?: number
   readonly onClose?: () => void
+  readonly result: DesktopCompletedValidationResult
 }
 
-const correctionStatusLabels = {
-  applied: "반영함",
-  not_applied: "반영하지 않음",
-  not_published: "라벨에 저장하지 못함",
-} as const
+function daysText(daysRemaining: number): string {
+  if (daysRemaining === 0) return "오늘 끝나요"
+  return daysRemaining < 0 ? `${-daysRemaining}일 지났어요` : `${daysRemaining}일 남았어요`
+}
 
-export function CompletedResults({ result, detailsOnly = false, onClose }: CompletedResultsProps) {
-  const summaryTitleId = useId()
-  const detailsTitleId = useId()
+export function CompletedResults({
+  completedAt,
+  detailsOnly = false,
+  labelCount,
+  onClose,
+  result,
+  ...actions
+}: CompletedResultsProps) {
+  const titleId = useId()
+  const [filter, setFilter] = useState<ResultFilter | null>(detailsOnly ? { kind: "all" } : null)
   const modifiedPaths = new Set(result.modifiedFiles)
-  const adoptionCount = result.historySources.filter(
-    (item) => modifiedPaths.has(item.relativePath) && item.source === "adoption",
-  ).length
-  const externalCount = result.historySources.filter(
-    (item) => modifiedPaths.has(item.relativePath) && item.source === "external",
-  ).length
-  const embeddedCount = result.historySources.filter(
-    (item) => modifiedPaths.has(item.relativePath) && item.source === "embedded",
-  ).length
+  const sourceCount = (source: string) =>
+    result.historySources.filter(
+      (item) => modifiedPaths.has(item.relativePath) && item.source === source,
+    ).length
   const allExcluded =
     result.editedCount === 0 && (result.readyFiles?.length === 0 || result.outputPath === null)
-  const highlightedFailures = result.failedFiles.slice(0, 3)
-  const highlightedNotices = result.replacementList.slice(0, 3)
-  const [detailsOpen, setDetailsOpen] = useState(detailsOnly)
-  const dialogRef = useRef<HTMLDialogElement>(null)
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (dialog === null) {
-      return
-    }
-    if (detailsOpen && !dialog.open) {
-      if (typeof dialog.showModal === "function") {
-        dialog.showModal()
-      } else {
-        dialog.setAttribute("open", "")
-      }
-    }
-    if (!detailsOpen && dialog.open) {
-      if (typeof dialog.close === "function") {
-        dialog.close()
-      } else {
-        dialog.removeAttribute("open")
-      }
-    }
-  }, [detailsOpen])
+  const problems = groupProblems(result.failedFiles)
+  const excludedCount = result.excludedLabelPaths?.length ?? 0
+  const total =
+    labelCount ?? result.modifiedFiles.length + result.failedFiles.length + excludedCount
+  const [firstNotice] = result.replacementList
+  const close = () => {
+    setFilter(null)
+    onClose?.()
+  }
+  const providers = new Set(
+    result.failedFiles.flatMap((file) =>
+      file.reason === "history_lookup_failed" ? [file.provider ?? "meatwatch_import"] : [],
+    ),
+  )
+  const retrySummary =
+    providers.size === 1
+      ? `${providers.has("mtrace_domestic") ? "Mtrace" : "MeatWatch"}에서 답이 안 왔어요. 잠시 뒤 다시 돌리면 돼요.`
+      : problemGroupCopy.retry_lookup.summary
 
   return (
-    <section aria-label="이번 작업 결과" className="completed-results">
+    <section aria-labelledby={titleId} className="completed-results">
       {detailsOnly ? null : (
-        <section className="work-summary" aria-labelledby={summaryTitleId}>
-          <header className="work-summary-header panel-header">
-            <div>
-              <h2 id={summaryTitleId}>
-                {result.correction === undefined ? "이번 작업 요약" : "현장 이력번호 정정 결과"}
-              </h2>
-              <p>처리 결과를 확인하고, 파일별 내역은 상세 보기에서 확인하세요.</p>
-            </div>
-            <button className="secondary-button" onClick={() => setDetailsOpen(true)} type="button">
-              상세 보기
-            </button>
+        <section className="work-summary result-summary">
+          <header className="result-summary-heading">
+            <h2 id={titleId}>
+              {result.correction === undefined ? "이번 작업 결과" : "현장 이력번호 정정 결과"}
+            </h2>
+            <p>
+              {completedAt === undefined ? "오늘" : formatMonthDay(completedAt)} · 라벨 {total}개
+            </p>
           </header>
-          <div className="work-summary-body">
-            {result.historyPersistenceWarning === undefined ? null : (
-              <InlineAlert tone="error">
-                <strong>완료 내역이 저장되지 않았습니다</strong>
-                <p>{result.historyPersistenceWarning}</p>
-              </InlineAlert>
-            )}
-            {result.correction === undefined ? null : (
-              <InlineAlert tone={result.correction.status === "applied" ? "success" : "warning"}>
-                <strong>
-                  {result.correction.status === "applied"
-                    ? "요청한 이력번호 반영 확인"
-                    : "요청한 이력번호가 반영되지 않았습니다"}
-                </strong>
-                <p>
-                  {result.correction.relativePath} · 요청 {result.correction.requestedHistoryNumber}{" "}
-                  · 출력 {result.correction.appliedHistoryNumber ?? "발행 안 됨"}
-                </p>
-              </InlineAlert>
-            )}
-            {allExcluded ? (
-              <InlineAlert tone="error">
-                <strong>수정된 라벨이 없습니다</strong>
-                <p>
-                  {result.failedFiles.length > 0
-                    ? "안전 기준을 통과하지 못해 모든 라벨이 제외되었습니다."
-                    : "선택한 범위에 수정할 라벨이 없어 기존 파일을 그대로 두었습니다."}
-                </p>
-                <ul className="result-highlight-list result-path-list">
-                  {highlightedFailures.map((failure) => (
-                    <li key={failure.relativePath}>{failure.relativePath}</li>
-                  ))}
-                </ul>
-                {result.failedFiles.length > highlightedFailures.length ? (
-                  <small>외 {result.failedFiles.length - highlightedFailures.length}개</small>
-                ) : null}
-              </InlineAlert>
-            ) : highlightedNotices.length > 0 ? (
-              <InlineAlert tone="warning">
-                <strong>이력번호 교체 시점을 확인하세요</strong>
-                <ul className="result-highlight-list">
-                  {highlightedNotices.map((notice) => (
-                    <li key={`${notice.historyNumber}-${notice.practicalExpiry}`}>
-                      <span className="result-highlight-product">
-                        {notice.partName} <code>{notice.historyNumber}</code>
-                      </span>
-                      <span>
-                        최대 소비기한{" "}
-                        <span className="result-highlight-days">
-                          {notice.daysRemaining === 0 ? (
-                            "오늘 끝남"
-                          ) : (
-                            <>
-                              <span className="result-highlight-number">
-                                {Math.abs(notice.daysRemaining)}
-                              </span>
-                              {notice.daysRemaining < 0 ? "일 지남" : "일 남음"}
-                            </>
-                          )}
+          {result.historyPersistenceWarning === undefined ? null : (
+            <InlineAlert tone="error">
+              <strong>완료 내역이 저장되지 않았습니다</strong>
+              <p>{result.historyPersistenceWarning}</p>
+            </InlineAlert>
+          )}
+          {result.correction === undefined ? null : (
+            <InlineAlert tone={result.correction.status === "applied" ? "success" : "warning"}>
+              <strong>
+                {result.correction.status === "applied"
+                  ? "요청한 이력번호를 넣었어요"
+                  : "요청한 이력번호를 넣지 못했어요"}
+              </strong>
+              <p>
+                {result.correction.relativePath} · 요청{" "}
+                <code>{result.correction.requestedHistoryNumber}</code> · 라벨{" "}
+                {result.correction.appliedHistoryNumber ?? "저장 안 됨"}
+              </p>
+            </InlineAlert>
+          )}
+          {allExcluded && result.failedFiles.length === 0 ? (
+            <InlineAlert tone="info">고칠 라벨이 없어 기존 파일을 그대로 뒀어요.</InlineAlert>
+          ) : null}
+          <ul aria-label="처리 결과 수" className="result-summary-cards">
+            <li data-tone={result.modifiedFiles.length > 0 ? "ok" : undefined}>
+              <span className="result-card-label">
+                <CircleCheck aria-hidden="true" />
+                완료
+              </span>
+              <strong className="result-card-count">{result.modifiedFiles.length}</strong>
+              <span className="result-card-note">
+                {result.modifiedFiles.length > 0 ? "바로 인쇄해도 돼요" : "고친 라벨이 없어요"}
+              </span>
+            </li>
+            <li data-tone={result.failedFiles.length > 0 ? "warn" : undefined}>
+              <span className="result-card-label">
+                <CircleAlert aria-hidden="true" />
+                확인 필요
+              </span>
+              <strong className="result-card-count">{result.failedFiles.length}</strong>
+              <span className="result-card-note">
+                {result.failedFiles.length > 0
+                  ? "아래 순서대로 처리해 주세요"
+                  : "확인할 라벨이 없어요"}
+              </span>
+            </li>
+            <li data-tone="info">
+              <span className="result-card-label">
+                <CircleMinus aria-hidden="true" />
+                예외 라벨
+              </span>
+              <strong className="result-card-count">{excludedCount}</strong>
+              <span className="result-card-note">작업과 소비기한 경고에서 뺐어요</span>
+            </li>
+          </ul>
+          <section aria-label="확인 필요 할 일" className="result-actions panel">
+            {problems.length === 0 ? null : (
+              <>
+                <h3>확인 필요 {result.failedFiles.length}개</h3>
+                <ul className="result-action-list">
+                  {problems.map(({ files, group }) => {
+                    const copy = problemGroupCopy[group]
+                    return (
+                      <li key={group}>
+                        <ProblemGroupMark group={group} />
+                        <span className="result-action-text">
+                          <strong>
+                            {copy.title}{" "}
+                            <span className="result-action-count">{files.length}개</span>
+                          </strong>
+                          <span>{group === "retry_lookup" ? retrySummary : copy.summary}</span>
                         </span>
-                      </span>
-                    </li>
-                  ))}
+                        {group === "retry_lookup" && actions.onRetry !== undefined ? (
+                          <button
+                            className="secondary-button"
+                            onClick={actions.onRetry}
+                            type="button"
+                          >
+                            다시 돌리기
+                          </button>
+                        ) : (
+                          <button
+                            aria-label={`${copy.title} 라벨 보기`}
+                            className="secondary-button"
+                            onClick={() => setFilter({ group, kind: "group" })}
+                            type="button"
+                          >
+                            라벨 보기
+                          </button>
+                        )}
+                      </li>
+                    )
+                  })}
                 </ul>
-                {result.replacementList.length > highlightedNotices.length ? (
-                  <small>외 {result.replacementList.length - highlightedNotices.length}건</small>
-                ) : null}
-              </InlineAlert>
-            ) : null}
-            <dl aria-label="검증 처리 수" className="work-summary-counts">
-              <div data-tone={result.modifiedFiles.length > 0 ? "ok" : undefined}>
-                <dt>
-                  <BadgeCheck aria-hidden="true" />
-                  검증 완료
-                </dt>
-                <dd>{result.modifiedFiles.length}</dd>
-              </div>
-              <div data-tone={result.failedFiles.length > 0 ? "block" : undefined}>
-                <dt>
-                  {result.failedFiles.length > 0 ? <CircleX aria-hidden="true" /> : null}
-                  검증 실패
-                </dt>
-                <dd>{result.failedFiles.length}</dd>
+              </>
+            )}
+            <div className="result-actions-footer">
+              {firstNotice === undefined ? (
+                <span className="result-replacement" data-tone="ok">
+                  <CircleCheck aria-hidden="true" />
+                  <strong>교체할 번호 없음</strong>
+                </span>
+              ) : (
+                <span className="result-replacement" data-tone="warn">
+                  <TriangleAlert aria-hidden="true" />
+                  <strong>교체할 번호 {result.replacementList.length}개</strong>
+                  <span>
+                    {firstNotice.partName} <code>{firstNotice.historyNumber}</code>
+                    {result.replacementList.length > 1
+                      ? ` 외 ${result.replacementList.length - 1}개`
+                      : ""}{" "}
+                    · {daysText(firstNotice.daysRemaining)}
+                  </span>
+                </span>
+              )}
+              <button
+                className="secondary-button"
+                onClick={() => setFilter({ kind: "all" })}
+                type="button"
+              >
+                전체 내역 보기
+              </button>
+            </div>
+          </section>
+          <details className="disclosure result-breakdown">
+            <summary>
+              <span className="disclosure-title">이력번호 출처와 라벨 폴더</span>
+            </summary>
+            <dl aria-label="이력번호 출처별 수" className="result-source-counts">
+              <div>
+                <dt>DB 기준·정정 반영</dt>
+                <dd>{sourceCount("adoption")}</dd>
               </div>
               <div>
-                <dt>수동 제외</dt>
-                <dd data-value={result.excludedLabelPaths === undefined ? "missing" : undefined}>
-                  {result.excludedLabelPaths?.length ?? "기록 없음"}
-                </dd>
+                <dt>직원이 넣은 번호 반영</dt>
+                <dd>{sourceCount("external")}</dd>
+              </div>
+              <div>
+                <dt>라벨 번호 검증 사용</dt>
+                <dd>{sourceCount("embedded")}</dd>
               </div>
             </dl>
-            {allExcluded || result.failedFiles.length === 0 ? null : (
-              <section className="result-failures" aria-label="수정하지 못한 라벨">
-                <h3>수정하지 못한 라벨 {result.failedFiles.length}개</h3>
-                <FailureGroupList failedFiles={result.failedFiles} maximumGroups={3} />
-              </section>
-            )}
-            <details className="disclosure result-breakdown">
-              <summary>
-                <span className="disclosure-title">이력번호 출처와 라벨 폴더</span>
-              </summary>
-              <dl aria-label="이력번호 출처별 수" className="result-source-counts">
-                <div>
-                  <dt>DB 기준·정정 반영</dt>
-                  <dd>{adoptionCount}</dd>
-                </div>
-                <div>
-                  <dt>직원이 넣은 번호 반영</dt>
-                  <dd>{externalCount}</dd>
-                </div>
-                <div>
-                  <dt>라벨 번호 검증 사용</dt>
-                  <dd>{embeddedCount}</dd>
-                </div>
-              </dl>
-              <p className="result-output-path">
-                <span className="result-output-label">라벨 폴더</span>
-                {result.outputPath === null ? (
-                  <span className="result-output-empty">이번 작업에서 수정한 라벨이 없습니다.</span>
-                ) : (
-                  <span className="result-output-value">
-                    {formatDisplayPath(result.outputPath)}
-                  </span>
-                )}
-              </p>
-            </details>
-          </div>
+            <p className="result-output-path">
+              <span className="result-output-label">라벨 폴더</span>
+              {result.outputPath === null ? (
+                <span className="result-output-empty">이번 작업에서 수정한 라벨이 없습니다.</span>
+              ) : (
+                <span className="result-output-value">{formatDisplayPath(result.outputPath)}</span>
+              )}
+            </p>
+          </details>
         </section>
       )}
-
-      <dialog
-        aria-labelledby={detailsTitleId}
-        className="result-details-dialog"
-        onCancel={() => {
-          setDetailsOpen(false)
-          onClose?.()
-        }}
-        onClose={() => {
-          setDetailsOpen(false)
-          onClose?.()
-        }}
-        ref={dialogRef}
-      >
-        <header className="result-details-header">
-          <div>
-            <h2 id={detailsTitleId}>이번 작업 상세 내역</h2>
-            <p>바꿔야 할 이력번호와 파일별 처리 결과입니다.</p>
-          </div>
-          <button
-            className="secondary-button"
-            onClick={() => {
-              setDetailsOpen(false)
-              onClose?.()
-            }}
-            type="button"
-          >
-            닫기
-          </button>
-        </header>
-        <div className="result-details-content">
-          <div className="notice-grid">
-            <NoticeList
-              emptyMessage="바꿔야 할 이력번호가 없습니다"
-              items={result.replacementList}
-              loading={false}
-              title="바꿔야 할 이력번호"
-            />
-          </div>
-          <section aria-label="수동 제외 내역">
-            <h3>수동 제외</h3>
-            {result.excludedLabelPaths === undefined ? (
-              <p>기록 없음</p>
-            ) : (
-              <ul>
-                {result.excludedLabelPaths.map((path) => (
-                  <li key={path}>{path}</li>
-                ))}
-              </ul>
-            )}
-          </section>
-          {result.correction === undefined ? null : (
-            <p>
-              정정 결과: {correctionStatusLabels[result.correction.status]} · 요청{" "}
-              {result.correction.requestedHistoryNumber} · 출력{" "}
-              {result.correction.appliedHistoryNumber ?? "발행 안 됨"}
-            </p>
-          )}
-          <FileResultList
-            failedFiles={result.failedFiles}
-            historySources={result.historySources}
-            modifiedFiles={result.modifiedFiles}
-          />
-        </div>
-      </dialog>
+      {filter === null ? null : (
+        <ResultDetailsDialog
+          {...actions}
+          initialFilter={filter}
+          key={JSON.stringify(filter)}
+          onClose={close}
+          result={result}
+        />
+      )}
     </section>
   )
 }

@@ -277,8 +277,8 @@ describe("ProductApp", () => {
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp scenario="notices" />)
 
-    await screen.findByRole("heading", { name: "이번 작업 요약" })
-    await user.click(screen.getByRole("button", { name: "상세 보기" }))
+    await screen.findByRole("heading", { name: "이번 작업 결과" })
+    await user.click(screen.getByRole("button", { name: "전체 내역 보기" }))
     expect(
       screen.getByText(
         (_, element) =>
@@ -296,24 +296,19 @@ describe("ProductApp", () => {
     expect(screen.getByText("기한 지남")).toBeVisible()
     expect(screen.getByText("교체 필요")).toBeVisible()
     const summary = screen
-      .getByRole("heading", { name: "이번 작업 요약" })
+      .getByRole("heading", { name: "이번 작업 결과" })
       .closest<HTMLElement>(".work-summary")
     if (summary === null) {
       throw new Error("Expected the work summary")
     }
-    expect(
-      within(summary).getByText("검증 완료", { selector: "dt" }).nextElementSibling,
-    ).toHaveTextContent("3")
-    expect(
-      within(summary).getByText("검증 실패", { selector: "dt" }).nextElementSibling,
-    ).toHaveTextContent("1")
+    expect(within(summary).getByText("완료", { exact: true }).closest("li")).toHaveTextContent("3")
+    expect(within(summary).getByText("확인 필요", { exact: true }).closest("li")).toHaveTextContent(
+      "1",
+    )
     expect(within(summary).queryByText(/아카이브/)).toBeNull()
-    const ledger = screen.getByRole("heading", { name: "이번 작업 파일 내역" }).closest("section")
-    if (ledger === null) {
-      throw new Error("Expected the detailed file ledger")
-    }
-    expect(within(ledger).getByText("돼지고기/항정살500g.lafx")).toBeVisible()
-    expect(within(ledger).getByText("냉장/한우등심500g.lafx")).toBeVisible()
+    const ledger = screen.getByRole("list", { name: "라벨별 결과" })
+    expect(within(ledger).getByRole("button", { name: /항정살500g/u })).toBeVisible()
+    expect(within(ledger).getByRole("button", { name: /한우등심500g/u })).toBeVisible()
     expect(summary.compareDocumentPosition(ledger) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
@@ -323,29 +318,30 @@ describe("ProductApp", () => {
     Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
     render(<ProductApp scenario="notices" />)
 
-    const summaryHeading = await screen.findByRole("heading", { name: "이번 작업 요약" })
-    const summary = summaryHeading.closest<HTMLElement>(".work-summary")
-    await user.click(screen.getByRole("button", { name: "상세 보기" }))
-    const ledgerHeading = screen.getByRole("heading", { name: "이번 작업 파일 내역" })
-    const ledger = ledgerHeading.closest("section")
-    if (summary === null || ledger === null) {
-      throw new Error("Expected both summary and detailed ledger")
-    }
-
+    await screen.findByRole("heading", { name: "이번 작업 결과" })
+    const counts = screen.getByRole("list", { name: "처리 결과 수" })
+    expect(within(counts).getByText("완료", { exact: true }).closest("li")).toHaveTextContent(
+      "완료3",
+    )
+    await user.click(screen.getByText("이력번호 출처와 라벨 폴더"))
     expect(
-      within(summary).getByText("검증 완료", { selector: "dt" }).nextElementSibling,
-    ).toHaveTextContent("3")
-    expect(
-      within(summary).getByText("라벨 번호 검증 사용", { selector: "dt" }).nextElementSibling,
+      screen.getByText("라벨 번호 검증 사용", { selector: "dt" }).nextElementSibling,
     ).toHaveTextContent("2")
-
-    const verifiedHeading = within(ledger).getByRole("heading", { name: /검증 완료 3/ })
-    const verified = verifiedHeading.closest("section")
-    if (verified === null) throw new Error("Expected consolidated verified history group")
-    expect(within(verified).getByText("돼지고기/수입삼겹살500g(구이용).lafx")).toBeVisible()
-    expect(within(verified).getByText("돼지고기/가브리살500g(구이용).lafx")).toBeVisible()
-    expect(within(verified).getByText("XLSX 확인")).toBeVisible()
-    expect(within(verified).getAllByText("라벨 번호 검증")).toHaveLength(2)
+    await user.click(screen.getByRole("button", { name: "전체 내역 보기" }))
+    const dialog = screen.getByRole("dialog", { name: "전체 내역" })
+    await user.click(within(dialog).getByRole("button", { name: "완료 3" }))
+    expect(within(dialog).getByRole("button", { name: "완료 3" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
+    const verified = within(dialog).getByRole("list", { name: "라벨별 결과" })
+    expect(within(verified).getAllByRole("listitem")).toHaveLength(3)
+    expect(
+      within(verified).getByRole("button", { name: /수입삼겹살500g\(구이용\)/u }),
+    ).toBeVisible()
+    expect(within(verified).getByRole("button", { name: /가브리살500g\(구이용\)/u })).toBeVisible()
+    expect(within(verified).getByText("관리대장 번호로 고쳤어요")).toBeVisible()
+    expect(within(verified).getAllByText("라벨에 있던 번호를 확인해 고쳤어요")).toHaveLength(2)
   })
 
   test("hides_the_work_summary_before_the_first_run", async () => {
@@ -391,13 +387,11 @@ describe("ProductApp", () => {
       }),
     )
     const summary = screen
-      .getByRole("heading", { name: "이번 작업 요약" })
+      .getByRole("heading", { name: "이번 작업 결과" })
       .closest<HTMLElement>(".work-summary")
     if (summary === null) throw new Error("Expected work summary section")
-    expect(
-      within(summary).getByText("검증 완료", { selector: "dt" }).nextElementSibling,
-    ).toHaveTextContent("3")
-    expect(screen.getByRole("status", { name: "라벨 수정 완료" })).toBeVisible()
+    expect(within(summary).getByText("완료", { exact: true }).closest("li")).toHaveTextContent("3")
+    expect(screen.getByRole("heading", { name: "이번 작업 결과" })).toBeVisible()
     expect(screen.queryByRole("button", { name: "수정을 마쳤습니다" })).toBeNull()
     expect(screen.getByText("수정을 마쳤습니다.", { selector: ".sr-only" })).toHaveAttribute(
       "role",
@@ -451,16 +445,17 @@ describe("ProductApp", () => {
 
     await screen.findByRole("heading", { name: "전체 라벨 수정" })
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
-    expect(await screen.findByRole("heading", { name: "상품 연결 확인" })).toBeVisible()
+    expect(await screen.findByRole("heading", { name: "이 라벨은 어떤 상품인가요?" })).toBeVisible()
 
-    await user.click(screen.getByRole("button", { name: "미국산 스지 선택" }))
+    await user.click(screen.getByRole("radio", { name: /수입 소고기 · 스지 · 미국산/u }))
+    await user.click(screen.getByRole("button", { name: "연결하고 계속" }))
 
     expect(saveProductLink).toHaveBeenCalledWith({
       label: { partName: "수입 스지", relativePath: "수입 스지500g.lafx", species: "unknown" },
       target: { category: "수입 소고기", origin: "미국산", productName: "스지" },
     })
     expect(api.runValidation).toHaveBeenCalledTimes(2)
-    expect(await screen.findByRole("status", { name: "라벨 수정 완료" })).toBeVisible()
+    expect(await screen.findByRole("heading", { name: "이번 작업 결과" })).toBeVisible()
   })
 
   test("several_labels_to_link_are_asked_one_after_another_then_rerun_once", async () => {
@@ -508,12 +503,14 @@ describe("ProductApp", () => {
 
     await screen.findByRole("heading", { name: "전체 라벨 수정" })
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
-    await user.click(await screen.findByRole("button", { name: "미국산 스지 선택" }))
+    await user.click(await screen.findByRole("radio", { name: /수입 소고기 · 스지 · 미국산/u }))
+    await user.click(screen.getByRole("button", { name: "연결하고 계속" }))
     // The second label is asked right away, without running the job again.
-    await user.click(await screen.findByRole("button", { name: "호주산 사태 선택" }))
+    await user.click(await screen.findByRole("radio", { name: /수입 소고기 · 사태 · 호주산/u }))
+    await user.click(screen.getByRole("button", { name: "연결하고 계속" }))
 
     expect(saveProductLink).toHaveBeenCalledTimes(2)
-    expect(await screen.findByRole("status", { name: "라벨 수정 완료" })).toBeVisible()
+    expect(await screen.findByRole("heading", { name: "이번 작업 결과" })).toBeVisible()
     expect(api.runValidation).toHaveBeenCalledTimes(2)
   })
 
@@ -553,13 +550,16 @@ describe("ProductApp", () => {
 
     await screen.findByRole("heading", { name: "전체 라벨 수정" })
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
-    await user.click(await screen.findByRole("button", { name: "미국산 스지 선택" }))
+    await user.click(await screen.findByRole("radio", { name: /수입 소고기 · 스지 · 미국산/u }))
+    await user.click(screen.getByRole("button", { name: "연결하고 계속" }))
 
-    const dialog = screen.getByRole("dialog", { name: "상품 연결 확인" })
+    const dialog = screen.getByRole("dialog", { name: "이 라벨은 어떤 상품인가요?" })
     expect(within(dialog).getByRole("alert")).toHaveTextContent(
       "상품 연결 규칙을 저장하지 못했습니다",
     )
-    expect(within(dialog).getByRole("button", { name: "미국산 스지 선택" })).toBeEnabled()
+    expect(
+      within(dialog).getByRole("radio", { name: /수입 소고기 · 스지 · 미국산/u }),
+    ).toBeEnabled()
     expect(api.runValidation).toHaveBeenCalledTimes(1)
   })
 
@@ -605,7 +605,7 @@ describe("ProductApp", () => {
 
     await user.click(await screen.findByRole("button", { name: "설정" }))
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "예외 파일 선택" })).toBeEnabled(),
+      expect(screen.getByRole("button", { name: "예외 처리할 라벨 고르기" })).toBeEnabled(),
     )
     await user.click(screen.getByRole("button", { name: "전체 라벨 수정" }))
     const run = screen.getByRole("button", { name: "라벨 검증 및 수정" })
@@ -687,24 +687,24 @@ describe("ProductApp", () => {
     render(<ProductApp />)
 
     await screen.findByRole("heading", { name: "전체 라벨 수정" })
-    expect(screen.queryByRole("heading", { name: "예외 파일 등록" })).toBeNull()
+    expect(screen.queryByRole("heading", { name: "예외 라벨" })).toBeNull()
     expect(screen.queryByText("아카이브 폴더")).not.toBeInTheDocument()
 
     await user.click(screen.getByRole("button", { name: "설정" }))
-    expect(await screen.findByRole("heading", { name: "예외 파일 등록" })).toBeVisible()
-    expect(screen.queryByRole("list", { name: "예외 파일 목록" })).toBeNull()
-    expect(screen.getByText("선택한 예외 파일이 없습니다.")).toBeVisible()
-    await user.click(screen.getByRole("button", { name: "예외 파일 선택" }))
-    const exceptionList = await screen.findByRole("list", { name: "예외 파일 목록" })
+    expect(await screen.findByRole("heading", { name: "예외 라벨" })).toBeVisible()
+    expect(screen.queryByRole("list", { name: "예외 라벨 목록" })).toBeNull()
+    expect(screen.getByText("직접 예외 처리한 라벨이 없어요.")).toBeVisible()
+    await user.click(screen.getByRole("button", { name: "예외 처리할 라벨 고르기" }))
+    const exceptionList = await screen.findByRole("list", { name: "예외 라벨 목록" })
     expect(within(exceptionList).getAllByRole("listitem")).toHaveLength(1)
     expect(within(exceptionList).getByText("냉장/등심500g.lafx")).toBeVisible()
     expect(within(exceptionList).queryByRole("checkbox")).toBeNull()
     expect(within(exceptionList).queryByText("돼지고기/갈비살500g.lafx")).toBeNull()
-    expect(screen.getByText("수정에서 제외할 파일 1개")).toBeVisible()
+    expect(screen.getByText("직접 예외 처리한 라벨 1개")).toBeVisible()
 
     await user.click(screen.getByRole("button", { name: "전체 라벨 수정" }))
-    expect(screen.queryByRole("heading", { name: "예외 파일 등록" })).toBeNull()
-    expect(screen.getByText("설정에서 제외한 라벨 1개는 이번 작업에서 건너뜁니다.")).toBeVisible()
+    expect(screen.queryByRole("heading", { name: "예외 라벨" })).toBeNull()
+    expect(screen.getByText("예외 라벨 1개는 이번 작업에서 빠져요.")).toBeVisible()
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
 
     await waitFor(() =>
@@ -750,7 +750,7 @@ describe("ProductApp", () => {
 
     await screen.findByRole("heading", { name: "전체 라벨 수정" })
     await user.click(screen.getByRole("button", { name: "설정" }))
-    await user.click(screen.getByRole("button", { name: "예외 파일 선택" }))
+    await user.click(screen.getByRole("button", { name: "예외 처리할 라벨 고르기" }))
     expect(await screen.findByText("냉장/등심500g.lafx")).toBeVisible()
     await user.click(screen.getByRole("button", { name: "전체 라벨 수정" }))
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
@@ -762,12 +762,12 @@ describe("ProductApp", () => {
     finishValidation?.(completedResult)
     await waitFor(() => {
       const summary = screen
-        .getByRole("heading", { name: "이번 작업 요약" })
+        .getByRole("heading", { name: "이번 작업 결과" })
         .closest<HTMLElement>(".work-summary")
       if (summary === null) throw new Error("Expected work summary section")
-      expect(
-        within(summary).getByText("검증 완료", { selector: "dt" }).nextElementSibling,
-      ).toHaveTextContent("3")
+      expect(within(summary).getByText("완료", { exact: true }).closest("li")).toHaveTextContent(
+        "3",
+      )
     })
     expect(screen.getByRole("button", { name: "설정" })).toBeEnabled()
   })
@@ -854,7 +854,7 @@ describe("ProductApp", () => {
     await screen.findByRole("heading", { name: "전체 라벨 수정" })
     await user.click(screen.getByRole("button", { name: "설정" }))
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "예외 파일 선택" })).toBeEnabled(),
+      expect(screen.getByRole("button", { name: "예외 처리할 라벨 고르기" })).toBeEnabled(),
     )
     await user.click(screen.getByRole("button", { name: "전체 라벨 수정" }))
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
@@ -866,9 +866,9 @@ describe("ProductApp", () => {
 
     await user.click(screen.getByRole("button", { name: "설정" }))
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "예외 파일 선택" })).toBeEnabled(),
+      expect(screen.getByRole("button", { name: "예외 처리할 라벨 고르기" })).toBeEnabled(),
     )
-    expect(screen.getByText("선택한 예외 파일이 없습니다.")).toBeVisible()
+    expect(screen.getByText("직접 예외 처리한 라벨이 없어요.")).toBeVisible()
     expect(listLabelFiles).toHaveBeenCalledTimes(2)
   })
 

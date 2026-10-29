@@ -1007,3 +1007,334 @@
     border: 1px solid CanvasText;
   }
 }
+
+/* Result summary (cards, grouped actions) */
+.result-summary {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.result-summary-heading h2 {
+  margin: 0;
+  font-size: var(--text-title);
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-title);
+}
+
+.result-summary-heading p {
+  margin: var(--space-1) 0 0;
+  color: var(--ink-2);
+}
+
+.result-summary-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.result-summary-cards > li {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+}
+
+.result-card-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: var(--weight-medium);
+}
+
+.result-card-label > svg {
+  inline-size: 20px;
+  block-size: 20px;
+  color: var(--ink-2);
+}
+
+.result-summary-cards > li[data-tone="ok"] .result-card-label {
+  color: var(--ok);
+}
+
+.result-summary-cards > li[data-tone="ok"] .result-card-label > svg {
+  color: var(--ok);
+}
+
+.result-summary-cards > li[data-tone="warn"] .result-card-label,
+.result-summary-cards > li[data-tone="warn"] .result-card-label > svg {
+  color: var(--warn);
+}
+
+.result-card-count {
+  font-family: var(--font-num);
+  font-size: var(--text-count);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.result-card-note {
+  color: var(--ink-2);
+}
+
+.result-actions {
+  display: grid;
+  padding: var(--space-5) var(--space-6);
+}
+
+.result-actions > h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-heading);
+  line-height: var(--leading-heading);
+}
+
+.result-action-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.result-action-list > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.result-action-text {
+  display: grid;
+  gap: 2px;
+}
+
+.result-action-text > span {
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+}
+
+.result-action-count {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+
+.problem-group-mark {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: var(--radius-panel);
+  background: var(--info-tint);
+  color: var(--ink-2);
+}
+
+.problem-group-mark > svg {
+  inline-size: 20px;
+  block-size: 20px;
+}
+
+.problem-group-mark[data-group="new_number"] {
+  background: var(--block-tint);
+  color: var(--block);
+}
+
+.problem-group-mark:is([data-group="check_number"], [data-group="retry_lookup"]) {
+  background: var(--warn-tint);
+  color: var(--warn);
+}
+
+.problem-group-mark[data-size="small"] {
+  inline-size: 20px;
+  block-size: 20px;
+  border-radius: 50%;
+}
+
+.problem-group-mark[data-size="small"] > svg {
+  inline-size: 13px;
+  block-size: 13px;
+}
+
+.result-actions-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+}
+
+.result-replacement {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.result-replacement > svg {
+  inline-size: 20px;
+  block-size: 20px;
+}
+
+.result-replacement[data-tone="ok"] > :is(svg, strong) {
+  color: var(--ok);
+}
+
+.result-replacement[data-tone="warn"] > :is(svg, strong) {
+  color: var(--warn);
+}
+
+.result-replacement > span {
+  color: var(--ink-2);
+}
+
+.result-replacement code,
+.result-row-details code,
+.product-pick-option code {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+}
+
+/* Label list with exceptions (bulk tab) */
+.label-exception-panel {
+  display: grid;
+  gap: var(--space-4);
+  padding-bottom: var(--space-5);
+}
+
+.label-exception-panel > :not(.panel-header) {
+  margin-inline: var(--space-6);
+}
+
+.label-exception-header p {
+  margin: var(--space-1) 0 0;
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+}
+
+.label-exception-prompt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.label-group {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+}
+
+.label-group-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--line);
+  background: var(--panel-sunk);
+  font-size: var(--text-body);
+}
+
+.label-group-heading small {
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+  font-weight: 400;
+}
+
+.label-group-empty {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  color: var(--ink-2);
+}
+
+.label-search {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4) 0;
+  font-size: var(--text-caption);
+}
+
+.label-search input {
+  min-block-size: var(--control-min);
+}
+
+.label-row-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.label-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: 56px;
+  padding: var(--space-1) var(--space-4);
+}
+
+.label-row + .label-row {
+  border-top: 1px solid var(--line);
+}
+
+.label-row-icon {
+  inline-size: 20px;
+  block-size: 20px;
+  color: var(--ink-2);
+}
+
+.label-row[data-kind="active"] .label-row-icon {
+  color: var(--ok);
+}
+
+.label-group[data-group="exception"] .label-row {
+  background: var(--panel-sunk);
+}
+
+.label-row-name {
+  display: grid;
+  min-width: 0;
+}
+
+.label-row-name strong {
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.label-row-name small,
+.label-row-note {
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+}
+
+.label-exception-footnote {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block: 0;
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+}
+
+.label-exception-footnote > svg {
+  inline-size: 16px;
+  block-size: 16px;
+  flex: none;
+}
+
+.validation-results:has(> .completed-results > .result-summary) {
+  border: 0;
+  background: none;
+}
+
+.validation-results:has(> .completed-results > .result-summary) > .result-output-open {
+  margin: var(--space-4) 0 0;
+}

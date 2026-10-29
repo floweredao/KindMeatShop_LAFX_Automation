@@ -210,8 +210,8 @@ describe("UI and accessibility regressions", () => {
 
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
 
-    const status = await screen.findByRole("status", { name: "라벨 수정 완료" })
-    expect(status).toHaveTextContent("라벨 수정 완료")
+    await screen.findByRole("heading", { name: "이번 작업 결과" })
+    expect(screen.getByRole("status")).toHaveTextContent("수정을 마쳤습니다.")
     expect(screen.queryByRole("button", { name: "수정을 마쳤습니다" })).toBeNull()
     expect(screen.queryByText("이력 조회 준비됨")).toBeNull()
     expect(screen.getByRole("button", { name: "새 라벨 수정 시작" })).toBeVisible()
@@ -350,7 +350,7 @@ describe("UI and accessibility regressions", () => {
     expect(mtraceKey).toBeDisabled()
     expect(screen.getByRole("checkbox", { name: "Windows 시작 시 자동 실행" })).toBeDisabled()
     expect(screen.getByRole("button", { name: "이력 조회 연결 확인" })).toBeDisabled()
-    expect(screen.getByRole("button", { name: "예외 파일 선택" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "예외 처리할 라벨 고르기" })).toBeDisabled()
 
     finishSave?.({
       connection: { kind: "checking" },

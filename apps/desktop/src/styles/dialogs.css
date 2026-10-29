@@ -432,3 +432,475 @@ dialog::backdrop {
     outline-color: Highlight;
   }
 }
+
+/* Filter chips shared by the result ledger and the ledger map */
+.result-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.result-filter-chip {
+  min-block-size: var(--control-min);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--control-stroke);
+  border-radius: var(--radius-control);
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.result-filter-chip:hover {
+  background: var(--hover);
+}
+
+.result-filter-chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.result-filter-note {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.text-button {
+  min-block-size: var(--control-min);
+  padding: 0 var(--space-1);
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  inline-size: var(--control-min);
+  block-size: var(--control-min);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.icon-button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+/* Result ledger (전체 내역) */
+.result-ledger-dialog .result-details-content {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+}
+
+.result-ledger {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  list-style: none;
+}
+
+.result-ledger > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.result-ledger > li[data-open="true"] {
+  background: var(--panel-sunk);
+}
+
+.result-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding-inline-end: var(--space-4);
+}
+
+.result-row-toggle {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1.2fr) minmax(7rem, auto) minmax(0, 2fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: 56px;
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.result-row-name {
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.result-row-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: var(--weight-medium);
+}
+
+.result-row-status > svg {
+  inline-size: 20px;
+  block-size: 20px;
+}
+
+.result-row-status[data-group="new_number"] {
+  color: var(--block);
+}
+
+.result-row-status:is([data-group="check_number"], [data-group="retry_lookup"]) {
+  color: var(--warn);
+}
+
+.result-row-status[data-tone="ok"] {
+  color: var(--ok);
+}
+
+.result-row-status:is([data-tone="info"], [data-group="check_file"]) {
+  color: var(--ink-2);
+}
+
+.result-row-summary {
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+}
+
+.result-row-chevron {
+  inline-size: 18px;
+  block-size: 18px;
+  color: var(--ink-2);
+  transition: rotate var(--motion-fast) var(--ease-out);
+}
+
+.result-ledger > li[data-open="true"] .result-row-chevron {
+  rotate: 180deg;
+}
+
+.result-row-panel {
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+.result-row-details {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.result-row-details > div {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.result-row-details dt {
+  color: var(--ink-2);
+}
+
+.result-row-details dd {
+  margin: 0;
+}
+
+.result-ledger-empty {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+/* Product pick dialog */
+.product-pick-dialog[open] {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.product-pick-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-6) var(--space-3);
+}
+
+.product-pick-header h2 {
+  margin: 0;
+  font-size: var(--text-heading);
+  line-height: var(--leading-heading);
+}
+
+.product-pick-header p {
+  margin: var(--space-1) 0 var(--space-2);
+  color: var(--ink-2);
+}
+
+.product-pick-file {
+  display: inline-block;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--panel-sunk);
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.product-pick-body {
+  overflow: auto;
+  padding: 0 var(--space-6) var(--space-4);
+}
+
+.product-pick-options {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.product-pick-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--control-stroke);
+  border-radius: var(--radius-panel);
+  cursor: pointer;
+}
+
+.product-pick-option:hover {
+  background: var(--hover);
+}
+
+.product-pick-option:has(input:checked) {
+  border: 2px solid var(--accent);
+  padding: calc(var(--space-3) - 1px) calc(var(--space-4) - 1px);
+}
+
+.product-pick-option:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.product-pick-option > span {
+  display: grid;
+  gap: 2px;
+}
+
+.product-pick-option small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  color: var(--ink-2);
+}
+
+.product-pick-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-6) var(--space-5);
+}
+
+.product-pick-progress {
+  margin-inline-end: auto;
+  color: var(--ink-2);
+}
+
+/* 관리대장 ↔ 라벨 연결 */
+.ledger-map-dialog {
+  inline-size: min(72rem, 100vw - 2rem);
+}
+
+.ledger-map-dialog .result-details-content {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+}
+
+.ledger-map-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-6);
+}
+
+.ledger-map-category {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ledger-map-counts,
+.ledger-map-legend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.ledger-map-counts {
+  margin-inline-start: auto;
+}
+
+.ledger-map-counts strong {
+  color: var(--ink);
+  font-family: var(--font-num);
+  font-size: var(--text-heading);
+}
+
+.ledger-map-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.ledger-map-legend svg {
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+.ledger-map-swatch {
+  inline-size: 24px;
+  block-size: 0;
+  border-top: 3px solid var(--ok);
+}
+
+.ledger-map-legend > [data-kind="missing"] .ledger-map-swatch {
+  border-top: 3px dashed var(--block);
+}
+
+.ledger-map {
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+}
+
+.ledger-map-columns,
+.ledger-map-row {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(4rem, 3.5fr) minmax(0, 3.5fr);
+  align-items: center;
+}
+
+.ledger-map-columns {
+  margin-bottom: var(--space-3);
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+}
+
+.ledger-map-columns > :last-child {
+  grid-column: 3;
+}
+
+.ledger-map-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ledger-map-row {
+  padding-block: var(--space-3);
+  border-bottom: 1px dashed var(--line);
+}
+
+.ledger-map-row:last-child {
+  border-bottom: 0;
+}
+
+.ledger-map-labels {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ledger-map-box {
+  display: grid;
+  gap: 2px;
+  min-block-size: 36px;
+  padding: var(--space-1) var(--space-3);
+  border: 2px solid var(--ok);
+  border-radius: var(--radius-control);
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+}
+
+.ledger-map-labels > .ledger-map-box {
+  block-size: 36px;
+  align-content: center;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+button.ledger-map-box {
+  min-block-size: var(--control-min);
+  cursor: pointer;
+}
+
+.ledger-map-box small {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+}
+
+.ledger-map-box small > svg {
+  inline-size: 12px;
+  block-size: 12px;
+}
+
+.ledger-map-box[data-kind="missing"] {
+  border-style: dashed;
+  border-color: var(--block);
+}
+
+.ledger-map-box[data-kind="missing"] small {
+  color: var(--block);
+  font-weight: var(--weight-medium);
+}
+
+.ledger-map-row[data-missing="label"] > .ledger-map-box {
+  grid-column: 3;
+}
+
+.ledger-map-lines {
+  inline-size: 100%;
+  overflow: visible;
+}
+
+.ledger-map-lines path {
+  fill: none;
+  stroke: var(--ok);
+  stroke-width: 2.5;
+}
+
+.ledger-map[data-highlighting="true"] .ledger-map-row:not([data-highlighted="true"]) {
+  opacity: 0.4;
+}
+
+.ledger-map-row[data-highlighted="true"] .ledger-map-lines path {
+  stroke-width: 4;
+}
+
+.ledger-map-row[data-highlighted="true"] .ledger-map-box {
+  border-width: 3px;
+}

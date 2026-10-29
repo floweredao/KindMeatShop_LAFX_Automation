@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Temporal } from "@js-temporal/polyfill"
@@ -482,10 +482,20 @@ describe("listDesktopLabelFiles", () => {
     try {
       const result = await listDesktopLabelFiles(listedFixture.labelFolder)
 
+      const relativePaths = ["냉장/꽃등심500g.lafx", "돼지고기/항정살500g.lafx"]
+      const labels = await Promise.all(
+        relativePaths.map(async (relativePath) => ({
+          relativePath,
+          modifiedAt: (
+            await stat(join(listedFixture.labelFolder, relativePath))
+          ).mtime.toISOString(),
+        })),
+      )
       expect(result).toEqual({
         kind: "loaded",
         labelFolder: listedFixture.labelFolder,
-        relativePaths: ["냉장/꽃등심500g.lafx", "돼지고기/항정살500g.lafx"],
+        labels,
+        relativePaths,
       })
     } finally {
       await removeSessionFixture(listedFixture)

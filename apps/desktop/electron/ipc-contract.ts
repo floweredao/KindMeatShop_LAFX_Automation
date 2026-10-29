@@ -4,6 +4,8 @@ import { parseHistoryNumber } from "../../../src/inventory-table.ts"
 import type { ProductMappingBinding } from "../../../src/product-mapping.ts"
 import type {
   DesktopHistoryReviewDecision,
+  DesktopLabelExceptionRequest,
+  DesktopOpenSourceFileRequest,
   DesktopProductLinkRequest,
   DesktopSourceConnectionRequest,
   DesktopValidationRequest,
@@ -253,6 +255,25 @@ export function parseExcludedLabelPaths(value: unknown): readonly string[] | nul
 
 export function parseRelativeLabelPath(value: unknown): string | null {
   const parsed = RelativeLabelPathSchema.safeParse(value)
+  return parsed.success ? parsed.data : null
+}
+
+const LabelExceptionRequestSchema = z.strictObject({
+  action: z.enum(["keep_excluded", "release_auto"]),
+  relativePath: RelativeLabelPathSchema,
+})
+const OpenSourceFileRequestSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("inventory") }),
+  z.strictObject({ kind: z.literal("label"), relativePath: RelativeLabelPathSchema }),
+])
+
+export function parseLabelExceptionRequest(value: unknown): DesktopLabelExceptionRequest | null {
+  const parsed = LabelExceptionRequestSchema.safeParse(value)
+  return parsed.success ? parsed.data : null
+}
+
+export function parseOpenSourceFileRequest(value: unknown): DesktopOpenSourceFileRequest | null {
+  const parsed = OpenSourceFileRequestSchema.safeParse(value)
   return parsed.success ? parsed.data : null
 }
 

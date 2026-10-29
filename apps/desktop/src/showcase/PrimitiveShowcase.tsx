@@ -124,8 +124,8 @@ export function PrimitiveShowcase() {
           />
           <ExclusionLabelList
             excludedRelativePaths={["냉장/한우등심500g.lafx"]}
-            onChoose={() => setShowcaseEvent("예외 파일 선택 창을 열었습니다.")}
-            onRemove={() => setShowcaseEvent("예외 파일 선택을 해제했습니다.")}
+            onChoose={() => setShowcaseEvent("예외 처리할 라벨 선택 창을 열었습니다.")}
+            onRemove={() => setShowcaseEvent("예외를 해제했습니다.")}
             state={{
               kind: "loaded",
               labelFolder: "D:\\KindMeat\\Labels",

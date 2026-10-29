@@ -181,6 +181,8 @@ type HistoryCorrectionHeaderProps = {
     exclusionOverride?: boolean,
   ) => Promise<DesktopValidationResult | null>
   readonly excludedRelativePaths?: readonly string[]
+  /** Opens the dialog for one label from a result row, even after a run has completed. */
+  readonly openRequest?: { readonly key: number; readonly relativePath: string } | null
   readonly relativePaths: readonly string[]
 }
 
@@ -188,16 +190,26 @@ export function HistoryCorrectionHeader({
   disabled,
   initialRelativePath,
   onSubmit,
+  openRequest = null,
   relativePaths,
   excludedRelativePaths,
 }: HistoryCorrectionHeaderProps) {
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
+  const [requestedPath, setRequestedPath] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
 
+  useEffect(() => {
+    if (openRequest === null) return
+    setRequestedPath(openRequest.relativePath)
+    setError(null)
+    setOpen(true)
+  }, [openRequest])
+
   function cancel() {
     setOpen(false)
+    setRequestedPath(null)
     setError(null)
     queueMicrotask(() => triggerRef.current?.focus())
   }
@@ -213,6 +225,7 @@ export function HistoryCorrectionHeader({
       return
     }
     setOpen(false)
+    setRequestedPath(null)
     setPending(false)
   }
 
@@ -233,7 +246,7 @@ export function HistoryCorrectionHeader({
       {open ? (
         <HistoryCorrectionDialog
           error={error}
-          initialRelativePath={initialRelativePath}
+          initialRelativePath={requestedPath ?? initialRelativePath}
           onCancel={cancel}
           onEdit={() => setError(null)}
           onSubmit={(correction, override) => void submit(correction, override)}

@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto"
+import { stat } from "node:fs/promises"
 import { join, relative, resolve, sep } from "node:path"
 import type { ProductMappingBinding } from "../../../src/product-mapping.ts"
 import { createAppStateStore, type PersistedAppState } from "./app-state-store.ts"
@@ -7,6 +8,7 @@ import type {
   DesktopCompletionHistoryEntry,
   DesktopLabelBackupList,
   DesktopLabelRestoreResult,
+  DesktopLedgerLabelMap,
   DesktopOpenFolderResult,
   DesktopSettings,
   DesktopSnapshot,
@@ -24,7 +26,9 @@ import {
   parseCompletionEntryId,
   parseDesktopValidationRequest,
   parseExcludedLabelPaths,
+  parseLabelExceptionRequest,
   parseLegacyMappingLabel,
+  parseOpenSourceFileRequest,
   parseProductLinkRequest,
   parseRelativeLabelPath,
   parseWorkspaceMigrationRequest,
@@ -36,6 +40,7 @@ import {
   registerTemplateResult,
   undoTemplateResult,
 } from "./label-template-ipc.ts"
+import { readLedgerLabelMap } from "./ledger-label-map.ts"
 import {
   listManagedBackups,
   managedBlocked,
@@ -102,7 +107,7 @@ export const provenanceWorkspaceMigration: WorkspaceMigrationHelper = (input) =>
   })
 
 const missingWorkspaceMessage =
-  "설정에서 라벨 폴더를 선택하면 예외 파일과 상품 연결을 관리할 수 있습니다."
+  "설정에서 라벨 폴더를 선택하면 예외 라벨과 상품 연결을 관리할 수 있습니다."
 const unreadableWorkspaceMessage =
   "원본 라벨 폴더를 찾을 수 없어 작업공간을 확인할 수 없습니다. 설정에서 라벨 폴더를 다시 선택하세요."
 const historyPersistenceWarning =
@@ -223,6 +228,9 @@ export function createDesktopHandlers(dependencies: DesktopHandlerDependencies) 
       (ledger !== null && ledger.getWorkspace(workspaceId) !== null) ||
       state.completionHistory.some((entry) => entry.workspaceId === workspaceId)
     return {
+      autoExceptionReleases: state.autoExceptionReleases.filter(
+        (entry) => entry.workspaceId === resolved.workspaceId,
+      ),
       enrolled: ledger !== null && ledger.getWorkspace(resolved.workspaceId) !== null,
       exclusions: state.exclusions.filter((entry) => entry.workspaceId === resolved.workspaceId),
       kind: "ready",
@@ -495,7 +503,7 @@ export function createDesktopHandlers(dependencies: DesktopHandlerDependencies) 
       if (request === null) {
         return {
           kind: "blocked",
-          message: "검증 범위나 예외 파일 목록을 확인할 수 없습니다. 다시 선택하세요.",
+          message: "검증 범위나 예외 라벨 목록을 확인할 수 없습니다. 다시 선택하세요.",
           reason: "invalid_request",
         }
       }
@@ -659,6 +667,65 @@ export function createDesktopHandlers(dependencies: DesktopHandlerDependencies) 
         })
         return snapshot()
       }),
+    saveLabelException: (rawRequest: unknown): Promise<DesktopSnapshot> =>
+      withConfigurationMutation(async () => {
+        const request = parseLabelExceptionRequest(rawRequest)
+        if (request === null) throw new TypeError("Invalid label exception request")
+        const { current, resolved } = await requireWorkspace()
+        const appState = store()
+        if (request.action === "keep_excluded") {
+          await appState.renewExclusion(resolved.workspaceId, request.relativePath)
+        } else {
+          // Main reads the time itself, so the release always names the file as it is now.
+          const modified = await stat(join(current.labelFolder, ...request.relativePath.split("/")))
+          if (!modified.isFile()) throw new TypeError("Label is not a file")
+          await appState.releaseAutoException(
+            resolved.workspaceId,
+            request.relativePath,
+            modified.mtime.toISOString(),
+          )
+        }
+        return snapshot()
+      }),
+    getLedgerLabelMap: async (): Promise<DesktopLedgerLabelMap> => {
+      try {
+        const { current, resolved } = await requireWorkspace()
+        const state = await store().read("readonly")
+        return await readLedgerLabelMap(
+          current,
+          resolved.workspaceId,
+          explicitBindings(state, resolved.workspaceId),
+        )
+      } catch {
+        return {
+          kind: "unavailable",
+          message: "라벨 폴더를 찾지 못했어요. 설정에서 라벨 폴더를 확인해 주세요.",
+        }
+      }
+    },
+    openSourceFile: async (rawRequest: unknown): Promise<DesktopOpenFolderResult> => {
+      const request = parseOpenSourceFileRequest(rawRequest)
+      if (request === null) throw new TypeError("Invalid source file request")
+      const current = await settings()
+      const target =
+        request.kind === "inventory"
+          ? current.inventoryWorkbook
+          : join(current.labelFolder, ...request.relativePath.split("/"))
+      const missing =
+        request.kind === "inventory"
+          ? "설정에서 관리대장(XLSX)을 먼저 골라 주세요."
+          : "라벨 파일을 찾지 못했어요. 라벨 폴더를 확인해 주세요."
+      if (target.trim() === "") return { kind: "unavailable", message: missing }
+      try {
+        if (!(await stat(target)).isFile()) return { kind: "unavailable", message: missing }
+      } catch {
+        return { kind: "unavailable", message: missing }
+      }
+      const failure = await dependencies.openPath(target)
+      return failure === ""
+        ? { kind: "opened", path: target }
+        : { kind: "unavailable", message: "파일을 열지 못했어요. 연결된 프로그램을 확인해 주세요." }
+    },
     getProductLinkCandidates: async (rawRelativePath: unknown) => {
       const relativePath = parseRelativeLabelPath(rawRelativePath)
       if (relativePath === null) throw new TypeError("Invalid product link path")
