@@ -271,7 +271,7 @@ describe("G004 correction and review workflow", () => {
       kind: "accepted",
     })
     await waitFor(() => expect(runValidation).toHaveBeenCalledTimes(2))
-    expect(await screen.findByRole("status", { name: "라벨 수정 완료" })).toBeVisible()
+    expect(await screen.findByRole("heading", { name: "이번 작업 결과" })).toBeVisible()
   })
 
   test("refreshes_the_review_dialog_with_an_alert_when_a_source_changed", async () => {
@@ -374,7 +374,7 @@ describe("G004 correction and review workflow", () => {
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
 
     // Then
-    expect(await screen.findByRole("status", { name: "라벨 수정 완료" })).toBeVisible()
+    expect(await screen.findByRole("heading", { name: "이번 작업 결과" })).toBeVisible()
     expect(runValidation).toHaveBeenCalledOnce()
     expect(api.acceptHistoryReviews).not.toHaveBeenCalled()
     expect(screen.queryByRole("dialog")).toBeNull()
@@ -392,35 +392,39 @@ describe("G004 correction and review workflow", () => {
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
 
     // Then
-    const verifiedTerm = screen.getByText("검증 완료", { selector: "dt" })
-    const counts = verifiedTerm.closest("dl")
-    if (counts === null) throw new Error("Expected verification count list")
-    expect(counts).toHaveAttribute("aria-label", "검증 처리 수")
-    const expectedCounts: Readonly<Record<string, string>> = {
-      "검증 완료": "4",
-      "DB 기준·정정 반영": "1",
-      "직원이 넣은 번호 반영": "1",
-      "라벨 번호 검증 사용": "1",
-      "검증 실패": "1",
-    }
-    for (const [label, count] of Object.entries(expectedCounts)) {
-      expect(
-        within(screen.getByRole("region", { name: "이번 작업 결과" })).getByText(label, {
-          selector: "dt",
-        }).nextElementSibling,
-      ).toHaveTextContent(count)
+    const counts = await screen.findByRole("list", { name: "처리 결과 수" })
+    expect(within(counts).getByText("완료", { exact: true }).closest("li")).toHaveTextContent(
+      "완료4",
+    )
+    expect(within(counts).getByText("확인 필요", { exact: true }).closest("li")).toHaveTextContent(
+      "확인 필요1",
+    )
+    await user.click(screen.getByText("이력번호 출처와 라벨 폴더"))
+    for (const label of ["DB 기준·정정 반영", "직원이 넣은 번호 반영", "라벨 번호 검증 사용"]) {
+      expect(screen.getByText(label, { selector: "dt" }).nextElementSibling).toHaveTextContent("1")
     }
 
-    await user.click(screen.getByRole("button", { name: "상세 보기" }))
-    const ledger = screen.getByRole("heading", { name: "이번 작업 파일 내역" }).closest("section")
-    if (ledger === null) throw new Error("Expected file ledger")
-    expect(within(ledger).getAllByRole("heading", { level: 3 })).toHaveLength(2)
-    expect(within(ledger).getByRole("heading", { name: /검증 완료 4/u })).toBeVisible()
-    expect(within(ledger).getByRole("heading", { name: /수정 제외 1/u })).toBeVisible()
-    expect(within(ledger).getByText("XLSX 확인")).toBeVisible()
-    expect(within(ledger).getByText("DB 기준·정정 번호")).toBeVisible()
-    expect(within(ledger).getByText("직원이 넣은 번호 반영")).toBeVisible()
-    expect(within(ledger).getByText("라벨 번호 검증")).toBeVisible()
+    await user.click(screen.getByRole("button", { name: "전체 내역 보기" }))
+    const dialog = screen.getByRole("dialog", { name: "전체 내역" })
+    expect(within(dialog).getByRole("button", { name: "전체 5" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
+    await user.click(within(dialog).getByRole("button", { name: "확인 필요 1" }))
+    expect(
+      within(within(dialog).getByRole("list", { name: "라벨별 결과" })).getAllByRole("listitem"),
+    ).toHaveLength(1)
+    await user.click(within(dialog).getByRole("button", { name: "완료 4" }))
+    const ledger = within(dialog).getByRole("list", { name: "라벨별 결과" })
+    expect(within(ledger).getAllByRole("listitem")).toHaveLength(4)
+    for (const source of [
+      "관리대장 번호로 고쳤어요",
+      "저장된 기준 번호로 고쳤어요",
+      "직원이 넣은 번호로 고쳤어요",
+      "라벨에 있던 번호를 확인해 고쳤어요",
+    ]) {
+      expect(within(ledger).getByText(source)).toBeVisible()
+    }
   })
 
   test("keeps_the_review_body_scrollable_and_controls_touch_sized", async () => {

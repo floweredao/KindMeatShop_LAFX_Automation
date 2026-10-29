@@ -145,16 +145,26 @@ test("unmatched dialog searches compatible identities and selects without row or
         partName: "삼겹살",
         normalizedName: "삼겹살",
         species: "pork",
-        candidates: [target, { category: "돼지고기", productName: "목살", origin: "국내산" }],
+        candidates: [
+          target,
+          ...["목살", "앞다리살", "갈비", "등심", "안심", "항정살"].map((productName) => ({
+            category: "돼지고기",
+            productName,
+            origin: "국내산",
+          })),
+        ],
         candidateDetails: [{ identity: target, historyNumbers: ["915047900063"], sourceRows: [2] }],
       }}
     />,
   )
   const dialog = screen.getByRole("dialog")
   await user.type(within(dialog).getByRole("searchbox"), "삼겹")
-  expect(within(dialog).queryByRole("button", { name: "국내산 목살 선택" })).not.toBeInTheDocument()
+  expect(
+    within(dialog).queryByRole("radio", { name: /돼지고기 · 목살 · 국내산/u }),
+  ).not.toBeInTheDocument()
   expect(within(dialog).getByText("915047900063")).toBeInTheDocument()
-  await user.click(within(dialog).getByRole("button", { name: "국내산 삼겹살 선택" }))
+  await user.click(within(dialog).getByRole("radio", { name: /돼지고기 · 삼겹살 · 국내산/u }))
+  await user.click(within(dialog).getByRole("button", { name: "연결하기" }))
   expect(onSelect).toHaveBeenCalledWith(target)
 })
 
@@ -223,13 +233,13 @@ test("saved exclusions are restored and removal persists without clearing other 
   Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
   render(<ProductApp />)
   await user.click(await screen.findByRole("button", { name: "설정" }))
-  const remove = await screen.findByRole("button", { name: `${relativePath} 선택 해제` })
+  const remove = await screen.findByRole("button", { name: `${relativePath} 예외 해제` })
   const removed = waitForElementToBeRemoved(remove)
   await user.click(remove)
   await removed
   expect(saveExcludedLabels).toHaveBeenCalledWith([])
   expect(
-    screen.queryByRole("button", { name: `${relativePath} 선택 해제` }),
+    screen.queryByRole("button", { name: `${relativePath} 예외 해제` }),
   ).not.toBeInTheDocument()
 })
 

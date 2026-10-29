@@ -1,16 +1,10 @@
-import {
-  CircleCheck,
-  CircleX,
-  ClipboardList,
-  Files,
-  FolderOpen,
-  RotateCcw,
-  TriangleAlert,
-} from "lucide-react"
+import { ClipboardList, Files, FolderOpen, Network, RotateCcw } from "lucide-react"
+import { useState } from "react"
 import type {
   DesktopCompletionHistoryEntry,
   DesktopConnection,
   DesktopHistoryCorrection,
+  DesktopOpenSourceFileRequest,
   DesktopSettings,
   DesktopValidationProgress,
   DesktopValidationResult,
@@ -24,9 +18,20 @@ import { InlineAlert } from "../components/Feedback.tsx"
 import { HistoryCorrectionHeader } from "../components/HistoryCorrectionDialog.tsx"
 import { HistoryReviewWorkflow } from "../components/HistoryReviewDialog.tsx"
 import { IndividualLabelPicker } from "../components/IndividualLabelPicker.tsx"
+import { LabelExceptionPanel } from "../components/LabelExceptionPanel.tsx"
 import { ReadinessGroup, ReadinessStep } from "../components/Readiness.tsx"
 import type { ValidationMode } from "../components/ValidationModeTabs.tsx"
 import { ValidationProgress } from "../components/ValidationProgress.tsx"
+import type { LabelExceptionRow } from "../label-exceptions.ts"
+
+export type LabelExceptionControls = {
+  readonly busy: boolean
+  readonly error: string | null
+  readonly onExclude: (relativePath: string) => void
+  readonly onKeepExcluded: (relativePath: string) => void
+  readonly onRelease: (row: Exclude<LabelExceptionRow, { readonly kind: "active" }>) => void
+  readonly rows: readonly LabelExceptionRow[]
+}
 
 type ValidationViewProps = {
   readonly actionState: ActionState
@@ -35,6 +40,7 @@ type ValidationViewProps = {
   readonly completionHistoryError: string | null
   readonly excludedLabelCount: number
   readonly excludedLabelPaths?: readonly string[]
+  readonly exceptions?: LabelExceptionControls
   readonly individualLabelPath: string
   readonly labelList: ExclusionLabelListState
   readonly mode: ValidationMode
@@ -42,6 +48,8 @@ type ValidationViewProps = {
   readonly onChooseIndividualLabel: () => void
   readonly onClearHistory: () => Promise<void>
   readonly onOpenHistoryOutput: (entryId: string) => void
+  readonly onOpenLedgerMap?: () => void
+  readonly onOpenSource?: (request: DesktopOpenSourceFileRequest) => Promise<string | null>
   readonly onRun: (
     historyCorrection?: DesktopHistoryCorrection,
     exclusionOverride?: boolean,
@@ -59,6 +67,7 @@ export function ValidationView({
   completionHistoryError,
   excludedLabelCount,
   excludedLabelPaths,
+  exceptions,
   individualLabelPath,
   labelList,
   mode,
@@ -66,13 +75,23 @@ export function ValidationView({
   onChooseIndividualLabel,
   onClearHistory,
   onOpenHistoryOutput,
+  onOpenLedgerMap,
+  onOpenSource,
   onRun,
   onStartNewRun,
   progress = null,
   result,
   settings,
 }: ValidationViewProps) {
+  const [correctionRequest, setCorrectionRequest] = useState<{
+    readonly key: number
+    readonly relativePath: string
+  } | null>(null)
   const connected = connection.kind === "connected"
+  const completedAt =
+    result?.kind === "completed" && result.completionEntryId !== undefined
+      ? completionHistory.find((entry) => entry.id === result.completionEntryId)?.completedAt
+      : undefined
   const coreReady = settings.labelFolder.trim() !== ""
   const individualReady = mode === "bulk" || individualLabelPath.trim() !== ""
   const listReady = mode === "individual" || labelList.kind === "loaded"
@@ -85,13 +104,6 @@ export function ValidationView({
     mode === "individual"
       ? (correctionPaths.find((path) => normalizedIndividualPath.endsWith(`/${path}`)) ?? "")
       : ""
-  const allExcluded =
-    completed !== null &&
-    completed.editedCount === 0 &&
-    (completed.readyFiles?.length === 0 || completed.outputPath === null)
-  const replacementWarning =
-    completed !== null && !allExcluded && completed.replacementList.length > 0
-  const partialFailure = completed !== null && !allExcluded && completed.failedFiles.length > 0
   const actionDisabled = completed !== null || !coreReady || !individualReady || !listReady
   const pathState = completed === null ? "selected" : "ready"
   const sourcesReady = coreReady
@@ -110,7 +122,17 @@ export function ValidationView({
     <div className="validation-results panel">
       {completed ? (
         <>
-          <CompletedResults result={completed} />
+          <CompletedResults
+            {...(completedAt === undefined ? {} : { completedAt })}
+            inventoryAvailable={settings.inventoryWorkbook.trim() !== ""}
+            {...(listedCount === null || mode !== "bulk" ? {} : { labelCount: listedCount })}
+            onCorrect={(relativePath) =>
+              setCorrectionRequest((current) => ({ key: (current?.key ?? 0) + 1, relativePath }))
+            }
+            {...(onOpenSource === undefined ? {} : { onOpenSource })}
+            onRetry={() => void onRun()}
+            result={completed}
+          />
           {completed.outputPath !== null && completed.completionEntryId !== undefined ? (
             <button
               className="secondary-button result-output-open"
@@ -147,6 +169,19 @@ export function ValidationView({
         <p className="page-description">
           선택한 라벨을 검증하고 백업한 뒤, 같은 파일의 날짜와 이력번호를 수정합니다.
         </p>
+        {onOpenLedgerMap === undefined ? null : (
+          <div className="page-heading-actions">
+            <button
+              className="secondary-button"
+              disabled={validationRunning}
+              onClick={onOpenLedgerMap}
+              type="button"
+            >
+              <Network aria-hidden="true" />
+              관리대장 ↔ 라벨 연결
+            </button>
+          </div>
+        )}
       </header>
       <p className="sr-only" role="status" aria-atomic="true">
         {actionState === "success"
@@ -160,46 +195,6 @@ export function ValidationView({
 
       <div className="validation-page-layout">
         <section className="validation-workbench" aria-labelledby="validation-workbench-title">
-          {completed ? (
-            <div
-              aria-label={allExcluded ? "수정된 라벨 없음" : "라벨 수정 완료"}
-              className="completion-summary"
-              data-tone={
-                allExcluded ? "error" : replacementWarning || partialFailure ? "warning" : "success"
-              }
-              role="status"
-            >
-              {allExcluded ? (
-                <CircleX aria-hidden="true" />
-              ) : replacementWarning || partialFailure ? (
-                <TriangleAlert aria-hidden="true" />
-              ) : (
-                <CircleCheck aria-hidden="true" />
-              )}
-              <span>
-                <strong>
-                  {allExcluded
-                    ? "수정된 라벨 없음"
-                    : replacementWarning
-                      ? "라벨 수정 완료 · 교체 확인 필요"
-                      : partialFailure
-                        ? "라벨 수정 완료 · 일부 제외"
-                        : "라벨 수정 완료"}
-                </strong>
-                <small>
-                  {allExcluded
-                    ? completed.failedFiles.length > 0
-                      ? "모든 라벨이 제외되었습니다. 아래 작업 요약에서 대상과 이유를 확인하세요."
-                      : "선택한 범위에 수정할 라벨이 없어 기존 파일을 그대로 두었습니다."
-                    : `라벨 ${completed.modifiedFiles.length}개를 고쳤습니다.${
-                        completed.failedFiles.length > 0
-                          ? ` ${completed.failedFiles.length}개는 이전 내용 그대로입니다.`
-                          : ""
-                      }${replacementWarning ? " 교체할 이력번호를 아래에서 확인하세요." : ""}`}
-                </small>
-              </span>
-            </div>
-          ) : null}
           {completed ? resultsPanel : null}
           <div className="run-column panel">
             <HistoryCorrectionHeader
@@ -214,6 +209,7 @@ export function ValidationView({
                 : { excludedRelativePaths: excludedLabelPaths })}
               initialRelativePath={correctionInitialPath}
               onSubmit={onRun}
+              openRequest={correctionRequest}
               relativePaths={correctionPaths}
             />
 
@@ -235,7 +231,7 @@ export function ValidationView({
                 )}
                 {mode === "bulk" && excludedLabelCount > 0 ? (
                   <InlineAlert tone="info">
-                    설정에서 제외한 라벨 {excludedLabelCount}개는 이번 작업에서 건너뜁니다.
+                    예외 라벨 {excludedLabelCount}개는 이번 작업에서 빠져요.
                   </InlineAlert>
                 ) : null}
               </div>
@@ -317,6 +313,19 @@ export function ValidationView({
             </details>
           </div>
 
+          {mode === "bulk" &&
+          completed === null &&
+          exceptions !== undefined &&
+          labelList.kind === "loaded" ? (
+            <LabelExceptionPanel
+              disabled={validationRunning || exceptions.busy}
+              error={exceptions.error}
+              onExclude={exceptions.onExclude}
+              onKeepExcluded={exceptions.onKeepExcluded}
+              onRelease={exceptions.onRelease}
+              rows={exceptions.rows}
+            />
+          ) : null}
           {completed ? null : resultsPanel}
           <CompletionHistory
             clearDisabled={validationRunning}

@@ -24,15 +24,18 @@ export function ExclusionLabelList({
       aria-labelledby="exclusion-label-title"
     >
       <header className="settings-section-header">
-        <h2 id="exclusion-label-title">예외 파일 등록</h2>
-        <p>예외 파일 선택 창에서 고른 라벨만 아래에 표시합니다.</p>
+        <h2 id="exclusion-label-title">예외 라벨</h2>
+        <p>
+          직접 예외 처리한 라벨이에요. 작업과 소비기한 경고에서 빠지고, 파일은 그대로 둬요. 전체
+          라벨 수정 화면의 라벨 목록에서도 바로 예외 처리할 수 있어요.
+        </p>
       </header>
 
       <div className="settings-panel">
         <div className="settings-row">
           <FileMinus2 aria-hidden="true" className="settings-row-icon" />
           <span className="settings-row-text">
-            <strong>수정에서 제외할 파일 {excludedRelativePaths.length}개</strong>
+            <strong>직접 예외 처리한 라벨 {excludedRelativePaths.length}개</strong>
           </span>
           <button
             className="secondary-button"
@@ -40,7 +43,7 @@ export function ExclusionLabelList({
             onClick={onChoose}
             type="button"
           >
-            예외 파일 선택
+            예외 처리할 라벨 고르기
           </button>
         </div>
 
@@ -59,11 +62,11 @@ export function ExclusionLabelList({
           </p>
         ) : null}
         {state.kind === "loaded" && excludedRelativePaths.length === 0 ? (
-          <p className="settings-message">선택한 예외 파일이 없습니다.</p>
+          <p className="settings-message">직접 예외 처리한 라벨이 없어요.</p>
         ) : null}
         {excludedRelativePaths.length > 0 ? (
           <ul
-            aria-label="예외 파일 목록"
+            aria-label="예외 라벨 목록"
             className="settings-list"
             data-scroll-owner="bounded-exception-list"
           >
@@ -73,18 +76,18 @@ export function ExclusionLabelList({
                   <strong className="settings-path">{relativePath}</strong>
                   <small>
                     {state.kind === "loaded" && !state.relativePaths.includes(relativePath)
-                      ? "원본에서 찾을 수 없음 · 저장된 예외"
-                      : "저장된 자동 수정 제외"}
+                      ? "폴더에서 찾을 수 없음 · 예외 라벨"
+                      : "직접 예외 처리"}
                   </small>
                 </span>
                 <button
-                  aria-label={`${relativePath} 선택 해제`}
+                  aria-label={`${relativePath} 예외 해제`}
                   className="secondary-button"
                   disabled={disabled}
                   onClick={() => onRemove(relativePath)}
                   type="button"
                 >
-                  선택 해제
+                  예외 해제
                 </button>
               </li>
             ))}

@@ -151,7 +151,7 @@ export function SettingsView({
     ...(backupPanel && labelFolderSaved
       ? [{ id: "settings-backup-section", label: "자동 백업" }]
       : []),
-    { id: "exclusion-label-title", label: "예외 파일 등록" },
+    { id: "exclusion-label-title", label: "예외 라벨" },
   ]
   const [currentSection, chooseSection] = useCurrentSection(indexEntries.map((entry) => entry.id))
 

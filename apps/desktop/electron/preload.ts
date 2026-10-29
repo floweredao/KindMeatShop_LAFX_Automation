@@ -13,6 +13,7 @@ const desktopApi: KindMeatDesktopApi = {
   chooseInventoryWorkbook: () => ipcRenderer.invoke("kindmeat:choose-inventory-workbook"),
   chooseLabelFolder: () => ipcRenderer.invoke("kindmeat:choose-label-folder"),
   chooseOutputDirectory: () => ipcRenderer.invoke("kindmeat:choose-output-directory"),
+  getLedgerLabelMap: () => ipcRenderer.invoke("kindmeat:get-ledger-label-map"),
   getProductLinkCandidates: (relativePath) =>
     ipcRenderer.invoke("kindmeat:get-product-link-candidates", relativePath),
   getSnapshot: () => ipcRenderer.invoke("kindmeat:get-snapshot"),
@@ -27,7 +28,9 @@ const desktopApi: KindMeatDesktopApi = {
   undoTemplateRegistration: () => ipcRenderer.invoke("kindmeat:undo-template-registration"),
   migrateWorkspace: (request) => ipcRenderer.invoke("kindmeat:migrate-workspace", request),
   openOutputFolder: (entryId) => ipcRenderer.invoke("kindmeat:open-output-folder", entryId),
+  openSourceFile: (request) => ipcRenderer.invoke("kindmeat:open-source-file", request),
   saveExcludedLabels: (paths) => ipcRenderer.invoke("kindmeat:save-excluded-labels", paths),
+  saveLabelException: (request) => ipcRenderer.invoke("kindmeat:save-label-exception", request),
   saveProductLink: (link) => ipcRenderer.invoke("kindmeat:save-product-link", link),
   removeProductLink: (relativePath) =>
     ipcRenderer.invoke("kindmeat:remove-product-link", relativePath),

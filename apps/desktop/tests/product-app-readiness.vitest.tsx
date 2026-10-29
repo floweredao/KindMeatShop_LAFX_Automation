@@ -183,7 +183,8 @@ describe("ProductApp renderer readiness lifecycle", () => {
       switch (refresh) {
         case "mapping":
           await user.click(screen.getByRole("button", { name: "연결 변경" }))
-          await user.click(screen.getByRole("button", { name: "미국산 스지 선택" }))
+          await user.click(screen.getByRole("radio", { name: /수입 소고기 · 스지 · 미국산/u }))
+          await user.click(screen.getByRole("button", { name: "연결하기" }))
           expect(api.saveProductLink).toHaveBeenCalledOnce()
           expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
           break
@@ -194,7 +195,7 @@ describe("ProductApp renderer readiness lifecycle", () => {
           await user.click(screen.getByRole("button", { name: "설정" }))
           break
         case "exclusions":
-          await user.click(screen.getByRole("button", { name: "예외 파일 선택" }))
+          await user.click(screen.getByRole("button", { name: "예외 처리할 라벨 고르기" }))
           expect(api.saveExcludedLabels).toHaveBeenCalledWith([mapping.relativePath])
           break
         case "workspace":
@@ -225,12 +226,17 @@ describe("ProductApp renderer readiness lifecycle", () => {
     } else {
       await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
     }
-    const dialog = screen.getByRole("dialog", { name: "상품 연결 확인" })
+    const dialog = screen.getByRole("dialog", { name: "이 라벨은 어떤 상품인가요?" })
 
     // When
-    if (cancel === "button") await user.click(within(dialog).getByRole("button", { name: "취소" }))
-    else {
-      await user.click(within(dialog).getByRole("searchbox"))
+    if (cancel === "button") {
+      await user.click(
+        within(dialog).getByRole("button", {
+          name: mode === "validation" ? "작업 멈추기" : "취소",
+        }),
+      )
+    } else {
+      await user.click(within(dialog).getByRole("radio", { name: /수입 소고기 · 스지 · 미국산/u }))
       await user.keyboard("{Escape}")
     }
 
@@ -258,11 +264,12 @@ describe("ProductApp renderer readiness lifecycle", () => {
     const user = await mount(api)
     await settle(checks)
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
-    await user.click(screen.getByRole("button", { name: "미국산 스지 선택" }))
+    await user.click(screen.getByRole("radio", { name: /수입 소고기 · 스지 · 미국산/u }))
+    await user.click(screen.getByRole("button", { name: "연결하고 계속" }))
 
     // When: attempt both cancellation paths while persistence is pending.
     const dialog = screen.getByRole("dialog")
-    const cancel = within(dialog).getByRole("button", { name: "취소" })
+    const cancel = within(dialog).getByRole("button", { name: "작업 멈추기" })
     expect(cancel).toBeDisabled()
     dialog.focus()
     await user.keyboard("{Escape}")
@@ -276,7 +283,7 @@ describe("ProductApp renderer readiness lifecycle", () => {
       await saved.promise
     })
     expect(api.runValidation).toHaveBeenCalledTimes(2)
-    expect(within(dialog).getByRole("button", { name: "취소" })).toBeDisabled()
+    expect(within(dialog).getByRole("button", { name: "작업 멈추기" })).toBeDisabled()
     await act(async () => {
       resumed.resolve(completed)
       await resumed.promise

@@ -73,7 +73,7 @@ describe("completed work results", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("완료 내역을 저장하지 못했습니다")
   })
 
-  test("shows_all_excluded_runs_as_an_error_instead_of_green_success", async () => {
+  test("shows_all_failed_runs_as_needing_attention_instead_of_green_success", async () => {
     const user = userEvent.setup()
     const allExcludedResult: DesktopValidationResult = {
       ...completedResult,
@@ -95,9 +95,19 @@ describe("completed work results", () => {
 
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
 
-    expect(await screen.findByRole("status", { name: "수정된 라벨 없음" })).toBeVisible()
-    expect(screen.getByRole("alert")).toHaveTextContent("모든 라벨이 제외되었습니다")
-    expect(screen.getByRole("alert")).toHaveTextContent("앞다리살500g.lafx")
+    const counts = await screen.findByRole("list", { name: "처리 결과 수" })
+    expect(within(counts).getByText("완료", { exact: true }).closest("li")).toHaveTextContent(
+      "완료0",
+    )
+    expect(within(counts).getByText("확인 필요", { exact: true }).closest("li")).toHaveTextContent(
+      "확인 필요1",
+    )
+    await user.click(screen.getByRole("button", { name: "새 이력번호 넣기 라벨 보기" }))
+    expect(
+      within(screen.getByRole("dialog", { name: "전체 내역" })).getByRole("button", {
+        name: /앞다리살500g/u,
+      }),
+    ).toBeVisible()
   })
 
   test("shows_operator_excluded_all_run_as_no_output_instead_of_green_success", async () => {
@@ -118,8 +128,11 @@ describe("completed work results", () => {
 
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
 
-    expect(await screen.findByRole("status", { name: "수정된 라벨 없음" })).toBeVisible()
-    expect(screen.getByRole("alert")).toHaveTextContent("선택한 범위에 수정할 라벨이 없어")
+    expect(await screen.findByText("고칠 라벨이 없어 기존 파일을 그대로 뒀어요.")).toBeVisible()
+    const counts = screen.getByRole("list", { name: "처리 결과 수" })
+    expect(within(counts).getByText("완료", { exact: true }).closest("li")).toHaveTextContent(
+      "완료0",
+    )
   })
 
   test("surfaces_replacement_timing_in_the_visible_work_summary", async () => {
@@ -145,12 +158,10 @@ describe("completed work results", () => {
 
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
 
-    expect(await screen.findByRole("status", { name: "라벨 수정 완료" })).toHaveTextContent(
-      "교체 확인 필요",
-    )
-    expect(
-      screen.getByText("이력번호 교체 시점을 확인하세요").closest('[role="status"]'),
-    ).toHaveTextContent("최대 소비기한 92일 남음")
+    await screen.findByRole("heading", { name: "이번 작업 결과" })
+    const actions = screen.getByRole("region", { name: "확인 필요 할 일" })
+    expect(within(actions).getByText("교체할 번호 1개")).toBeVisible()
+    expect(actions).toHaveTextContent("앞다리살 112345678901 · 92일 남았어요")
   })
 
   test("keeps_the_work_summary_visible_and_fills_results_after_validation", async () => {
@@ -177,20 +188,19 @@ describe("completed work results", () => {
     expect(screen.getByRole("region", { name: "이번 작업 결과" })).toBeVisible()
 
     finishValidation?.(completedResult)
-    await screen.findByRole("button", { name: "상세 보기" })
-    const verifiedTerm = screen.getByText("검증 완료", { selector: "dt" })
-    const processingCounts = verifiedTerm.closest("dl")
-    if (processingCounts === null) throw new Error("Expected verification processing counts")
-    expect(processingCounts).toHaveAttribute("aria-label", "검증 처리 수")
-    expect(verifiedTerm.nextElementSibling).toHaveTextContent("1")
+    await screen.findByRole("button", { name: "전체 내역 보기" })
+    const processingCounts = screen.getByRole("list", { name: "처리 결과 수" })
+    expect(
+      within(processingCounts).getByText("완료", { exact: true }).closest("li"),
+    ).toHaveTextContent("완료1")
     const completedResults = screen.getByRole("region", { name: "이번 작업 결과" })
     const workbench = screen
       .getByRole("heading", { name: "수정 범위와 준비 상태" })
       .closest<HTMLElement>(".validation-workbench")
     if (workbench === null) throw new Error("Expected validation workbench")
     expect(workbench).toContainElement(completedResults)
-    await user.click(screen.getByRole("button", { name: "상세 보기" }))
-    expect(screen.getByRole("heading", { name: "이번 작업 파일 내역" })).toBeVisible()
+    await user.click(screen.getByRole("button", { name: "전체 내역 보기" }))
+    expect(screen.getByRole("list", { name: "라벨별 결과" })).toBeVisible()
   })
 
   test("keeps long file results inside the scrollable details dialog", async () => {
@@ -221,14 +231,14 @@ describe("completed work results", () => {
       // When
       await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
       const results = await screen.findByRole("region", { name: "이번 작업 결과" })
-      await user.click(within(results).getByRole("button", { name: "상세 보기" }))
+      await user.click(within(results).getByRole("button", { name: "전체 내역 보기" }))
 
       // Then
-      const dialog = screen.getByRole("dialog", { name: "이번 작업 상세 내역" })
+      const dialog = screen.getByRole("dialog", { name: "전체 내역" })
       const content = dialog.querySelector<HTMLElement>(".result-details-content")
       if (content === null) throw new Error("Expected details dialog content")
       expect(getComputedStyle(content).overflowY).toBe("auto")
-      expect(within(results).getByText("돼지고기/긴결과목록-40500g.lafx")).toBeVisible()
+      expect(within(dialog).getByRole("button", { name: /긴결과목록-40500g/u })).toBeVisible()
     } finally {
       style.remove()
     }
@@ -243,13 +253,13 @@ describe("completed work results", () => {
 
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
 
-    expect(await screen.findByRole("heading", { name: "이번 작업 요약" })).toBeVisible()
-    expect(screen.queryByRole("heading", { name: "이번 작업 파일 내역" })).toBeNull()
+    expect(await screen.findByRole("heading", { name: "이번 작업 결과" })).toBeVisible()
+    expect(screen.queryByRole("list", { name: "라벨별 결과" })).toBeNull()
 
-    await user.click(screen.getByRole("button", { name: "상세 보기" }))
-    const dialog = screen.getByRole("dialog", { name: "이번 작업 상세 내역" })
-    expect(within(dialog).getByRole("heading", { name: "이번 작업 파일 내역" })).toBeVisible()
-    expect(within(dialog).getByText("돼지고기/항정살500g.lafx")).toBeVisible()
+    await user.click(screen.getByRole("button", { name: "전체 내역 보기" }))
+    const dialog = screen.getByRole("dialog", { name: "전체 내역" })
+    expect(within(dialog).getByRole("list", { name: "라벨별 결과" })).toBeVisible()
+    expect(within(dialog).getByRole("button", { name: /항정살500g/u })).toBeVisible()
 
     await user.click(within(dialog).getByRole("button", { name: "닫기" }))
     expect(dialog).not.toBeVisible()
@@ -305,8 +315,14 @@ describe("completed work results", () => {
     render(<ProductApp />)
     await screen.findByRole("heading", { name: "전체 라벨 수정" })
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
-    await user.click(await screen.findByRole("button", { name: "상세 보기" }))
+    await user.click(await screen.findByRole("button", { name: "전체 내역 보기" }))
 
+    await user.click(
+      within(screen.getByRole("dialog", { name: "전체 내역" })).getByRole("button", {
+        expanded: false,
+        name: /앞다리살500g/u,
+      }),
+    )
     expect(screen.getByText("Mtrace에 등록되지 않은 이력번호입니다")).toBeVisible()
   })
 

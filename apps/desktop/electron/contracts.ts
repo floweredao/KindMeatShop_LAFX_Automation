@@ -68,6 +68,42 @@ export type DesktopExclusionEntry = {
   readonly workspaceId: string
 }
 
+/**
+ * An operator choice to keep processing a label that the 60-day rule would put into the exception
+ * group. It holds only while the file still has the modification time recorded here.
+ */
+export type DesktopAutoExceptionRelease = {
+  readonly modifiedAt: string
+  readonly relativePath: string
+  readonly releasedAt: string
+  readonly workspaceId: string
+}
+
+export type DesktopLabelExceptionRequest = {
+  /** keep_excluded renews a manual exception after the label was edited again. */
+  readonly action: "keep_excluded" | "release_auto"
+  readonly relativePath: string
+}
+
+/** 관리대장 product → labels, as the matching used by validation sees it now. */
+export type DesktopLedgerLabelMap =
+  | {
+      readonly kind: "ready"
+      readonly products: readonly {
+        readonly identity: DesktopProductIdentity
+        readonly relativePaths: readonly string[]
+      }[]
+      readonly unlinkedLabels: readonly {
+        readonly relativePath: string
+        readonly reason: "multiple_products" | "no_product"
+      }[]
+    }
+  | { readonly kind: "unavailable"; readonly message: string }
+
+export type DesktopOpenSourceFileRequest =
+  | { readonly kind: "inventory" }
+  | { readonly kind: "label"; readonly relativePath: string }
+
 export type DesktopProductLinkLabel = {
   readonly partName: string
   readonly relativePath: string
@@ -102,6 +138,7 @@ export type DesktopKnownWorkspace = {
 export type DesktopWorkspaceSnapshot =
   | { readonly kind: "unavailable"; readonly message: string }
   | {
+      readonly autoExceptionReleases?: readonly DesktopAutoExceptionRelease[]
       readonly enrolled: boolean
       readonly exclusions: readonly DesktopExclusionEntry[]
       readonly kind: "ready"
@@ -220,6 +257,11 @@ export type DesktopLabelListResult =
   | {
       readonly kind: "loaded"
       readonly labelFolder: string
+      /** Last modification time of each listed label (ISO), when main could read it. */
+      readonly labels?: readonly {
+        readonly modifiedAt: string
+        readonly relativePath: string
+      }[]
       readonly relativePaths: readonly string[]
     }
   | { readonly kind: "unavailable"; readonly message: string }
@@ -467,6 +509,7 @@ export type KindMeatDesktopApi = {
   readonly chooseInventoryWorkbook: () => Promise<string | null>
   readonly chooseLabelFolder: () => Promise<string | null>
   readonly chooseOutputDirectory: () => Promise<string | null>
+  readonly getLedgerLabelMap?: () => Promise<DesktopLedgerLabelMap>
   readonly getProductLinkCandidates?: (relativePath: string) => Promise<DesktopProductLinkPrompt>
   readonly getSnapshot: () => Promise<DesktopSnapshot>
   readonly getConnection: (meatWatchSystemId: string) => Promise<DesktopConnection>
@@ -484,6 +527,9 @@ export type KindMeatDesktopApi = {
     request: DesktopWorkspaceMigrationRequest,
   ) => Promise<DesktopWorkspaceMigrationResult>
   readonly openOutputFolder?: (entryId: string) => Promise<DesktopOpenFolderResult>
+  readonly openSourceFile?: (
+    request: DesktopOpenSourceFileRequest,
+  ) => Promise<DesktopOpenFolderResult>
   readonly openSplitLabelFolders: (entryId?: string) => Promise<DesktopSplitLabelFolderResult>
   readonly removeLegacyMapping?: (
     label: DesktopProductMappingBinding["label"],
@@ -494,6 +540,7 @@ export type KindMeatDesktopApi = {
   ) => () => void
   readonly runValidation: (request: DesktopValidationRequest) => Promise<DesktopValidationResult>
   readonly saveExcludedLabels?: (relativePaths: readonly string[]) => Promise<DesktopSnapshot>
+  readonly saveLabelException?: (request: DesktopLabelExceptionRequest) => Promise<DesktopSnapshot>
   readonly saveProductLink?: (link: DesktopProductLinkRequest) => Promise<DesktopSnapshot>
   readonly saveProductMapping?: (binding: DesktopProductMappingBinding) => Promise<DesktopSnapshot>
   readonly saveSettings: (settings: DesktopSettings) => Promise<DesktopSnapshot>

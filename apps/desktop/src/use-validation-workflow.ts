@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type {
   DesktopHistoryChoice,
   DesktopHistoryCorrection,
@@ -12,6 +12,7 @@ import type {
 import type { ActionState } from "./components/ActionButton.tsx"
 import type { ExclusionLabelListState } from "./components/ExclusionLabelList.tsx"
 import type { ValidationMode } from "./components/ValidationModeTabs.tsx"
+import { classifyLabelExceptions, type LabelExceptionRow } from "./label-exceptions.ts"
 
 type ValidationScopeState = {
   readonly excludedLabelPaths: readonly string[]
@@ -70,6 +71,25 @@ export function useValidationWorkflow({ api, initialResult, snapshot }: Validati
     }))
   }, [snapshot.workspace])
   const validationRunning = actionState === "loading"
+  const workspace = snapshot.workspace?.kind === "ready" ? snapshot.workspace : null
+  const exceptionRows: readonly LabelExceptionRow[] = useMemo(() => {
+    if (scope.labelList.kind !== "loaded") return []
+    const saved = workspace?.exclusions ?? []
+    const registeredAt = new Date().toISOString()
+    // Without a persisting bridge, exclusions chosen this session live only in scope.
+    const sessionOnly = scope.excludedLabelPaths
+      .filter((path) => !saved.some((entry) => entry.relativePath === path))
+      .map((relativePath) => ({ registeredAt, relativePath, workspaceId: "" }))
+    return classifyLabelExceptions({
+      exclusions: [...saved, ...sessionOnly],
+      labelList: scope.labelList,
+      now: Date.now(),
+      releases: workspace?.autoExceptionReleases ?? [],
+    })
+  }, [scope.excludedLabelPaths, scope.labelList, workspace])
+  const autoExcludedPaths = exceptionRows.flatMap((row) =>
+    row.kind === "auto" ? [row.relativePath] : [],
+  )
 
   const loadLabelFiles = useCallback(async () => {
     const requestId = labelListRequestId.current + 1
@@ -170,10 +190,24 @@ export function useValidationWorkflow({ api, initialResult, snapshot }: Validati
     }
   }
 
-  async function resumeValidation(historyChoices?: readonly DesktopHistoryChoice[]) {
-    if (lastRequest.current === null) return null
+  async function resumeValidation(
+    historyChoices?: readonly DesktopHistoryChoice[],
+    skippedLabelPaths: readonly string[] = [],
+  ) {
+    const previous = lastRequest.current
+    if (previous === null) return null
     return executeValidation(
-      { ...lastRequest.current, ...(historyChoices === undefined ? {} : { historyChoices }) },
+      {
+        ...previous,
+        ...(historyChoices === undefined ? {} : { historyChoices }),
+        ...(previous.mode === "bulk" && skippedLabelPaths.length > 0
+          ? {
+              excludedLabelPaths: [
+                ...new Set([...previous.excludedLabelPaths, ...skippedLabelPaths]),
+              ],
+            }
+          : {}),
+      },
       true,
     )
   }
@@ -198,7 +232,9 @@ export function useValidationWorkflow({ api, initialResult, snapshot }: Validati
       scope.mode === "bulk"
         ? {
             mode: "bulk",
-            excludedLabelPaths: scope.excludedLabelPaths.filter(
+            excludedLabelPaths: [
+              ...new Set([...scope.excludedLabelPaths, ...autoExcludedPaths]),
+            ].filter(
               (path) =>
                 scope.labelList.kind === "loaded" && scope.labelList.relativePaths.includes(path),
             ),
@@ -231,6 +267,8 @@ export function useValidationWorkflow({ api, initialResult, snapshot }: Validati
       setScope((current) => ({ ...current, mode }))
     },
     chooseIndividualLabel,
+    autoExcludedPaths,
+    exceptionRows,
     excludedLabelPaths: scope.excludedLabelPaths,
     individualLabelPath: scope.individualLabelPath,
     labelList: scope.labelList,
