@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { parseHistoryNumber } from "./inventory-table.ts"
-import { selectVerifiedHistoryCandidate } from "./product-mapping.ts"
+import { latestStartFirst, selectVerifiedHistoryCandidate } from "./product-mapping.ts"
 
 const Sha256Schema = z.string().regex(/^[0-9a-f]{64}$/u)
 const HistoryNumberSchema = z
@@ -292,7 +292,18 @@ export function reconcileProvenance(input: ProvenanceReconciliationInput): Recon
       )
     }),
   )
-  if (latest === undefined) return blocked(facts, "ambiguous_slaughter_dates")
+  // Overlapping or tied verified periods are equally valid (2026-10-29 owner decision).
+  const chosen =
+    latest ?? latestStartFirst(candidates, new Map(Object.entries(facts.slaughterPeriods)))[0]
+  if (chosen === undefined) return blocked(facts, "ambiguous_slaughter_dates")
+  return resolvedLatest(facts, chosen, chosenXlsxHistory)
+}
+
+function resolvedLatest(
+  facts: z.output<typeof ReconciliationInputSchema>,
+  latest: string,
+  chosenXlsxHistory: string | null,
+): ReconciliationResult {
   if (latest === facts.activeAdoption?.adoptedHistoryNumber) {
     return resolved(facts, latest, "active_adoption", "none")
   }

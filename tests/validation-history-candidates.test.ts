@@ -53,7 +53,7 @@ test("same-product histories publish one label using the uniquely latest verifie
   }
 })
 
-test("tied product histories require a scoped choice and never produce duplicate patches", async () => {
+test("tied product histories resolve without asking and never produce duplicate patches", async () => {
   const fixture = await createSessionFixture(
     [
       ["수입 돼지고기", "목살", "독일", firstHistory],
@@ -71,20 +71,15 @@ test("tied product histories require a scoped choice and never produce duplicate
       manufacturingDate: Temporal.PlainDate.from("2026-09-13"),
       sessionId: "tied-product-histories",
     }
-    const unresolved = await runValidationSession(input, { meatWatch: gateway })
-    expect(unresolved).toMatchObject({
-      ok: false,
-      error: {
-        kind: "history_choice_required",
-        items: [
-          {
-            relativePath: labelPath,
-            productMappingKey: inventoryProductIdentityKey(product),
-            candidateHistoryNumbers: [secondHistory, firstHistory].toSorted(),
-          },
-        ],
-      },
-    })
+    const automatic = await runValidationSession(input, { meatWatch: gateway })
+    if (!automatic.ok) throw new Error(JSON.stringify(automatic.error))
+    expect(automatic.modifiedFiles).toEqual([labelPath])
+    if (automatic.output?.currentPath == null) throw new Error("No automatic output")
+    expect(
+      String(
+        locateLafxHistoryNumber(await readFile(join(automatic.output.currentPath, labelPath))),
+      ),
+    ).toBe([firstHistory, secondHistory].toSorted()[0] ?? "")
     const chosen = await runValidationSession(input, {
       meatWatch: gateway,
       historyChoices: new Map([

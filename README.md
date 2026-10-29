@@ -83,9 +83,9 @@ excluded files).
   finishes, the result, the history numbers to replace, and the labels that could not be
   updated with their reasons appear at the top; per-file details are under `상세 보기`
   (details).
-- Labels added after the first registration, or labels whose text or layout changed, are
-  updated only after they are registered as a baseline in `새 라벨·디자인 변경 등록` (new
-  label/design registration) in settings.
+- A label is updated whenever its date and history-number boxes can be found, even after
+  staff moved boxes, changed fonts or edited other text. Labels added after the first
+  registration are registered and updated on the next run.
 - Follows the Windows light and dark modes and the high-contrast (increase contrast) setting.
 
 ## Decision rules

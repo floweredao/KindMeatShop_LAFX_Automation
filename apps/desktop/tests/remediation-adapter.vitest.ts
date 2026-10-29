@@ -59,7 +59,8 @@ async function setup(
   }
 }
 
-test("adapter returns verified tie choices and revalidates exact token before publishing", async () => {
+test("adapter writes a verified tied history without asking", async () => {
+  // Given: two XLSX histories with the same slaughter date (2026-10-29 owner decision).
   const { settings, dependencies } = await setup(
     [
       ["수입 돼지고기", "수입삼겹살", "독일", historyA],
@@ -68,40 +69,13 @@ test("adapter returns verified tie choices and revalidates exact token before pu
     [labelA],
   )
   const request = { mode: "individual" as const, labelPath: join(settings.labelFolder, labelA) }
-  const prompt = await runDesktopValidation(settings, request, dependencies)
-  expect(prompt.kind).toBe("history_choice_required")
-  if (prompt.kind !== "history_choice_required" || prompt.items[0] === undefined)
-    throw new Error(JSON.stringify(prompt))
-  const item = prompt.items[0]
-  expect(new Set(item.candidateHistoryNumbers)).toEqual(new Set([historyA, historyB]))
-  expect(item.options.map((option) => option.slaughterStartDate)).toEqual([
-    "2026-09-01",
-    "2026-09-01",
-  ])
-  const { options: _options, ...token } = item
-  const stale = await runDesktopValidation(
-    settings,
-    {
-      ...request,
-      historyChoices: [
-        { ...token, historyNumber: historyA, candidateHistoryNumbers: [historyA, "912009700435"] },
-      ],
-    },
-    { ...dependencies, sessionId: randomUUID() },
-  )
-  expect(stale.kind).toBe("history_choice_required")
-  // Choose the existing label history; a tie choice never overrides unrelated current history.
-  const applied = await runDesktopValidation(
-    settings,
-    { ...request, historyChoices: [{ ...token, historyNumber: historyA }] },
-    { ...dependencies, sessionId: randomUUID() },
-  )
-  expect(applied.kind).toBe("completed")
-  if (applied.kind !== "completed" || applied.outputPath === null)
-    throw new Error(JSON.stringify(applied))
-  expect(String(locateLafxHistoryNumber(await readFile(join(applied.outputPath, labelA))))).toBe(
-    historyA,
-  )
+  // When
+  const result = await runDesktopValidation(settings, request, dependencies)
+  // Then
+  if (result.kind !== "completed" || result.outputPath === null)
+    throw new Error(JSON.stringify(result))
+  const written = String(locateLafxHistoryNumber(await readFile(join(result.outputPath, labelA))))
+  expect([historyA, historyB]).toContain(written)
 })
 
 test("desktop adapter accumulates same-day individual files and removes excluded ready membership", async () => {

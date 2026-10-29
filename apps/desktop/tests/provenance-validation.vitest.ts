@@ -15,6 +15,7 @@ import {
   makeDateEditableLafxTestFixture,
   makeEditableLafxTestFixture,
   makeEditableLafxWithProductTextFixture,
+  makeHandEditedLafxFixture,
   makeLafxTestFixture,
 } from "../../../tests/lafx-test-fixture.ts"
 import {
@@ -219,6 +220,29 @@ describe("provenance validation coordinator", () => {
     expect(verdict).toBe("editable_fields_only")
   })
 
+  test("classifies_a_label_with_retyped_dates_and_moved_boxes_as_editable", () => {
+    // Given / When
+    const verdict = classifyByteAudit(makeEditableLafxTestFixture(), makeHandEditedLafxFixture())
+
+    // Then
+    expect(verdict).toBe("editable_fields_only")
+  })
+
+  test("classifies_changed_product_text_beside_retyped_dates_as_editable", () => {
+    // Given: only the numbers matter (2026-10-29 owner decision).
+    const template = makeEditableLafxWithProductTextFixture("한우 등심")
+    const edited = makeEditableLafxWithProductTextFixture("한우 안심")
+
+    // When / Then
+    expect(classifyByteAudit(template, edited)).toBe("editable_fields_only")
+  })
+
+  test("classifies_a_label_without_locatable_date_fields_as_unsafe", () => {
+    expect(classifyByteAudit(makeEditableLafxTestFixture(), makeLafxTestFixture("항정살"))).toBe(
+      "unsafe",
+    )
+  })
+
   test("accepts_a_pre_ledger_date_only_output_without_an_unsafe_byte_block", async () => {
     // Given
     await setup()
@@ -358,7 +382,7 @@ describe("provenance validation coordinator", () => {
     })
   })
 
-  test("blocks_when_a_text_outside_the_editable_fields_changed", async () => {
+  test("prepares_a_label_whose_text_outside_the_editable_fields_changed", async () => {
     // Given
     await setup()
     await writeFile(
@@ -376,14 +400,8 @@ describe("provenance validation coordinator", () => {
     const prepared = await prepareProvenanceValidation(request({ currentRoot }))
 
     // Then
-    expect(prepared).toEqual({
-      issue: {
-        changeKind: "content_outside_editable_fields",
-        relativePath: labelRelativePath,
-      },
-      kind: "blocked",
-      reason: "unsafe_byte_scope",
-    })
+    expect(prepared.kind).toBe("ready")
+    if (prepared.kind === "ready") await prepared.cleanup()
   })
 
   test("blocks_when_the_history_provider_cannot_be_reached", async () => {

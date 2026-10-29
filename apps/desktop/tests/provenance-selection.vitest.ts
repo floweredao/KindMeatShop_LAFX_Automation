@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { readFile, rm, writeFile } from "node:fs/promises"
+import { rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { afterEach, expect, test } from "vitest"
 import { makeEditableLafxTestFixture } from "../../../tests/lafx-test-fixture.ts"
@@ -151,8 +151,7 @@ test.each([false, true])(
     // Given
     setup = await selectionFixture()
     const s = setup
-    const original = await readFile(join(s.fixture.labelFolder, importedPath))
-    await s.current(importedPath, Buffer.concat([original, Buffer.from("tampering")]))
+    await s.current(importedPath, Buffer.from("not a label file"))
     // When
     const result = await s.run(empty ? s.bulk(allPaths) : s.individual())
     // Then

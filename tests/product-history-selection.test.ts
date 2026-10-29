@@ -55,18 +55,19 @@ describe("same-product verified histories", () => {
       ),
     ).toMatchObject({ kind: "unverified" })
   })
-  test("ties and overlaps yield choices and never arbitrary first selection", () => {
+  test("ties and overlaps pick the latest start, then the lowest number, unless chosen", () => {
     const tied = new Map([
       [a, { startDate: "2026-08-04", endDate: "2026-08-05" }],
       [b, { startDate: "2026-08-04", endDate: "2026-08-06" }],
     ])
+    const [first = ""] = [a, b].sort()
     expect(selectVerifiedHistoryCandidate([a, b], tied)).toEqual({
-      kind: "choice_required",
-      historyNumbers: [a, b],
+      kind: "selected",
+      historyNumber: first,
     })
     expect(
       reconcileProvenance({ ...input, slaughterPeriods: Object.fromEntries(tied) }),
-    ).toMatchObject({ kind: "history_choice_required", historyNumbers: [a, b] })
+    ).toMatchObject({ kind: "resolved", effectiveHistoryNumber: first })
     const choice = { historyNumber: b, candidateHistoryNumbers: [a, b] }
     expect(selectVerifiedHistoryCandidate([a, b], tied, choice)).toEqual({
       kind: "selected",
@@ -80,7 +81,7 @@ describe("same-product verified histories", () => {
       }),
     ).toMatchObject({ kind: "resolved", effectiveHistoryNumber: b })
   })
-  test("stale candidate choice is rejected and strictly older choice cannot override latest", () => {
+  test("stale candidate choice is ignored and strictly older choice cannot override latest", () => {
     const tied = new Map([
       [a, { startDate: "2026-08-04", endDate: "2026-08-05" }],
       [b, { startDate: "2026-08-04", endDate: "2026-08-06" }],
@@ -90,7 +91,7 @@ describe("same-product verified histories", () => {
         historyNumber: b,
         candidateHistoryNumbers: [b],
       }),
-    ).toMatchObject({ kind: "choice_required" })
+    ).toEqual({ kind: "selected", historyNumber: [a, b].sort()[0] ?? "" })
     expect(
       selectVerifiedHistoryCandidate([a, b], periods, {
         historyNumber: a,

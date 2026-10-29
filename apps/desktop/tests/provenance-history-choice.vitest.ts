@@ -11,7 +11,7 @@ import {
 import { openProvenanceLedger } from "../electron/provenance-ledger.ts"
 import { prepareProvenanceValidation } from "../electron/provenance-validation.ts"
 
-test("duplicate XLSX histories offer a revalidated choice through the real ledger", async () => {
+test("tied duplicate XLSX histories resolve without asking and an exact choice still wins", async () => {
   const label = "돼지고기/목살500g.lafx"
   const histories = ["951089200145", "915047900063"]
   const fixture = await createSessionFixture(
@@ -45,46 +45,26 @@ test("duplicate XLSX histories offer a revalidated choice through the real ledge
     },
   }
   try {
-    const unresolved = await prepareProvenanceValidation(request)
-    if (unresolved.kind === "ready" || unresolved.kind === "history_review_required") {
-      await unresolved.cleanup()
+    // Tied verified histories resolve to the lowest number (2026-10-29 owner decision).
+    const automatic = await prepareProvenanceValidation(request)
+    expect(automatic.kind, JSON.stringify(automatic)).toBe("ready")
+    if (automatic.kind === "ready") {
+      try {
+        expect(automatic.effectiveHistories.get(label)).toMatchObject({
+          kind: "resolved",
+          historyNumber: histories.toSorted()[0],
+        })
+      } finally {
+        await automatic.cleanup()
+      }
+    } else if (automatic.kind === "history_review_required") {
+      await automatic.cleanup()
     }
     const productMappingKey = inventoryProductIdentityKey({
       category: "수입 돼지고기",
       origin: "독일",
       productName: "목살",
     })
-    expect(unresolved, JSON.stringify(unresolved)).toMatchObject({
-      kind: "history_choice_required",
-      items: [
-        {
-          relativePath: label,
-          productMappingKey,
-          candidateHistoryNumbers: histories.toSorted(),
-        },
-      ],
-    })
-    const stale = await prepareProvenanceValidation({
-      ...request,
-      runId: "history-choice-stale",
-      sources: {
-        ...request.sources,
-        xlsxHistoryChoices: new Map([
-          [
-            label,
-            {
-              productMappingKey,
-              historyNumber: "915047900063",
-              candidateHistoryNumbers: ["915047900063", "803005407690"],
-            },
-          ],
-        ]),
-      },
-    })
-    expect(stale.kind).toBe("history_choice_required")
-    if (stale.kind === "ready" || stale.kind === "history_review_required") {
-      await stale.cleanup()
-    }
     const selected = await prepareProvenanceValidation({
       ...request,
       runId: "history-choice-accepted",

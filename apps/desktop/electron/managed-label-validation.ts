@@ -23,6 +23,7 @@ import {
   prepareManagedBackup,
 } from "./managed-label-backups.ts"
 import { openManagedLabelStore } from "./managed-label-store.ts"
+import { listTemplateCandidates, registerTemplateLabels } from "./managed-label-templates.ts"
 import { prepareProvenanceValidation } from "./provenance-validation.ts"
 import {
   skippedLabelPlan,
@@ -63,12 +64,25 @@ export async function runManagedDesktopValidation(
       message: "라벨 관리 저장소를 준비하지 못했습니다.",
     }
   try {
-    const store = await openManagedLabelStore({
-      activeRoot: settings.labelFolder,
-      appStatePath: managed.appStatePath,
-      dataRoot: managed.dataRoot,
-      ledger: provenance.ledger,
-    })
+    const openStore = () =>
+      openManagedLabelStore({
+        activeRoot: settings.labelFolder,
+        appStatePath: managed.appStatePath,
+        dataRoot: managed.dataRoot,
+        ledger: provenance.ledger,
+      })
+    let store = await openStore()
+    // Labels staff added after the first registration become their own baseline on the next
+    // run instead of being skipped (2026-10-29 owner decision).
+    if (store.ledger.getActiveBaseline(store.workspaceId) !== null) {
+      const added = (await listTemplateCandidates(store)).filter(
+        (candidate) => candidate.kind === "new",
+      )
+      if (added.length > 0) {
+        await registerTemplateLabels(store, added)
+        store = await openStore()
+      }
+    }
     const runId = randomUUID()
     const stagingParentPath = join(store.storeRoot, "staging")
     await createManagedDirectory(stagingParentPath)

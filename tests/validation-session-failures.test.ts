@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test"
-import { access, writeFile } from "node:fs/promises"
+import { access, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { Temporal } from "@js-temporal/polyfill"
+import { locateLafxHistoryNumber } from "../src/lafx-editable-fields.ts"
 import { createBlockedMeatWatchGateway } from "../src/meatwatch-gateway.ts"
 import { runValidationSession } from "../src/validation-session.ts"
 import {
@@ -468,7 +469,7 @@ test("bulk_session_preserves_inventory_drift_when_a_label_is_added_during_lookup
   }
 })
 
-test("session_keeps_tied_verified_histories_globally_fail_closed_until_choice", async () => {
+test("session_resolves_tied_verified_histories_to_the_lowest_number", async () => {
   const fixture = await createSessionFixture(
     [
       ["수입 돼지고기", "항정살", "칠레산", "912009700435"],
@@ -494,33 +495,16 @@ test("session_keeps_tied_verified_histories_globally_fail_closed_until_choice", 
       { meatWatch: gateway },
     )
 
-    expect(result).toEqual({
-      error: {
-        kind: "history_choice_required",
-        items: [
-          {
-            relativePath: "항정살500g.lafx",
-            productMappingKey: "수입돼지고기\u0000항정살\u0000칠레산",
-            candidateHistoryNumbers: ["912009700435", "912009700436"],
-            options: [
-              {
-                historyNumber: "912009700435",
-                slaughterStartDate: "2025-05-01",
-                slaughterEndDate: null,
-              },
-              {
-                historyNumber: "912009700436",
-                slaughterStartDate: "2025-05-01",
-                slaughterEndDate: null,
-              },
-            ],
-          },
-        ],
-      },
-      ok: false,
-    })
+    // Tied verified histories resolve without asking (2026-10-29 owner decision).
+    if (!result.ok) throw new Error(JSON.stringify(result.error))
+    expect(result.modifiedFiles).toEqual(["항정살500g.lafx"])
+    if (result.output?.currentPath == null) throw new Error("No output")
+    expect(
+      String(
+        locateLafxHistoryNumber(await readFile(join(result.output.currentPath, "항정살500g.lafx"))),
+      ),
+    ).toBe("912009700435")
     expect(lookups).toEqual(["912009700435", "912009700436"])
-    expect(await outputExists(fixture.outputDirectory)).toBe(false)
     expect(await fixture.sourceHashes()).toEqual(sourceHashes)
   } finally {
     await removeSessionFixture(fixture)

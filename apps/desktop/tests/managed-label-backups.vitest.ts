@@ -508,9 +508,9 @@ test("legacy migration continues after staff add and remove labels in the active
     // Then
     expect(result, JSON.stringify(result)).toMatchObject({ kind: "completed" })
     if (result.kind !== "completed") throw new Error("Validation did not complete")
-    expect(result.failedFiles).toContainEqual(
-      expect.objectContaining({ relativePath: addedPath, reason: "label_not_registered" }),
-    )
+    // An added label becomes its own baseline and is patched like the others.
+    expect(result.failedFiles.map((file) => file.relativePath)).not.toContain(addedPath)
+    expect(result.modifiedFiles).toContain(addedPath)
     await expect(access(join(activeRoot, importedPath))).rejects.toThrow()
     await expect(access(join(activeRoot, addedPath))).resolves.toBeUndefined()
   } finally {

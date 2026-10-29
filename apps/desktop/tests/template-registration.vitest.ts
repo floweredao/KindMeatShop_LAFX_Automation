@@ -19,7 +19,6 @@ import {
   registerTemplateLabels,
   undoTemplateRegistration,
 } from "../electron/managed-label-templates.ts"
-import { structuralFingerprintOf } from "../electron/provenance-validation-observations.ts"
 import { runDesktopValidation } from "../electron/validation-adapter.ts"
 import {
   allPaths,
@@ -116,26 +115,21 @@ test("a label added after registration is patched once staff registers it", asyn
   }
 })
 
-test("a redesigned label keeps its history and is patched once registered", async () => {
+test("a redesigned label keeps its history and is patched without registration", async () => {
   // Given
   const fixture = await enrolled()
   await writeFile(label(fixture, domesticPath), redesigned)
   const adoptedBefore = fixture.knowledge(domesticPath).adoption
   try {
-    const opened = await store(fixture)
-    const candidates = await listTemplateCandidates(opened)
-    expect(candidates.map(({ kind, relativePath }) => ({ kind, relativePath }))).toEqual([
-      { kind: "changed", relativePath: domesticPath },
-    ])
+    // Only the numbers matter (2026-10-29 owner decision), so nothing needs registering.
+    expect(await listTemplateCandidates(await store(fixture))).toEqual([])
     // When
-    await registerTemplateLabels(opened, candidates)
     const result = await managedRun(fixture, bulk(fixture, allPaths), "2026-09-02")
     // Then
     expect(result.modifiedFiles).toContain(domesticPath)
     expect(result.failedFiles).toEqual([])
     const adopted = fixture.knowledge(domesticPath).adoption
     expect(adopted?.adoptedHistoryNumber).toBe(adoptedBefore?.adoptedHistoryNumber)
-    expect(adopted?.structuralFingerprint).toBe(structuralFingerprintOf(redesigned))
     const patched = await readFile(label(fixture, domesticPath))
     expect(patched.includes(Buffer.from("제조일로부터 7개월", "utf16le"))).toBe(true)
   } finally {
@@ -146,33 +140,30 @@ test("a redesigned label keeps its history and is patched once registered", asyn
 test("undoing the latest registration returns to the previous template", async () => {
   // Given
   const fixture = await enrolled()
-  await writeFile(label(fixture, domesticPath), redesigned)
+  await writeFile(label(fixture, addedPath), makeEditableLafxTestFixture(domesticHistory))
   try {
     const opened = await store(fixture)
     const previousTemplate = opened.templateRoot
     await registerTemplateLabels(opened, await listTemplateCandidates(opened))
     // When
     const undone = await undoTemplateRegistration(await store(fixture))
-    const result = await managedRun(fixture, bulk(fixture, allPaths), "2026-09-02")
     // Then
-    expect(undone).toEqual([domesticPath])
+    expect(undone).toEqual([addedPath])
     expect((await store(fixture)).templateRoot).toBe(previousTemplate)
-    expect(result.failedFiles).toContainEqual(
-      expect.objectContaining({ relativePath: domesticPath, reason: "label_content_changed" }),
-    )
-    expect(await readFile(label(fixture, domesticPath))).toEqual(redesigned)
+    // The next run registers the added label again on its own and patches it.
+    const result = await managedRun(fixture, bulk(fixture, [...allPaths, addedPath]), "2026-09-02")
+    expect(result.failedFiles).toEqual([])
+    expect(result.modifiedFiles).toContain(addedPath)
   } finally {
     await fixture.cleanup()
   }
 })
 
-test("restoring an older backup keeps the registered template as the anchor", async () => {
-  // Given: the redesigned label was registered and patched, then staff restores the old design.
+test("restoring an older backup still patches the label on the next run", async () => {
+  // Given: the redesigned label was patched, then staff restores the old design.
   const fixture = await enrolled()
   await writeFile(label(fixture, domesticPath), redesigned)
   try {
-    const opened = await store(fixture)
-    await registerTemplateLabels(opened, await listTemplateCandidates(opened))
     await managedRun(fixture, bulk(fixture, allPaths), "2026-09-02")
     const listing = await listManagedBackups(await store(fixture))
     if (listing.kind !== "ready") throw new Error(listing.kind)
@@ -187,9 +178,8 @@ test("restoring an older backup keeps the registered template as the anchor", as
     // When
     const result = await managedRun(fixture, bulk(fixture, allPaths), "2026-09-03")
     // Then
-    expect(result.failedFiles).toContainEqual(
-      expect.objectContaining({ relativePath: domesticPath, reason: "label_content_changed" }),
-    )
+    expect(result.failedFiles).toEqual([])
+    expect(result.modifiedFiles).toContain(domesticPath)
   } finally {
     await fixture.cleanup()
   }

@@ -21,7 +21,7 @@ const failureReasonLabels: Readonly<Record<DesktopFileFailure["reason"], string>
   invalid_history_number: "라벨에서 이력번호 칸을 찾지 못했거나 번호 형식이 맞지 않습니다",
   invalid_source: "지원되는 LAFX 구조로 확인할 수 없습니다",
   label_content_changed:
-    "날짜·이력번호 말고 다른 문구·배치·그림이 바뀐 라벨이라 수정하지 않았습니다. 설정의 '새 라벨·디자인 변경 등록'에서 등록하면 다음부터 수정합니다",
+    "라벨 파일을 읽을 수 없거나 날짜·이력번호 칸을 찾지 못해 수정하지 않았습니다",
   label_deleted: "라벨 폴더에서 지워진 파일이라 다시 만들지 않았습니다",
   label_history_scope_changed: "이전 수정 기록과 라벨 구조가 달라 수정하지 않았습니다",
   label_not_registered:

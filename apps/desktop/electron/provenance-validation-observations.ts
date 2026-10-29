@@ -6,12 +6,11 @@ import type { LabelSourceOverlayError } from "../../../src/label-source-overlay-
 import { labelFolderSpecies } from "../../../src/label-species.ts"
 import { auditLafxBytes } from "../../../src/lafx-byte-audit.ts"
 import {
-  type LafxDateFields,
-  type LafxEditableFields,
   locateLafxDateFields,
   locateLafxEditableFields,
   locateLafxHistoryNumber,
 } from "../../../src/lafx-editable-fields.ts"
+import { inspectLafx } from "../../../src/lafx-inspection.ts"
 import {
   inventoryProductIdentityKey,
   productMappingLabelKey,
@@ -24,7 +23,6 @@ export type ProvenanceSafetyIssue = {
   readonly changeKind:
     | "content_outside_editable_fields"
     | "image_changed"
-    | "layout_or_style_changed"
     | "protected_data_changed"
     | "structure_changed"
   readonly relativePath: string
@@ -104,22 +102,13 @@ export async function readLabelBytes(absolutePath: string): Promise<Buffer | nul
   return source.ok ? source.bytes : null
 }
 
-function editableContentRanges(fields: LafxDateFields | LafxEditableFields): ReadonlySet<string> {
-  return new Set(
-    [
-      fields.manufacturingDate,
-      fields.practicalExpiry,
-      ...("historyNumber" in fields ? [fields.historyNumber] : []),
-    ].map((entity) => `${entity.content.offset}:${entity.content.endOffset}`),
-  )
-}
-
 /**
- * Classifies a current label against its immutable original. `auditLafxBytes`
- * already rejects structural drift, heading, layout and JPEG edits by throwing,
- * so a thrown audit is the unsafe verdict rather than an unexpected fault. A
- * surviving audit only counts as editable when every patch lands inside the
- * uniquely located date records and the history-number record when one exists.
+ * Classifies a current label against its registered original. Only the numbers matter
+ * (2026-10-29 owner decision): a label whose packaging date, expiry and history-number
+ * objects can each be located once is editable, whatever else staff moved, restyled or
+ * retyped. It is unsafe only when the program cannot read it or cannot find those objects.
+ * Every file this program writes is still checked byte for byte against the current label by
+ * `auditLafxBytes`, so nothing outside the numbers is ever rewritten.
  */
 export function classifyByteAudit(original: Buffer, candidate: Buffer): ByteAuditVerdict {
   return inspectByteAudit(original, candidate).verdict
@@ -137,44 +126,13 @@ function inspectByteAudit(
   if (original.equals(candidate)) {
     return { verdict: "unchanged" }
   }
-  const originalEditableFields = locateLafxEditableFields(original)
-  const candidateEditableFields = locateLafxEditableFields(candidate)
-  const originalFields = originalEditableFields ?? locateLafxDateFields(original)
-  const candidateFields = candidateEditableFields ?? locateLafxDateFields(candidate)
-  if (
-    originalFields === null ||
-    candidateFields === null ||
-    (originalEditableFields === null) !== (candidateEditableFields === null)
-  ) {
-    return { changeKind: "structure_changed", verdict: "unsafe" }
-  }
-  const allowed = editableContentRanges(originalFields)
-  try {
-    const manifest = auditLafxBytes(original, candidate)
-    if (
-      manifest.patches.every(
-        (patch) =>
-          patch.field === "content" && allowed.has(`${patch.source.start}:${patch.source.end}`),
-      )
-    ) {
-      return { verdict: "editable_fields_only" }
-    }
-    return {
-      changeKind: manifest.patches.every((patch) => patch.field === "content")
-        ? "content_outside_editable_fields"
-        : "layout_or_style_changed",
-      verdict: "unsafe",
-    }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : ""
-    const changeKind: ProvenanceSafetyIssue["changeKind"] =
-      message === "jpegChanged"
-        ? "image_changed"
-        : message === "untouchedGapChanged"
-          ? "protected_data_changed"
-          : "structure_changed"
-    return { changeKind, verdict: "unsafe" }
-  }
+  const originalHasHistory = locateLafxEditableFields(original) !== null
+  const candidateFields = originalHasHistory
+    ? locateLafxEditableFields(candidate)
+    : locateLafxDateFields(candidate)
+  return inspectLafx(candidate).ok && candidateFields !== null
+    ? { verdict: "editable_fields_only" }
+    : { changeKind: "structure_changed", verdict: "unsafe" }
 }
 
 /** Structural identity of a label: entity layout, JPEG payloads and untouched gaps. */

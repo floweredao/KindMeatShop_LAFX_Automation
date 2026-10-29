@@ -5,6 +5,10 @@ import type { LafxBounds, LafxStringRecord } from "./lafx-binary.ts"
 import { readLafxBounds, readLafxStringAt, readLafxStrings, readLafxUInt32 } from "./lafx-binary.ts"
 
 const MAXIMUM_STRING_RECORDS = 10_000
+/** Layout points an edge of an approved legacy object may move after manual editing. */
+const LEGACY_LAYOUT_TOLERANCE = 8
+/** A date box may overlap its heading by this many points after being dragged up. */
+const HEADING_OVERLAP_TOLERANCE = 4
 const HISTORY_NUMBER_HEADING_PATTERN = /^이력번호(?:\(묶음번호\))?\s*:/u
 const HISTORY_NUMBER_PATTERN = /^이력번호(?:\(묶음번호\))?\s*:\s*([A-Za-z0-9-]+)\s*$/u
 const PRACTICAL_EXPIRY_HEADINGS = new Set([
@@ -78,7 +82,7 @@ function dateBelowHeading(
     const horizontalOverlap =
       Math.min(date.bounds.right, heading.bounds.right) -
       Math.max(date.bounds.left, heading.bounds.left)
-    return verticalGap >= 0 && verticalGap <= 40 && horizontalOverlap > 0
+    return verticalGap >= -HEADING_OVERLAP_TOLERANCE && verticalGap <= 40 && horizontalOverlap > 0
   })
 }
 
@@ -93,24 +97,34 @@ function canonicalDate(value: string): boolean {
   }
 }
 
-/** Approved heading-free legacy layout. Never infer slots from date order alone. */
+/**
+ * Approved heading-free legacy layout. Never infer slots from date order alone. Object names
+ * and order stay exact; each edge may move by a few points because staff retyping a date in
+ * Label Artist-II nudges or resizes boxes.
+ */
 function legacyDateFields(entities: readonly LafxTextEntity[]): LafxDateFields | null {
-  const layout = [
-    "text01:30,248,97,259",
-    "text02:133,248,196,259",
-    "text03:9,39,211,57",
-    "text04:161,282,205,297",
-    "multiline text01:5,61,233,137",
-    "multiline text02:5,155,217,208",
-    "text06:6,230,179,238",
-    "text07:10,140,153,150",
-    "text08:7,217,213,223",
+  const layout: readonly (readonly [string, number, number, number, number])[] = [
+    ["text01", 30, 248, 97, 259],
+    ["text02", 133, 248, 196, 259],
+    ["text03", 9, 39, 211, 57],
+    ["text04", 161, 282, 205, 297],
+    ["multiline text01", 5, 61, 233, 137],
+    ["multiline text02", 5, 155, 217, 208],
+    ["text06", 6, 230, 179, 238],
+    ["text07", 10, 140, 153, 150],
+    ["text08", 7, 217, 213, 223],
   ]
   if (
     entities.length !== layout.length ||
     !entities.every((entity, index) => {
+      const expected = layout[index]
+      if (expected === undefined || entity.name !== expected[0]) return false
       const { left, top, right, bottom } = entity.bounds
-      return `${entity.name}:${left},${top},${right},${bottom}` === layout[index]
+      const [, ...edges] = expected
+      return [left, top, right, bottom].every(
+        (edge, edgeIndex) =>
+          Math.abs(edge - (edges[edgeIndex] ?? Number.NaN)) <= LEGACY_LAYOUT_TOLERANCE,
+      )
     })
   )
     return null

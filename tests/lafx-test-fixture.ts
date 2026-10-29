@@ -23,6 +23,7 @@ type FixtureBounds = {
 type FixtureTextEntity = {
   readonly bounds: FixtureBounds
   readonly content: string
+  readonly fontSize?: number
   readonly name: string
 }
 
@@ -36,7 +37,7 @@ function encodeTextEntity(entity: FixtureTextEntity): Buffer {
   geometry.writeDoubleLE(entity.bounds.right, 25)
   geometry.writeDoubleLE(entity.bounds.bottom, 33)
   const fontSize = Buffer.alloc(4)
-  fontSize.writeFloatLE(12, 0)
+  fontSize.writeFloatLE(entity.fontSize ?? 12, 0)
   return Buffer.concat([
     prefix,
     encodeLafxString(entity.name),
@@ -198,4 +199,33 @@ export function makeEditableLafxWithVendorGeometryFixture(): Buffer {
       name: "text05",
     },
   ])
+}
+
+/**
+ * The editable label after staff retyped both dates in Label Artist-II and saved it again:
+ * the date boxes moved and resized (the expiry now overlaps its heading), one date font shrank, a style byte of a date object and
+ * a header byte were rewritten. Every printed text other than the dates is unchanged.
+ */
+export function makeHandEditedLafxFixture(historyNumber = "951089200145"): Buffer {
+  const document = makeLafxDocument(
+    editableEntities("2027.04.26", "소비 기한", historyNumber).map((entity) => {
+      if (entity.name === "text01")
+        return {
+          ...entity,
+          bounds: { bottom: 262, left: 20, right: 69, top: 253 },
+          content: "2026.10.27",
+          fontSize: 11,
+        }
+      if (entity.name === "text02")
+        return { ...entity, bounds: { bottom: 262, left: 97, right: 149, top: 243 } }
+      return entity
+    }),
+  )
+  // Label Artist-II rewrites header metadata and object style flags on every save.
+  document[300] = 0x01
+  const dateName = document.indexOf(encodeLafxString("text01"))
+  const dateContent = dateName + encodeLafxString("text01").length
+  const styleByte = dateContent + encodeLafxString("2026.10.27").length + 2
+  document[styleByte] = 0x01
+  return document
 }
