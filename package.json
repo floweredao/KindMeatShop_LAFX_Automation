@@ -1,6 +1,6 @@
 {
   "name": "kind-meat-shop",
-  "version": "0.13.4",
+  "version": "0.14.0",
   "private": true,
   "type": "module",
   "main": "apps/desktop/dist-electron/main.mjs",
@@ -22,6 +22,7 @@
     "qa:desktop:meatwatch": "bun run build:desktop && node apps/desktop/qa/meatwatch-connection-electron.mjs",
     "qa:desktop:managed": "bun run build:desktop && bun build apps/desktop/qa/managed-workflow-bridge.ts --target=node --packages=external --format=esm --outfile .omo/qa/managed-workflow-bridge.mjs && bun build apps/desktop/qa/managed-workflow-electron.ts --target=node --packages=external --format=esm --outfile .omo/qa/managed-workflow-electron.mjs && node .omo/qa/managed-workflow-electron.mjs",
     "qa:desktop:provenance": "bun run qa:desktop:slaughter",
+    "qa:desktop:screens": "bun run build:desktop && bun build apps/desktop/qa/ui-screens-bridge.ts --target=node --packages=external --external electron --format=esm --outfile .omo/qa/ui-screens-bridge.mjs && bun build apps/desktop/qa/ui-screens-electron.ts --target=node --packages=external --format=esm --outfile .omo/qa/ui-screens-electron.mjs && node .omo/qa/ui-screens-electron.mjs",
     "qa:desktop:slaughter": "bun run build:desktop && bun build apps/desktop/qa/provenance-workflow-bridge.ts --target=node --packages=external --external electron --format=esm --outfile .omo/qa/provenance-workflow-bridge.mjs && bun build apps/desktop/qa/slaughter-selection-electron.ts --target=node --packages=external --external electron --format=esm --outfile .omo/qa/slaughter-selection-electron.mjs && node .omo/qa/slaughter-selection-electron.mjs",
     "qa:meatwatch:official": "bun apps/desktop/qa/meatwatch-official-probe.ts",
     "qa:mtrace:official": "bun apps/desktop/qa/mtrace-official-probe.ts",
