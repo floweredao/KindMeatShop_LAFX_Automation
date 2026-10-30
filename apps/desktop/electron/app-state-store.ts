@@ -5,7 +5,6 @@ import { z } from "zod"
 import { readRegularFileWithinLimit } from "../../../src/bounded-file-read.ts"
 import { type ProductMappingBinding, productMappingLabelKey } from "../../../src/product-mapping.ts"
 import type {
-  DesktopAutoExceptionRelease,
   DesktopExclusionEntry,
   DesktopKnownWorkspace,
   DesktopProductLink,
@@ -49,7 +48,8 @@ const ExclusionSchema = z.strictObject({
   relativePath: RelativeLabelPathSchema,
   workspaceId: WorkspaceIdSchema,
 })
-const AutoExceptionReleaseSchema = z.strictObject({
+/** 0.14.0 stored releases from its automatic 60-day exception rule; they load and are dropped. */
+const LegacyAutoExceptionReleaseSchema = z.strictObject({
   modifiedAt: z.iso.datetime(),
   relativePath: RelativeLabelPathSchema,
   releasedAt: z.iso.datetime(),
@@ -174,15 +174,17 @@ const CompletionSchema = z.strictObject({
   result: CompletedResultSchema,
   workspaceId: WorkspaceIdSchema.optional(),
 })
-const AppStateSchema = z.strictObject({
-  autoExceptionReleases: z.array(AutoExceptionReleaseSchema).default([]),
-  completionHistory: z.array(CompletionSchema),
-  exclusions: z.array(ExclusionSchema).default([]),
-  mappings: z.array(MappingSchema),
-  productLinks: z.array(ProductLinkSchema).default([]),
-  version: z.literal(1),
-  workspaces: z.array(KnownWorkspaceSchema).default([]),
-})
+const AppStateSchema = z
+  .strictObject({
+    autoExceptionReleases: z.array(LegacyAutoExceptionReleaseSchema).optional(),
+    completionHistory: z.array(CompletionSchema),
+    exclusions: z.array(ExclusionSchema).default([]),
+    mappings: z.array(MappingSchema),
+    productLinks: z.array(ProductLinkSchema).default([]),
+    version: z.literal(1),
+    workspaces: z.array(KnownWorkspaceSchema).default([]),
+  })
+  .transform(({ autoExceptionReleases: _legacy, ...state }) => state)
 const RelativeLabelPathListSchema = z
   .array(RelativeLabelPathSchema)
   .max(512)
@@ -200,7 +202,6 @@ export type PersistedCompletion = {
   readonly workspaceId?: string
 }
 export type PersistedAppState = {
-  readonly autoExceptionReleases: readonly DesktopAutoExceptionRelease[]
   readonly completionHistory: readonly PersistedCompletion[]
   readonly exclusions: readonly DesktopExclusionEntry[]
   /** Legacy unscoped bindings; shown for review, never passed to matching without confirmation. */
@@ -234,12 +235,6 @@ export type AppStateStore = {
   ) => Promise<PersistedAppState>
   /** Keeps a manual exception after the label was edited again (renews its registration). */
   readonly renewExclusion: (workspaceId: string, relativePath: string) => Promise<PersistedAppState>
-  /** Keeps a label out of the 60-day exception group while it has this modification time. */
-  readonly releaseAutoException: (
-    workspaceId: string,
-    relativePath: string,
-    modifiedAt: string,
-  ) => Promise<PersistedAppState>
   readonly upsertMapping: (binding: unknown) => Promise<PersistedAppState>
   readonly upsertProductLink: (
     link: DesktopProductLinkRequest & { readonly workspaceId: string },
@@ -248,7 +243,6 @@ export type AppStateStore = {
 
 const stateTransactions = new Map<string, Promise<void>>()
 const emptyState: PersistedAppState = {
-  autoExceptionReleases: [],
   completionHistory: [],
   exclusions: [],
   mappings: [],
@@ -408,26 +402,6 @@ export function createAppStateStore(statePath: string): AppStateStore {
           ),
         }
       })
-    },
-    releaseAutoException: async (workspaceId, relativePath, modifiedAt) => {
-      const parsed = AutoExceptionReleaseSchema.parse({
-        modifiedAt,
-        relativePath,
-        releasedAt: new Date().toISOString(),
-        workspaceId,
-      })
-      return update((state) => ({
-        ...state,
-        autoExceptionReleases: [
-          ...state.autoExceptionReleases.filter(
-            (item) =>
-              !(
-                item.workspaceId === parsed.workspaceId && item.relativePath === parsed.relativePath
-              ),
-          ),
-          parsed,
-        ],
-      }))
     },
     upsertMapping: async (binding) => {
       const parsed = MappingSchema.parse(binding) as ProductMappingBinding

@@ -1,11 +1,4 @@
-import type {
-  DesktopAutoExceptionRelease,
-  DesktopExclusionEntry,
-  DesktopLabelListResult,
-} from "../electron/contracts.ts"
-
-export const autoExceptionDays = 60
-const dayMilliseconds = 24 * 60 * 60 * 1000
+import type { DesktopExclusionEntry, DesktopLabelListResult } from "../electron/contracts.ts"
 
 export type LabelExceptionRow =
   | { readonly kind: "active"; readonly modifiedAt?: string; readonly relativePath: string }
@@ -16,25 +9,18 @@ export type LabelExceptionRow =
       readonly registeredAt: string
       readonly relativePath: string
     }
-  | { readonly kind: "auto"; readonly modifiedAt: string; readonly relativePath: string }
 
 type LoadedLabelList = Extract<DesktopLabelListResult, { readonly kind: "loaded" }>
 
-/**
- * Manual exceptions win; otherwise a label untouched for 60 days is an exception unless the
- * operator released it at exactly its current modification time.
- */
+/** Only labels the operator excluded by hand are exceptions; every other listed label is active. */
 export function classifyLabelExceptions(input: {
   readonly exclusions: readonly DesktopExclusionEntry[]
   readonly labelList: LoadedLabelList
-  readonly now: number
-  readonly releases: readonly DesktopAutoExceptionRelease[]
 }): readonly LabelExceptionRow[] {
   const modifiedByPath = new Map(
     (input.labelList.labels ?? []).map((label) => [label.relativePath, label.modifiedAt]),
   )
   const exclusionByPath = new Map(input.exclusions.map((entry) => [entry.relativePath, entry]))
-  const releasedAt = new Map(input.releases.map((item) => [item.relativePath, item.modifiedAt]))
   return input.labelList.relativePaths.map((relativePath): LabelExceptionRow => {
     const modifiedAt = modifiedByPath.get(relativePath)
     const exclusion = exclusionByPath.get(relativePath)
@@ -47,12 +33,6 @@ export function classifyLabelExceptions(input: {
         registeredAt: exclusion.registeredAt,
         relativePath,
       }
-    if (
-      modifiedAt !== undefined &&
-      input.now - Date.parse(modifiedAt) >= autoExceptionDays * dayMilliseconds &&
-      releasedAt.get(relativePath) !== modifiedAt
-    )
-      return { kind: "auto", modifiedAt, relativePath }
     return { kind: "active", ...(modifiedAt === undefined ? {} : { modifiedAt }), relativePath }
   })
 }

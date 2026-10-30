@@ -68,20 +68,9 @@ export type DesktopExclusionEntry = {
   readonly workspaceId: string
 }
 
-/**
- * An operator choice to keep processing a label that the 60-day rule would put into the exception
- * group. It holds only while the file still has the modification time recorded here.
- */
-export type DesktopAutoExceptionRelease = {
-  readonly modifiedAt: string
-  readonly relativePath: string
-  readonly releasedAt: string
-  readonly workspaceId: string
-}
-
 export type DesktopLabelExceptionRequest = {
   /** keep_excluded renews a manual exception after the label was edited again. */
-  readonly action: "keep_excluded" | "release_auto"
+  readonly action: "keep_excluded"
   readonly relativePath: string
 }
 
@@ -138,7 +127,6 @@ export type DesktopKnownWorkspace = {
 export type DesktopWorkspaceSnapshot =
   | { readonly kind: "unavailable"; readonly message: string }
   | {
-      readonly autoExceptionReleases?: readonly DesktopAutoExceptionRelease[]
       readonly enrolled: boolean
       readonly exclusions: readonly DesktopExclusionEntry[]
       readonly kind: "ready"

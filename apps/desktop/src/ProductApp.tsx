@@ -16,7 +16,6 @@ import { LedgerLabelMapDialog } from "./components/LedgerLabelMapDialog.tsx"
 import { ProductMappingDialog } from "./components/ProductMappingDialog.tsx"
 import { TemplateRegistrationSettings } from "./components/TemplateRegistrationSettings.tsx"
 import { WorkspaceSettings } from "./components/WorkspaceSettings.tsx"
-import type { LabelExceptionRow } from "./label-exceptions.ts"
 import {
   browserDesktopApi,
   browserSnapshot,
@@ -535,19 +534,13 @@ export function ProductApp({ scenario }: ProductAppProps) {
     })
   }
 
-  function releaseException(row: Exclude<LabelExceptionRow, { readonly kind: "active" }>) {
+  function releaseException(relativePath: string) {
     void changeException(async () => {
-      if (row.kind === "manual") {
-        if (api.saveExcludedLabels === undefined) {
-          removeExcludedLabel(row.relativePath)
-          return null
-        }
-        return api.saveExcludedLabels(
-          excludedLabelPaths.filter((path) => path !== row.relativePath),
-        )
+      if (api.saveExcludedLabels === undefined) {
+        removeExcludedLabel(relativePath)
+        return null
       }
-      if (api.saveLabelException === undefined) throw new Error("Unavailable")
-      return api.saveLabelException({ action: "release_auto", relativePath: row.relativePath })
+      return api.saveExcludedLabels(excludedLabelPaths.filter((path) => path !== relativePath))
     })
   }
 

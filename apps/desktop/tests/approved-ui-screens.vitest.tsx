@@ -32,7 +32,6 @@ function snapshotWith(
       outputDirectory: "",
     },
     workspace: {
-      autoExceptionReleases: [],
       enrolled: true,
       exclusions: exclusions.map((entry) => ({ ...entry, workspaceId: "a".repeat(32) })),
       kind: "ready",
@@ -48,7 +47,7 @@ function snapshotWith(
 const completed: DesktopCompletedValidationResult = {
   archivedCount: 0,
   editedCount: 1,
-  excludedLabelPaths: [oldPath],
+  excludedLabelPaths: [manualPath],
   failedFiles: [
     {
       historyNumber: "803090008305",
@@ -147,7 +146,7 @@ describe("approved result, exception, matching, and product pick screens", () =>
     expect(api.runValidation).toHaveBeenCalledTimes(2)
   })
 
-  test("label_list_groups_manual_and_sixty_day_exceptions_and_asks_after_a_re_edit", async () => {
+  test("label_list_groups_only_manual_exceptions_and_asks_after_a_re_edit", async () => {
     const runValidation = vi.fn<KindMeatDesktopApi["runValidation"]>(async () => completed)
     const api = apiWith(
       { runValidation },
@@ -158,31 +157,31 @@ describe("approved result, exception, matching, and product pick screens", () =>
     const user = await mount(api)
 
     const exceptions = await screen.findByRole("region", { name: "예외 라벨" })
-    expect(within(exceptions).getByText("부채살(미국산)")).toBeVisible()
     expect(within(exceptions).getByText("선물세트 LA갈비")).toBeVisible()
-    expect(within(exceptions).getByText(/^60일 넘게 안 고침 · /u)).toBeVisible()
     expect(within(exceptions).getByText(/^직접 예외 처리 · /u)).toBeVisible()
+    expect(within(exceptions).queryByText("부채살(미국산)")).toBeNull()
+    const active = screen.getByRole("region", { name: "쓰는 라벨" })
+    expect(within(active).getByText("부채살(미국산)")).toBeVisible()
+    expect(screen.queryByText(/60일/u)).toBeNull()
     expect(screen.getByText(/다시 쓸까요\?/u)).toBeVisible()
 
     await user.click(screen.getByRole("button", { name: "수입목살500g(구이용) 예외 처리" }))
     expect(api.saveExcludedLabels).toHaveBeenCalledWith([manualPath, activePath])
-    await user.click(screen.getByRole("button", { name: "부채살(미국산) 예외 해제" }))
-    expect(api.saveLabelException).toHaveBeenCalledWith({
-      action: "release_auto",
-      relativePath: oldPath,
-    })
+    await user.click(screen.getByRole("button", { name: "선물세트 LA갈비 예외 해제" }))
+    expect(api.saveExcludedLabels).toHaveBeenLastCalledWith([])
     await user.click(screen.getByRole("button", { name: "예외 유지" }))
     expect(api.saveLabelException).toHaveBeenLastCalledWith({
       action: "keep_excluded",
       relativePath: manualPath,
     })
+    expect(api.saveLabelException).toHaveBeenCalledTimes(1)
 
     await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
     const request = runValidation.mock.calls[0]?.[0] as Extract<
       DesktopValidationRequest,
       { readonly mode: "bulk" }
     >
-    expect([...request.excludedLabelPaths].sort()).toEqual([manualPath, oldPath].sort())
+    expect(request.excludedLabelPaths).toEqual([manualPath])
   })
 
   test("product_pick_dialog_asks_each_label_in_turn_and_skips_into_the_rerun", async () => {

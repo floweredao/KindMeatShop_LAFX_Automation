@@ -51,7 +51,6 @@ modified["소고기/부채살(미국산).lafx"] = iso(106)
 modified["소고기/소안심(호주산).lafx"] = iso(121)
 
 let exclusions = [{ registeredAt: iso(88), relativePath: "소고기/선물세트 LA갈비.lafx" }]
-let releases: { modifiedAt: string; relativePath: string; releasedAt: string }[] = []
 let mappingAsked = false
 
 function snapshot(): DesktopSnapshot {
@@ -67,7 +66,6 @@ function snapshot(): DesktopSnapshot {
       outputDirectory: "",
     },
     workspace: {
-      autoExceptionReleases: releases.map((item) => ({ ...item, workspaceId })),
       enrolled: true,
       exclusions: exclusions.map((item) => ({ ...item, workspaceId })),
       kind: "ready",
@@ -231,21 +229,11 @@ replace("kindmeat:save-excluded-labels", async (_event, paths: readonly string[]
   return snapshot()
 })
 replace("kindmeat:save-label-exception", async (_event, request: DesktopLabelExceptionRequest) => {
-  if (request.action === "keep_excluded")
-    exclusions = exclusions.map((item) =>
-      item.relativePath === request.relativePath
-        ? { ...item, registeredAt: new Date().toISOString() }
-        : item,
-    )
-  else
-    releases = [
-      ...releases,
-      {
-        modifiedAt: modified[request.relativePath] ?? iso(1),
-        relativePath: request.relativePath,
-        releasedAt: new Date().toISOString(),
-      },
-    ]
+  exclusions = exclusions.map((item) =>
+    item.relativePath === request.relativePath
+      ? { ...item, registeredAt: new Date().toISOString() }
+      : item,
+  )
   return snapshot()
 })
 replace("kindmeat:save-product-link", async (_event, _link: DesktopProductLinkRequest) =>
