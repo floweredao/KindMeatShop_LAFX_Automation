@@ -259,7 +259,7 @@ export function parseRelativeLabelPath(value: unknown): string | null {
 }
 
 const LabelExceptionRequestSchema = z.strictObject({
-  action: z.enum(["keep_excluded", "release_auto"]),
+  action: z.literal("keep_excluded"),
   relativePath: RelativeLabelPathSchema,
 })
 const OpenSourceFileRequestSchema = z.discriminatedUnion("kind", [

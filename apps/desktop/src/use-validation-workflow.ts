@@ -83,13 +83,8 @@ export function useValidationWorkflow({ api, initialResult, snapshot }: Validati
     return classifyLabelExceptions({
       exclusions: [...saved, ...sessionOnly],
       labelList: scope.labelList,
-      now: Date.now(),
-      releases: workspace?.autoExceptionReleases ?? [],
     })
   }, [scope.excludedLabelPaths, scope.labelList, workspace])
-  const autoExcludedPaths = exceptionRows.flatMap((row) =>
-    row.kind === "auto" ? [row.relativePath] : [],
-  )
 
   const loadLabelFiles = useCallback(async () => {
     const requestId = labelListRequestId.current + 1
@@ -232,9 +227,7 @@ export function useValidationWorkflow({ api, initialResult, snapshot }: Validati
       scope.mode === "bulk"
         ? {
             mode: "bulk",
-            excludedLabelPaths: [
-              ...new Set([...scope.excludedLabelPaths, ...autoExcludedPaths]),
-            ].filter(
+            excludedLabelPaths: scope.excludedLabelPaths.filter(
               (path) =>
                 scope.labelList.kind === "loaded" && scope.labelList.relativePaths.includes(path),
             ),
@@ -267,7 +260,6 @@ export function useValidationWorkflow({ api, initialResult, snapshot }: Validati
       setScope((current) => ({ ...current, mode }))
     },
     chooseIndividualLabel,
-    autoExcludedPaths,
     exceptionRows,
     excludedLabelPaths: scope.excludedLabelPaths,
     individualLabelPath: scope.individualLabelPath,

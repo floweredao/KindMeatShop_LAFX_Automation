@@ -90,6 +90,7 @@ async function createFixture() {
     workspaceMigration: null,
   })
   return {
+    appStatePath,
     cleanup: async () => {
       ledger.close()
       await removeSessionFixture(session)
@@ -136,29 +137,58 @@ describe("label exception and ledger map handlers", () => {
       fixture.handlers.saveLabelException({ action: "keep_excluded", relativePath: domesticPath }),
     ).rejects.toThrow()
     await expect(
-      fixture.handlers.saveLabelException({ action: "release_auto", relativePath: "../x.lafx" }),
+      fixture.handlers.saveLabelException({ action: "keep_excluded", relativePath: "../x.lafx" }),
     ).rejects.toThrow()
   })
 
-  test("release_auto_records_the_file_time_read_by_main", async () => {
+  test("automatic_exception_release_is_no_longer_accepted", async () => {
     fixture = await createFixture()
-    const old = new Date("2026-06-30T03:00:00.000Z")
-    await utimes(join(fixture.session.labelFolder, importedPath), old, old)
 
-    const snapshot = await fixture.handlers.saveLabelException({
-      action: "release_auto",
-      relativePath: importedPath,
-    })
+    await expect(
+      fixture.handlers.saveLabelException({ action: "release_auto", relativePath: importedPath }),
+    ).rejects.toThrow()
+    expect((await fixture.store().read()).exclusions).toEqual([])
+  })
 
-    expect(
-      snapshot.workspace?.kind === "ready" && snapshot.workspace.autoExceptionReleases,
-    ).toEqual([
-      expect.objectContaining({
-        modifiedAt: old.toISOString(),
-        relativePath: importedPath,
-        workspaceId: fixture.workspaceId,
+  test("state_saved_by_0_14_0_keeps_manual_exceptions_and_drops_automatic_releases", async () => {
+    fixture = await createFixture()
+    const registeredAt = "2026-10-01T00:00:00.000Z"
+    await writeFile(
+      fixture.appStatePath,
+      JSON.stringify({
+        autoExceptionReleases: [
+          {
+            modifiedAt: "2026-06-30T03:00:00.000Z",
+            relativePath: domesticPath,
+            releasedAt: "2026-10-29T03:00:00.000Z",
+            workspaceId: fixture.workspaceId,
+          },
+        ],
+        completionHistory: [],
+        exclusions: [
+          { registeredAt, relativePath: importedPath, workspaceId: fixture.workspaceId },
+        ],
+        mappings: [],
+        productLinks: [],
+        version: 1,
+        workspaces: [],
       }),
+    )
+
+    const loaded = await fixture.handlers.snapshot()
+
+    expect(loaded.workspace?.kind === "ready" && loaded.workspace.exclusions).toEqual([
+      { registeredAt, relativePath: importedPath, workspaceId: fixture.workspaceId },
     ])
+    expect(loaded.workspace).not.toHaveProperty("autoExceptionReleases")
+    await fixture.handlers.saveExcludedLabels([importedPath, unlistedPath])
+    const saved = JSON.parse(await readFile(fixture.appStatePath, "utf8"))
+    expect(saved).not.toHaveProperty("autoExceptionReleases")
+    expect(saved.exclusions.map((entry: { relativePath: string }) => entry.relativePath)).toEqual([
+      importedPath,
+      unlistedPath,
+    ])
+    expect(saved.exclusions[0].registeredAt).toBe(registeredAt)
   })
 
   test("an_excluded_label_is_left_byte_identical_and_reported_as_an_exception", async () => {

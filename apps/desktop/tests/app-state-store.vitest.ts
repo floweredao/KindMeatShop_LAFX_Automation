@@ -48,7 +48,6 @@ describe("app state store", () => {
     })
 
     expect(await store.read()).toEqual({
-      autoExceptionReleases: [],
       completionHistory: [],
       exclusions: [],
       mappings: [
@@ -121,7 +120,6 @@ describe("app state store", () => {
     expect((await candidate(path).read()).completionHistory).toEqual([completion])
     await store.clearCompletionHistory()
     expect(await store.read()).toEqual({
-      autoExceptionReleases: [],
       completionHistory: [],
       exclusions: [],
       mappings: [mapping],

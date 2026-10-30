@@ -29,7 +29,7 @@ export type LabelExceptionControls = {
   readonly error: string | null
   readonly onExclude: (relativePath: string) => void
   readonly onKeepExcluded: (relativePath: string) => void
-  readonly onRelease: (row: Exclude<LabelExceptionRow, { readonly kind: "active" }>) => void
+  readonly onRelease: (relativePath: string) => void
   readonly rows: readonly LabelExceptionRow[]
 }
 

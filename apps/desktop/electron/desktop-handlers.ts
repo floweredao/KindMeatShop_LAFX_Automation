@@ -228,9 +228,6 @@ export function createDesktopHandlers(dependencies: DesktopHandlerDependencies) 
       (ledger !== null && ledger.getWorkspace(workspaceId) !== null) ||
       state.completionHistory.some((entry) => entry.workspaceId === workspaceId)
     return {
-      autoExceptionReleases: state.autoExceptionReleases.filter(
-        (entry) => entry.workspaceId === resolved.workspaceId,
-      ),
       enrolled: ledger !== null && ledger.getWorkspace(resolved.workspaceId) !== null,
       exclusions: state.exclusions.filter((entry) => entry.workspaceId === resolved.workspaceId),
       kind: "ready",
@@ -671,20 +668,8 @@ export function createDesktopHandlers(dependencies: DesktopHandlerDependencies) 
       withConfigurationMutation(async () => {
         const request = parseLabelExceptionRequest(rawRequest)
         if (request === null) throw new TypeError("Invalid label exception request")
-        const { current, resolved } = await requireWorkspace()
-        const appState = store()
-        if (request.action === "keep_excluded") {
-          await appState.renewExclusion(resolved.workspaceId, request.relativePath)
-        } else {
-          // Main reads the time itself, so the release always names the file as it is now.
-          const modified = await stat(join(current.labelFolder, ...request.relativePath.split("/")))
-          if (!modified.isFile()) throw new TypeError("Label is not a file")
-          await appState.releaseAutoException(
-            resolved.workspaceId,
-            request.relativePath,
-            modified.mtime.toISOString(),
-          )
-        }
+        const { resolved } = await requireWorkspace()
+        await store().renewExclusion(resolved.workspaceId, request.relativePath)
         return snapshot()
       }),
     getLedgerLabelMap: async (): Promise<DesktopLedgerLabelMap> => {

@@ -9,8 +9,8 @@ export async function listDesktopLabelFiles(labelFolder: string): Promise<Deskto
       kind: "unavailable",
       message: "원본 라벨 폴더의 파일 목록을 불러올 수 없습니다. 설정과 폴더를 확인하세요.",
     }
-  // Modification times feed the 60-day exception group; a label whose time cannot be read
-  // is listed without one and is never grouped automatically.
+  // Modification times tell when a manual exception label was edited again; a label whose time
+  // cannot be read is listed without one.
   const labels = await Promise.all(
     scanned.labels.map(async (label) => {
       try {

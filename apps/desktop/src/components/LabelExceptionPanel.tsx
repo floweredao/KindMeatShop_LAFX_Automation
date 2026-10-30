@@ -1,7 +1,6 @@
 import { CircleAlert, CircleCheck, CircleMinus } from "lucide-react"
 import { useId, useState } from "react"
 import {
-  autoExceptionDays,
   formatMonthDay,
   formatMonthDayTime,
   type LabelExceptionRow,
@@ -10,14 +9,14 @@ import {
 } from "../label-exceptions.ts"
 import { InlineAlert } from "./Feedback.tsx"
 
-type ExceptionRow = Exclude<LabelExceptionRow, { readonly kind: "active" }>
+type ExceptionRow = Extract<LabelExceptionRow, { readonly kind: "manual" }>
 
 type LabelExceptionPanelProps = {
   readonly disabled: boolean
   readonly error: string | null
   readonly onExclude: (relativePath: string) => void
   readonly onKeepExcluded: (relativePath: string) => void
-  readonly onRelease: (row: ExceptionRow) => void
+  readonly onRelease: (relativePath: string) => void
   readonly rows: readonly LabelExceptionRow[]
 }
 
@@ -43,8 +42,8 @@ export function LabelExceptionPanel({
   const searchId = useId()
   const [query, setQuery] = useState("")
   const active = rows.filter((row) => row.kind === "active")
-  const exceptions = rows.filter((row): row is ExceptionRow => row.kind !== "active")
-  const editedAgain = exceptions.filter((row) => row.kind === "manual" && row.editedAgain)
+  const exceptions = rows.filter((row): row is ExceptionRow => row.kind === "manual")
+  const editedAgain = exceptions.filter((row) => row.editedAgain)
   const needle = query.normalize("NFKC").toLocaleLowerCase().trim()
   const shownActive = active.filter((row) =>
     row.relativePath.normalize("NFKC").toLocaleLowerCase().includes(needle),
@@ -73,7 +72,7 @@ export function LabelExceptionPanel({
             <button
               className="dialog-primary"
               disabled={disabled}
-              onClick={() => onRelease(row)}
+              onClick={() => onRelease(row.relativePath)}
               type="button"
             >
               다시 쓰기
@@ -92,28 +91,24 @@ export function LabelExceptionPanel({
       <section aria-label="예외 라벨" className="label-group" data-group="exception">
         <h3 className="label-group-heading">
           <span>예외 라벨</span>
-          <small>
-            {exceptions.length}개 · 직접 예외 처리하거나 {autoExceptionDays}일 넘게 안 고친 라벨
-          </small>
+          <small>{exceptions.length}개 · 직접 예외 처리한 라벨</small>
         </h3>
         {exceptions.length === 0 ? (
           <p className="label-group-empty">예외 라벨이 없어요.</p>
         ) : (
           <ul className="label-row-list">
             {exceptions.map((row) => (
-              <li className="label-row" data-kind={row.kind} key={row.relativePath}>
+              <li className="label-row" data-kind="manual" key={row.relativePath}>
                 <CircleMinus aria-hidden="true" className="label-row-icon" />
                 <LabelName relativePath={row.relativePath} />
                 <small className="label-row-note">
-                  {row.kind === "manual"
-                    ? `직접 예외 처리 · ${formatMonthDay(row.registeredAt)}부터`
-                    : `${autoExceptionDays}일 넘게 안 고침 · 마지막 수정 ${formatMonthDay(row.modifiedAt)}`}
+                  {`직접 예외 처리 · ${formatMonthDay(row.registeredAt)}부터`}
                 </small>
                 <button
                   aria-label={`${labelDisplayName(row.relativePath)} 예외 해제`}
                   className="secondary-button"
                   disabled={disabled}
-                  onClick={() => onRelease(row)}
+                  onClick={() => onRelease(row.relativePath)}
                   type="button"
                 >
                   예외 해제
@@ -164,8 +159,8 @@ export function LabelExceptionPanel({
       </section>
       <p className="label-exception-footnote">
         <CircleAlert aria-hidden="true" />
-        {autoExceptionDays}일 넘게 안 고친 라벨은 저절로 예외 라벨이 되고, Label Artist에서 다시
-        고치면 저절로 돌아와요.
+        예외 라벨은 직접 예외 처리한 라벨만이에요. 저절로 예외가 되지 않고, '예외 해제'를 누르면
+        다시 작업에 들어가요.
       </p>
     </section>
   )
