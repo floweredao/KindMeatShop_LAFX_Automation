@@ -1,5 +1,5 @@
-import { CircleAlert, CircleCheck, CircleMinus } from "lucide-react"
-import { useId, useState } from "react"
+import { ChevronRight, CircleAlert, CircleCheck, CircleMinus } from "lucide-react"
+import { type ReactNode, useId, useState } from "react"
 import {
   formatMonthDay,
   formatMonthDayTime,
@@ -27,6 +27,39 @@ function LabelName({ relativePath }: { readonly relativePath: string }) {
       <strong>{labelDisplayName(relativePath)}</strong>
       {folder === null ? null : <small>{folder}</small>}
     </span>
+  )
+}
+
+function LabelGroup({
+  children,
+  group,
+  note,
+  title,
+}: {
+  readonly children: ReactNode
+  readonly group: "active" | "exception"
+  readonly note: string
+  readonly title: string
+}) {
+  const bodyId = useId()
+  const [open, setOpen] = useState(false)
+  return (
+    <section aria-label={title} className="label-group" data-group={group} data-open={open}>
+      <h3 className="label-group-heading">
+        <button
+          aria-controls={bodyId}
+          aria-expanded={open}
+          className="label-group-toggle"
+          onClick={() => setOpen(!open)}
+          type="button"
+        >
+          <ChevronRight aria-hidden="true" className="label-group-chevron" />
+          <span>{title}</span>
+          <small>{note}</small>
+        </button>
+      </h3>
+      {open ? <div id={bodyId}>{children}</div> : null}
+    </section>
   )
 }
 
@@ -88,11 +121,11 @@ export function LabelExceptionPanel({
           </span>
         </InlineAlert>
       ))}
-      <section aria-label="예외 라벨" className="label-group" data-group="exception">
-        <h3 className="label-group-heading">
-          <span>예외 라벨</span>
-          <small>{exceptions.length}개 · 직접 예외 처리한 라벨</small>
-        </h3>
+      <LabelGroup
+        group="exception"
+        note={`${exceptions.length}개 · 직접 예외 처리한 라벨`}
+        title="예외 라벨"
+      >
         {exceptions.length === 0 ? (
           <p className="label-group-empty">예외 라벨이 없어요.</p>
         ) : (
@@ -117,12 +150,12 @@ export function LabelExceptionPanel({
             ))}
           </ul>
         )}
-      </section>
-      <section aria-label="쓰는 라벨" className="label-group" data-group="active">
-        <h3 className="label-group-heading">
-          <span>쓰는 라벨</span>
-          <small>{active.length}개 · 이번 작업에서 고쳐요</small>
-        </h3>
+      </LabelGroup>
+      <LabelGroup
+        group="active"
+        note={`${active.length}개 · 이번 작업에서 고쳐요`}
+        title="쓰는 라벨"
+      >
         <label className="label-search" htmlFor={searchId}>
           <span>라벨 이름으로 찾기</span>
           <input
@@ -156,7 +189,7 @@ export function LabelExceptionPanel({
             ))}
           </ul>
         )}
-      </section>
+      </LabelGroup>
       <p className="label-exception-footnote">
         <CircleAlert aria-hidden="true" />
         예외 라벨은 직접 예외 처리한 라벨만이에요. 저절로 예외가 되지 않고, '예외 해제'를 누르면

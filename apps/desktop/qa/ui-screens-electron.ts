@@ -31,6 +31,16 @@ try {
   await labels.getByRole("heading", { name: "라벨 목록" }).evaluate((element) => {
     element.scrollIntoView({ block: "start" })
   })
+  for (const name of ["예외 라벨", "쓰는 라벨"]) {
+    const toggle = labels.getByRole("button", { name: new RegExp(`^${name}`, "u") })
+    if ((await toggle.getAttribute("aria-expanded")) !== "false")
+      throw new Error(`${name} does not start collapsed`)
+  }
+  await capture(page, "s3-label-groups-collapsed")
+  for (const name of ["예외 라벨", "쓰는 라벨"]) {
+    await labels.getByRole("button", { name: new RegExp(`^${name}`, "u") }).click()
+  }
+  await labels.getByRole("region", { name: "쓰는 라벨" }).getByRole("list").waitFor()
   await capture(page, "s3-exception-labels")
 
   await page.locator("#main-content").evaluate((element) => {
