@@ -464,22 +464,6 @@ dialog::backdrop {
   color: var(--accent-text);
 }
 
-.result-filter-note {
-  margin: 0;
-  color: var(--ink-2);
-}
-
-.text-button {
-  min-block-size: var(--control-min);
-  padding: 0 var(--space-1);
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
 .icon-button {
   display: inline-grid;
   place-items: center;

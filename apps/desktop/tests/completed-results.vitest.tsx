@@ -110,6 +110,49 @@ describe("completed work results", () => {
     ).toBeVisible()
   })
 
+  test("opens_each_problem_item_on_its_own_selected_tab", async () => {
+    const user = userEvent.setup()
+    const groups = [
+      { path: "돼지고기/앞다리살500g.lafx", title: "새 이력번호 넣기" },
+      { path: "돼지고기/목살500g.lafx", title: "이력번호 확인하기" },
+      { path: "돼지고기/삼겹살500g.lafx", title: "라벨 파일 확인하기" },
+    ]
+    const api = createPendingApi(
+      vi.fn(async () => ({
+        ...completedResult,
+        failedFiles: [
+          { reason: "maximum_expiry_too_close" as const, relativePath: groups[0]?.path ?? "" },
+          { reason: "history_number_other_product" as const, relativePath: groups[1]?.path ?? "" },
+          { reason: "label_read_only" as const, relativePath: groups[2]?.path ?? "" },
+        ],
+      })),
+    )
+    Object.defineProperty(window, "kindMeatDesktop", { configurable: true, value: api })
+    render(<ProductApp />)
+    await screen.findByRole("heading", { name: "전체 라벨 수정" })
+    await user.click(screen.getByRole("button", { name: "라벨 검증 및 수정" }))
+    await screen.findByRole("list", { name: "처리 결과 수" })
+
+    for (const { path, title } of groups) {
+      await user.click(screen.getByRole("button", { name: `${title} 라벨 보기` }))
+      const dialog = await screen.findByRole("dialog", { name: "전체 내역" })
+      expect(within(dialog).getByRole("button", { name: `${title} 1` })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      )
+      expect(within(dialog).getByRole("button", { name: /^확인 필요 \d+$/u })).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      )
+      const rows = within(within(dialog).getByRole("list", { name: "라벨별 결과" })).getAllByRole(
+        "listitem",
+      )
+      expect(rows).toHaveLength(1)
+      expect(rows[0]).toHaveTextContent(path.split("/").at(-1)?.replace(".lafx", "") ?? "")
+      await user.click(within(dialog).getByRole("button", { name: "닫기" }))
+    }
+  })
+
   test("shows_operator_excluded_all_run_as_no_output_instead_of_green_success", async () => {
     const user = userEvent.setup()
     const api = createPendingApi(

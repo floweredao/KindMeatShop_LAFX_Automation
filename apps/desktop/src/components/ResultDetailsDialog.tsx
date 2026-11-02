@@ -293,30 +293,31 @@ export function ResultDetailsDialog({
       <div className="result-details-content">
         <fieldset className="result-filter">
           <legend className="sr-only">상태로 거르기</legend>
-          {(["all", "problem", "done", "excluded"] as const).map((kind) => (
+          {(["all", "problem", "done", "excluded"] as const).flatMap((kind) => [
             <button
-              aria-pressed={filter.kind === kind || (kind === "problem" && filter.kind === "group")}
+              aria-pressed={filter.kind === kind}
               className="result-filter-chip"
               key={kind}
               onClick={() => setFilter({ kind })}
               type="button"
             >
               {filterLabels[kind]} <strong>{counts[kind]}</strong>
-            </button>
-          ))}
+            </button>,
+            ...(kind === "problem"
+              ? groupProblems(result.failedFiles).map(({ files, group }) => (
+                  <button
+                    aria-pressed={filter.kind === "group" && filter.group === group}
+                    className="result-filter-chip"
+                    key={group}
+                    onClick={() => setFilter({ group, kind: "group" })}
+                    type="button"
+                  >
+                    {problemGroupCopy[group].title} <strong>{files.length}</strong>
+                  </button>
+                ))
+              : []),
+          ])}
         </fieldset>
-        {filter.kind === "group" ? (
-          <p className="result-filter-note">
-            {problemGroupCopy[filter.group].title}만 보고 있어요.{" "}
-            <button
-              className="text-button"
-              onClick={() => setFilter({ kind: "problem" })}
-              type="button"
-            >
-              확인 필요 모두 보기
-            </button>
-          </p>
-        ) : null}
         {feedback === null ? null : <InlineAlert tone="error">{feedback}</InlineAlert>}
         {filter.kind === "all" && result.replacementList.length > 0 ? (
           <div className="notice-grid">
