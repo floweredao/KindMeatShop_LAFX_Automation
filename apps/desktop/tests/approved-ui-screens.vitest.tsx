@@ -157,6 +157,8 @@ describe("approved result, exception, matching, and product pick screens", () =>
     const user = await mount(api)
 
     const exceptions = await screen.findByRole("region", { name: "예외 라벨" })
+    await user.click(within(exceptions).getByRole("button", { name: /^예외 라벨/u }))
+    await user.click(screen.getByRole("button", { name: /^쓰는 라벨/u }))
     expect(within(exceptions).getByText("선물세트 LA갈비")).toBeVisible()
     expect(within(exceptions).getByText(/^직접 예외 처리 · /u)).toBeVisible()
     expect(within(exceptions).queryByText("부채살(미국산)")).toBeNull()
@@ -182,6 +184,30 @@ describe("approved result, exception, matching, and product pick screens", () =>
       { readonly mode: "bulk" }
     >
     expect(request.excludedLabelPaths).toEqual([manualPath])
+  })
+
+  test("label_list_groups_start_collapsed_and_toggle_with_counts_visible", async () => {
+    const api = apiWith(
+      {},
+      snapshotWith([
+        { registeredAt: new Date(Date.now() - 30 * day).toISOString(), relativePath: manualPath },
+      ]),
+    )
+    const user = await mount(api)
+
+    for (const name of ["예외 라벨", "쓰는 라벨"]) {
+      const group = await screen.findByRole("region", { name })
+      const toggle = within(group).getByRole("button", { name: new RegExp(`^${name}`, "u") })
+      expect(toggle).toHaveAttribute("aria-expanded", "false")
+      expect(toggle).toHaveTextContent(/\d+개/u)
+      expect(within(group).queryByRole("list")).toBeNull()
+      await user.click(toggle)
+      expect(toggle).toHaveAttribute("aria-expanded", "true")
+      expect(within(group).getByRole("list")).toBeVisible()
+      await user.click(toggle)
+      expect(within(group).queryByRole("list")).toBeNull()
+    }
+    expect(screen.getByText(/다시 쓸까요\?/u)).toBeVisible()
   })
 
   test("product_pick_dialog_asks_each_label_in_turn_and_skips_into_the_rerun", async () => {
