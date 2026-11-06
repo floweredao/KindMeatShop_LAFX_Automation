@@ -79,6 +79,27 @@ try {
   await capture(page, "s4-ledger-map")
   await map.getByRole("button", { name: /수입 목살/u }).click()
   await capture(page, "s4-ledger-map-highlight")
+
+  await map
+    .getByRole("button", { name: /가브리살500g/u })
+    .first()
+    .click()
+  const linkPick = page.getByRole("dialog", { name: "이 라벨은 어떤 상품인가요?" })
+  await linkPick.getByRole("radio", { name: /미국산/u }).check()
+  await linkPick.getByRole("button", { name: "연결하기" }).click()
+  await map.getByRole("button", { name: "닫기" }).click()
+  const notice = page.getByRole("status").filter({ hasText: "다음 검증 실행 때 반영돼요" })
+  await notice.waitFor()
+  await page.locator("#main-content").evaluate((element) => {
+    element.scrollTop = 0
+  })
+  await capture(page, "s6-link-applies-next-run")
+  await page.setViewportSize({ width: 720, height: 800 })
+  await capture(page, "s6-link-applies-next-run-narrow")
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await notice.getByRole("button", { name: "지금 검증 실행" }).click()
+  await notice.waitFor({ state: "detached" })
+  await page.getByRole("list", { name: "처리 결과 수" }).waitFor()
   console.log(`UI_SCREENS_PASS: ${evidenceDirectory}`)
 } finally {
   await app.close()

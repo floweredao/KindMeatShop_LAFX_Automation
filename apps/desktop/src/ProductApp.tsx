@@ -56,6 +56,8 @@ export function ProductApp({ scenario }: ProductAppProps) {
   const [linkedMappingPaths, setLinkedMappingPaths] = useState<readonly string[]>([])
   const [skippedMappingPaths, setSkippedMappingPaths] = useState<readonly string[]>([])
   const [ledgerMapOpen, setLedgerMapOpen] = useState(false)
+  // A link saved or removed outside a run is stored now but only affects the next run.
+  const [linkChangePending, setLinkChangePending] = useState(false)
   const [returnToLedgerMap, setReturnToLedgerMap] = useState(false)
   const [exceptionBusy, setExceptionBusy] = useState(false)
   const [exceptionError, setExceptionError] = useState<string | null>(null)
@@ -106,6 +108,9 @@ export function ProductApp({ scenario }: ProductAppProps) {
     initialResult: scenario === "notices" ? noticeScenarioResult : null,
     snapshot,
   })
+  useEffect(() => {
+    if (validationRunning) setLinkChangePending(false)
+  }, [validationRunning])
   const shellStatus =
     snapshot.settings.labelFolder.trim() !== ""
       ? snapshot.connection.kind === "connected"
@@ -606,8 +611,10 @@ export function ProductApp({ scenario }: ProductAppProps) {
         },
       })
       setSettingsUi((current) => ({ ...current, snapshot: nextSnapshot }))
-      if (editingLink !== null) finishEditingLink()
-      else if (hasMappingAfter(mapping.relativePath))
+      if (editingLink !== null) {
+        finishEditingLink()
+        setLinkChangePending(true)
+      } else if (hasMappingAfter(mapping.relativePath))
         setLinkedMappingPaths((linked) => [...linked, mapping.relativePath])
       else await resumeValidation(undefined, skippedMappingPaths)
     } catch {
@@ -615,6 +622,11 @@ export function ProductApp({ scenario }: ProductAppProps) {
     } finally {
       setMappingSaving(false)
     }
+  }
+
+  function runAfterLinkChange() {
+    if (view === "settings") navigate(validationMode)
+    void runValidation()
   }
 
   function navigate(nextView: AppView) {
@@ -670,6 +682,21 @@ export function ProductApp({ scenario }: ProductAppProps) {
       {splitFolderFeedback === null ? null : (
         <InlineAlert tone={splitFolderFeedback.tone}>{splitFolderFeedback.message}</InlineAlert>
       )}
+      {linkChangePending && !validationRunning ? (
+        <div className="page-notice">
+          <InlineAlert tone="info">
+            <p>상품 연결을 바꿨어요. 다음 검증 실행 때 반영돼요.</p>
+            <button
+              className="secondary-button inline-alert-action"
+              disabled={saving}
+              onClick={runAfterLinkChange}
+              type="button"
+            >
+              지금 검증 실행
+            </button>
+          </InlineAlert>
+        </div>
+      ) : null}
       {view === "bulk" || view === "individual" ? (
         <ValidationView
           actionState={actionState}
@@ -740,6 +767,7 @@ export function ProductApp({ scenario }: ProductAppProps) {
                 setEditingLink(mapping)
               }}
               onOpenLedgerMap={() => setLedgerMapOpen(true)}
+              onProductLinkRemoved={() => setLinkChangePending(true)}
             />
           }
           connection={snapshot.connection}

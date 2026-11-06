@@ -17,6 +17,7 @@ export function WorkspaceSettings({
   onSnapshot,
   onEditLink,
   onOpenLedgerMap,
+  onProductLinkRemoved,
 }: {
   readonly workspace: DesktopWorkspaceSnapshot | undefined
   readonly api: KindMeatDesktopApi
@@ -25,6 +26,7 @@ export function WorkspaceSettings({
   readonly onSnapshot: (snapshot: DesktopSnapshot) => void
   readonly onEditLink: (mapping: DesktopProductLinkPrompt) => void
   readonly onOpenLedgerMap?: () => void
+  readonly onProductLinkRemoved?: () => void
 }) {
   const labelPickerId = useId()
   const [selectedPath, setSelectedPath] = useState("")
@@ -144,8 +146,9 @@ export function WorkspaceSettings({
                         disabled={disabled || pending || api.removeProductLink === undefined}
                         onClick={() =>
                           void action(async () => {
-                            if (api.removeProductLink !== undefined)
-                              onSnapshot(await api.removeProductLink(link.label.relativePath))
+                            if (api.removeProductLink === undefined) return
+                            onSnapshot(await api.removeProductLink(link.label.relativePath))
+                            onProductLinkRemoved?.()
                           })
                         }
                       >
