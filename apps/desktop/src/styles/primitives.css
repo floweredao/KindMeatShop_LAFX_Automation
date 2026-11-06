@@ -5,6 +5,14 @@
   padding: var(--space-8) var(--gutter) var(--space-12);
 }
 
+/* A page-level notice above the screen, aligned with the page column. */
+.page-notice {
+  width: 100%;
+  max-width: calc(var(--content-max) + var(--gutter) * 2);
+  margin: 0 auto;
+  padding: var(--space-6) var(--gutter) 0;
+}
+
 .page-heading {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -497,6 +505,10 @@ input[type="radio"] {
 
 .inline-alert-content > :is(p, ul, ol) {
   margin: 0;
+}
+
+.inline-alert-content > .inline-alert-action {
+  justify-self: start;
 }
 
 .inline-alert-content strong,

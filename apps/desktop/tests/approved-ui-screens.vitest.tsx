@@ -16,6 +16,7 @@ const activePath = "돼지고기/수입목살500g(구이용).lafx"
 const oldPath = "소고기/부채살(미국산).lafx"
 const manualPath = "소고기/선물세트 LA갈비.lafx"
 const labelPaths = [activePath, oldPath, manualPath]
+const nextRunNotice = /다음 검증 실행 때 반영돼요/u
 
 function snapshotWith(
   exclusions: readonly { readonly registeredAt: string; readonly relativePath: string }[] = [],
@@ -262,6 +263,44 @@ describe("approved result, exception, matching, and product pick screens", () =>
     >
     expect(rerun.excludedLabelPaths).toContain(second.relativePath)
     expect(rerun.excludedLabelPaths).not.toContain(first.relativePath)
+    expect(screen.queryByText(nextRunNotice)).toBeNull()
+  })
+
+  test("removed_link_says_it_applies_on_the_next_run_and_runs_only_on_click", async () => {
+    const linked = snapshotWith()
+    const api = apiWith(
+      { removeProductLink: vi.fn(async () => snapshotWith()) },
+      {
+        ...linked,
+        workspace: {
+          ...(linked.workspace as Extract<
+            NonNullable<DesktopSnapshot["workspace"]>,
+            { readonly kind: "ready" }
+          >),
+          productLinks: [
+            {
+              label: { partName: "수입목살", relativePath: activePath, species: "pork" },
+              linkedAt: new Date().toISOString(),
+              target: { category: "수입 돼지고기", origin: "칠레", productName: "수입 목살" },
+              workspaceId: "a".repeat(32),
+            },
+          ],
+        },
+      },
+    )
+    const user = await mount(api)
+    await user.click(await screen.findByRole("button", { name: "설정" }))
+    expect(screen.queryByText(nextRunNotice)).toBeNull()
+
+    await user.click(screen.getByRole("button", { name: "연결 해제" }))
+    expect(api.removeProductLink).toHaveBeenCalledWith(activePath)
+    expect(await screen.findByText(nextRunNotice)).toBeVisible()
+    expect(api.runValidation).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole("button", { name: "지금 검증 실행" }))
+    await screen.findByRole("list", { name: "처리 결과 수" })
+    expect(api.runValidation).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText(nextRunNotice)).toBeNull()
   })
 
   test("ledger_map_shows_links_filters_missing_and_hands_off_to_linking", async () => {
@@ -288,6 +327,7 @@ describe("approved result, exception, matching, and product pick screens", () =>
     const api = apiWith({
       getLedgerLabelMap: vi.fn(async () => map),
       getProductLinkCandidates: vi.fn(async () => prompt),
+      saveProductLink: vi.fn(async () => snapshotWith()),
     })
     const user = await mount(api)
 
@@ -304,7 +344,17 @@ describe("approved result, exception, matching, and product pick screens", () =>
     await user.click(within(rows).getByRole("button", { name: /가브리살500g/u }))
 
     expect(api.getProductLinkCandidates).toHaveBeenCalledWith("돼지고기/가브리살500g.lafx")
-    expect(await screen.findByRole("dialog", { name: "이 라벨은 어떤 상품인가요?" })).toBeVisible()
+    const pick = await screen.findByRole("dialog", { name: "이 라벨은 어떤 상품인가요?" })
+    expect(pick).toBeVisible()
     expect(screen.queryByRole("dialog", { name: "관리대장 ↔ 라벨 연결" })).toBeNull()
+
+    await user.click(within(pick).getByRole("radio", { name: /가브리살 · 스페인/u }))
+    await user.click(within(pick).getByRole("button", { name: "연결하기" }))
+    const reopened = await screen.findByRole("dialog", { name: "관리대장 ↔ 라벨 연결" })
+    await user.click(within(reopened).getByRole("button", { name: "닫기" }))
+    expect(api.saveProductLink).toHaveBeenCalledOnce()
+    expect(await screen.findByText(nextRunNotice)).toBeVisible()
+    expect(screen.getByRole("button", { name: "지금 검증 실행" })).toBeEnabled()
+    expect(api.runValidation).not.toHaveBeenCalled()
   })
 })
