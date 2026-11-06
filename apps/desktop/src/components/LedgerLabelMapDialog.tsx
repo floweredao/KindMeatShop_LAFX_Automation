@@ -1,5 +1,5 @@
-import { Check, X } from "lucide-react"
-import { useEffect, useId, useRef, useState } from "react"
+import { Check, LoaderCircle, RefreshCw, X } from "lucide-react"
+import { useCallback, useEffect, useId, useRef, useState } from "react"
 import type { DesktopLedgerLabelMap, KindMeatDesktopApi } from "../../electron/contracts.ts"
 import { labelDisplayName } from "../label-exceptions.ts"
 import { InlineAlert } from "./Feedback.tsx"
@@ -56,6 +56,34 @@ export function LedgerLabelMapDialog({ api, onClose, onLink }: LedgerLabelMapDia
   const [onlyMissing, setOnlyMissing] = useState(false)
   const [category, setCategory] = useState("")
   const [highlighted, setHighlighted] = useState<string | null>(null)
+  const [refreshing, setRefreshing] = useState(false)
+  // Only the newest request may update the map; unmount also bumps it to drop late answers.
+  const latestRequest = useRef(0)
+
+  const reload = useCallback(() => {
+    const load = api.getLedgerLabelMap
+    if (load === undefined) {
+      setMap({ kind: "unavailable", message: "데스크톱 앱에서만 연결을 볼 수 있어요." })
+      return
+    }
+    latestRequest.current += 1
+    const request = latestRequest.current
+    setRefreshing(true)
+    load()
+      .then((next) => {
+        if (latestRequest.current !== request) return
+        setMap(next)
+        setRefreshing(false)
+      })
+      .catch(() => {
+        if (latestRequest.current !== request) return
+        setMap({
+          kind: "unavailable",
+          message: "연결을 불러오지 못했어요. 새로고침을 눌러 다시 시도해 주세요.",
+        })
+        setRefreshing(false)
+      })
+  }, [api])
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -63,29 +91,22 @@ export function LedgerLabelMapDialog({ api, onClose, onLink }: LedgerLabelMapDia
       if (typeof dialog.showModal === "function") dialog.showModal()
       else dialog.setAttribute("open", "")
     }
-    let active = true
-    const load = api.getLedgerLabelMap
-    if (load === undefined) {
-      setMap({ kind: "unavailable", message: "데스크톱 앱에서만 연결을 볼 수 있어요." })
-      return
-    }
-    load()
-      .then((next) => {
-        if (active) setMap(next)
-      })
-      .catch(() => {
-        if (active)
-          setMap({ kind: "unavailable", message: "연결을 불러오지 못했어요. 다시 열어 주세요." })
-      })
+    reload()
+    // Coming back from Excel focuses the app window: pick up the edited 관리대장.
+    window.addEventListener("focus", reload)
     return () => {
-      active = false
+      window.removeEventListener("focus", reload)
+      latestRequest.current += 1
     }
-  }, [api])
+  }, [reload])
 
   const ready = map?.kind === "ready" ? map : null
   const categories =
     ready === null ? [] : [...new Set(ready.products.map((p) => p.identity.category))]
-  const inCategory = (product: Product) => category === "" || product.identity.category === category
+  // A reload can drop the chosen 품목; fall back to all instead of an empty, unlabelled filter.
+  const activeCategory = categories.includes(category) ? category : ""
+  const inCategory = (product: Product) =>
+    activeCategory === "" || product.identity.category === activeCategory
   const products = (ready?.products ?? []).filter(inCategory)
   const linked = products.filter((product) => product.relativePaths.length > 0)
   const missingProducts = products.filter((product) => product.relativePaths.length === 0)
@@ -106,8 +127,18 @@ export function LedgerLabelMapDialog({ api, onClose, onLink }: LedgerLabelMapDia
       <header className="result-details-header ledger-map-header">
         <div>
           <h2 id={titleId}>관리대장 ↔ 라벨 연결</h2>
-          <p>{category === "" ? "모든 품목" : category} · 줄을 누르면 연결이 강조돼요</p>
+          <p>
+            {activeCategory === "" ? "모든 품목" : activeCategory} · 줄을 누르면 연결이 강조돼요
+          </p>
         </div>
+        <button aria-busy={refreshing} className="secondary-button" onClick={reload} type="button">
+          {refreshing ? (
+            <LoaderCircle aria-hidden="true" className="spin" />
+          ) : (
+            <RefreshCw aria-hidden="true" />
+          )}
+          새로고침
+        </button>
         <button className="secondary-button" onClick={onClose} type="button">
           닫기
         </button>
@@ -119,6 +150,7 @@ export function LedgerLabelMapDialog({ api, onClose, onLink }: LedgerLabelMapDia
           <InlineAlert tone="info">{map.message}</InlineAlert>
         ) : (
           <>
+            {refreshing ? <p role="status">최신 관리대장으로 다시 불러오고 있어요.</p> : null}
             <div className="ledger-map-toolbar">
               <fieldset className="result-filter">
                 <legend className="sr-only">보기</legend>
@@ -145,7 +177,7 @@ export function LedgerLabelMapDialog({ api, onClose, onLink }: LedgerLabelMapDia
                   <select
                     id={categoryId}
                     onChange={(event) => setCategory(event.target.value)}
-                    value={category}
+                    value={activeCategory}
                   >
                     <option value="">전체</option>
                     {categories.map((name) => (
